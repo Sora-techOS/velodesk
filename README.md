@@ -1,7 +1,7 @@
 
 # VeloDesk
 
-**VeloDesk v2.2.3 — Rust Edition** is a lightweight desktop planner built with Tauri v2 and Rust. It brings your timetable, study tasks, quick notes, and focus tools together in one app.
+**VeloDesk v2.2.4 — Rust Edition** is a lightweight desktop planner built with Tauri v2 and Rust. It brings your timetable, study tasks, quick notes, and focus tools together in one app.
 
 ## Features
 

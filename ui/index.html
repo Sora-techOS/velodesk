@@ -1087,7 +1087,8 @@ body.mini-mode #mini-widget {
     <div class="form-row">
       <label class="form-label">Phân loại</label>
       <div class="cat-pills">
-        <div class="cat-pill selected" data-cat="school">🏫 Trường</div>
+        <div class="cat-pill selected" data-cat="event">📌 Sự kiện</div>
+        <div class="cat-pill" data-cat="school">🏫 Trường</div>
         <div class="cat-pill" data-cat="self">📚 Tự học</div>
         <div class="cat-pill" data-cat="deadline">⏳ Deadline</div>
         <div class="cat-pill" data-cat="exam">📝 Thi cử</div>
@@ -1685,7 +1686,8 @@ function checkTriggers() {
     const startDt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), eh, em, 0, 0);
     const diffMs = startDt.getTime() - nowMs;
 
-    const isSchool = ev.category === 'school' || ev.source === 'ics';
+    const isSchool = ev.source === 'ics';
+    const isGeneralEvent = ev.category === 'event' || (ev.category === 'school' && !isSchool);
 
     if (isSchool) {
       // School schedule: remind 30 minutes before start
@@ -1703,6 +1705,16 @@ function checkTriggers() {
           actionLabel: 'Mở Courses UIT',
         });
         TelegramModule.sendReminder(`⏰ ${ev.start} có tiết ${ev.title}${loc}${noteLine}`);
+      }
+    } else if (isGeneralEvent) {
+      const key30 = `${ev.id}_${dateStr}_event30`;
+      if (diffMs > 0 && diffMs <= 30 * 60000 && !triggeredEvents.has(key30)) {
+        triggeredEvents.add(key30);
+        const minsLeft = Math.max(1, Math.round(diffMs / 60000));
+        const loc = ev.location ? ` • ${ev.location}` : '';
+        const body = `Sắp đến lịch: ${ev.title} (${minsLeft} phút nữa • ${ev.start})${loc}`;
+        showToast('📅', 'Sắp đến lịch', body, 'warn', { notify: true });
+        TelegramModule.sendReminder(`⏰ ${minsLeft} phút nữa: ${ev.title} lúc ${ev.start}${loc}`);
       }
     } else {
       // Self-study / Deadline / Exam: remind right at start time
@@ -1966,7 +1978,7 @@ function openModal(eventId=null, dateStr=null, timeStr=null) {
     document.getElementById('ev-end').value=endStr;
     document.getElementById('ev-date').value=dateStr||fmtDate(State.now);
     document.getElementById('ev-note').value='';
-    setMColor('ev-purple'); setMRecur('none'); setMDiff(0); setMCat('school');
+    setMColor('ev-teal'); setMRecur('none'); setMDiff(0); setMCat('event');
   }
   document.getElementById('ev-title').style.borderColor='';
   document.getElementById('modal-overlay').classList.add('open');
@@ -1989,7 +2001,7 @@ document.querySelectorAll('.diff-opt').forEach(o=>o.addEventListener('click',()=
 document.querySelectorAll('.cat-pill').forEach(p=>p.addEventListener('click',()=>{
   const cat=p.dataset.cat;
   setMCat(cat);
-  const catColors={school:'ev-purple',self:'ev-green',deadline:'ev-amber',exam:'ev-red'};
+  const catColors={event:'ev-teal',school:'ev-purple',self:'ev-green',deadline:'ev-amber',exam:'ev-red'};
   if(catColors[cat]) setMColor(catColors[cat]);
 }));
 document.getElementById('modal-overlay').addEventListener('click',e=>{ if(e.target===document.getElementById('modal-overlay'))closeModal(); });
@@ -2193,7 +2205,7 @@ function updateUpcoming() {
     item.style.borderLeftColor=colorHex(ev.color);
     const dm=Math.round(ev.diff/60000);
     const tl=dm<0?'Đang diễn ra':dm<60?`${dm} phút nữa`:dm<1440?`${Math.floor(dm/60)}h ${dm%60}m nữa`:`Ngày mai ${ev.start}`;
-    const tags=[ev.category==='school'?'🏫 Trường':ev.category==='self'?'📚 Tự học':ev.category==='deadline'?'⏳ Deadline':ev.category==='exam'?'📝 Thi cử':'',ev.location?`📍 ${ev.location}`:'',ev.recur&&ev.recur!=='none'?'🔁 Lặp':''].filter(Boolean);
+    const tags=[ev.category==='event'||(ev.category==='school'&&ev.source!=='ics')?'📌 Sự kiện':ev.category==='school'?'🏫 Trường':ev.category==='self'?'📚 Tự học':ev.category==='deadline'?'⏳ Deadline':ev.category==='exam'?'📝 Thi cử':'',ev.location?`📍 ${ev.location}`:'',ev.recur&&ev.recur!=='none'?'🔁 Lặp':''].filter(Boolean);
     item.innerHTML=`<div class="ui-title">${escHtml(ev.title)}</div><div class="ui-time">${tl} • ${ev.start}–${ev.end}</div>${tags.length?`<div class="ui-tags">${tags.map(t=>`<span class="ui-tag">${t}</span>`).join('')}</div>`:''}`;
     item.addEventListener('click',()=>openModal(ev.id)); ul.appendChild(item);
   });

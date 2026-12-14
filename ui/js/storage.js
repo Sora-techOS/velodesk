@@ -13,7 +13,7 @@ const State = {
   subjects: [],
   editingEventId: null,
   selectedColor: 'ev-purple',
-  selectedCategory: 'school',
+  selectedCategory: 'event',
   selectedRecur: 'none',
   selectedDiff: 0,
   miniCalDate: new Date(),
