@@ -49,40 +49,48 @@ function statusPageResponse() {
     .status-copy{display:grid;gap:2px}
     .status-copy small{color:#6e8d76;font-size:10px;font-weight:550}
     .dot{width:8px;height:8px;border-radius:50%;background:#48b879;box-shadow:0 0 10px #48b87966}
+    .status-avatar .dot{animation:pulse 2.4s ease-in-out infinite}
+    @keyframes pulse{0%,100%{box-shadow:0 0 0 0 #48b87955;opacity:1}50%{box-shadow:0 0 0 5px #48b87900;opacity:.72}}
     .actions{display:flex;flex-wrap:wrap;align-items:center;gap:11px;margin-top:24px}
     a{color:inherit;text-decoration:none}
-    .button{display:inline-flex;align-items:center;justify-content:flex-start;gap:10px;min-height:58px;padding:7px 13px 7px 8px;border:1px solid #cdb9e6;border-radius:15px;background:linear-gradient(135deg,#e1d0ff,#f4e3f3);color:#403451;font-size:13px;font-weight:750;box-shadow:0 7px 18px #9d7bc826;transition:transform .18s ease,box-shadow .18s ease}
-    .button:hover{transform:translateY(-2px);box-shadow:0 10px 22px #9d7bc833}
+    .button{display:inline-flex;align-items:center;justify-content:flex-start;gap:10px;min-height:58px;padding:7px 13px 7px 8px;border:1px solid #111827;border-radius:15px;background:#111827;color:#fff;font-size:13px;font-weight:750;box-shadow:0 8px 20px #11182724;transition:transform .18s ease,box-shadow .18s ease}
+    .button:hover{transform:translateY(-2px);box-shadow:0 11px 24px #11182732}
     .button-avatar{width:42px;height:42px;flex:0 0 auto;overflow:hidden;border:2px solid #fff;border-radius:12px;box-shadow:0 2px 8px #6b527522}
     .button-avatar img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 25%}
     .button-label{display:grid;gap:3px}
-    .button-label small{color:#76658d;font-size:10px;font-weight:550}
-    .button-arrow{margin-left:3px;color:#8061a5;font-size:17px}
+    .button-label small{color:#cbd5e1;font-size:10px;font-weight:550}
+    .button-arrow{margin-left:3px;color:#f0d9fa;font-size:17px}
     .button.secondary{min-height:52px;padding:0 15px;border-color:#e8e0ec;background:#fff;color:#665d70;box-shadow:0 5px 14px #6b527511}
     .refresh-icon{display:grid;place-items:center;width:27px;height:27px;border:1px solid #e9deef;border-radius:9px;background:#faf6fc;color:#9472ad;font-size:17px}
     .visual{position:relative;display:grid;place-items:center;min-height:340px;perspective:900px}
     .visual:before{position:absolute;width:78%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#edc9e74d 0,#bcebe244 48%,transparent 72%);content:""}
-    .art-collage{position:relative;width:min(100%,360px);height:330px}
-    .photo{position:absolute;overflow:hidden;margin:0;border:4px solid #fff;border-radius:19px;background:#e8e2ed;box-shadow:0 18px 34px #51425c2e}
+    .photo-stage{position:relative;display:grid;place-items:center;width:min(100%,360px);height:330px}
+    .photo{position:relative;overflow:hidden;margin:0;border:6px solid #fff;border-radius:28px;background:#e8e2ed;box-shadow:0 0 0 1px #0000000d,0 24px 48px #8f60422b,0 0 72px 10px #f4c4a255}
     .photo img{display:block;width:100%;height:100%;object-fit:cover}
-    .photo-main{z-index:1;top:20%;left:17%;width:67%;height:60%;transform:rotate(3deg);border-color:#fff}
-    .photo-main img{object-position:center 25%}
-    .photo-detail{z-index:2;width:31%;height:32%;border-radius:16px}
-    .photo-detail-1{top:2%;left:0;transform:rotate(-9deg)}
-    .photo-detail-2{top:1%;right:0;transform:rotate(8deg)}
-    .photo-detail-3{bottom:1%;left:0;transform:rotate(7deg)}
-    .photo-detail-4{right:0;bottom:0;transform:rotate(-7deg)}
-    .visual-note{position:absolute;z-index:3;right:6%;bottom:-1%;display:flex;align-items:center;gap:8px;padding:10px 13px;border:1px solid #fff;border-radius:999px;background:#fffdf9;color:#5e526b;font-size:11px;box-shadow:0 10px 24px #51425c22}
+    .photo-main{width:92%;aspect-ratio:1.45;border-color:#fff}
+    .photo-main img{object-position:center 24%}
+    .visual-note{position:absolute;z-index:3;right:50%;bottom:26px;display:flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #ffffffc9;border-radius:999px;background:#fffdf9b8;color:#5e526b;font-size:11px;white-space:nowrap;box-shadow:0 10px 24px #51425c22;backdrop-filter:blur(12px);transform:translateX(50%)}
     .visual-note .dot{width:7px;height:7px}
     .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
-    article{min-height:138px;padding:20px;border:1px solid #ece5f0;border-radius:18px;background:#fffdfd;box-shadow:0 8px 24px #58476b0b}
+    article{position:relative;min-height:138px;padding:20px;border:1px solid #ece5f0;border-radius:18px;background:#fffdfd;box-shadow:0 8px 24px #58476b0b;transition:transform .2s ease,box-shadow .2s ease}
+    article:hover{transform:translateY(-2px);box-shadow:0 12px 28px #58476b15}
+    .card-copy{max-width:calc(100% - 42px)}
     article small{color:#9177a8;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
     article h2{margin:13px 0 6px;color:#42394d;font-size:16px}
     article p{margin:0;color:#756f7e;font-size:12px;line-height:1.6}
+    .sticker{position:absolute;z-index:2;display:block;width:54px;height:54px;margin:0;padding:3px;overflow:hidden;border:1px solid #fff;border-radius:15px;background:#fff;box-shadow:0 8px 18px #3e354522;opacity:.82;transition:transform .2s ease,opacity .2s ease}
+    .sticker img{display:block;width:100%;height:100%;border-radius:11px;object-fit:cover}
+    .sticker-cloud{top:-14px;right:12px;width:60px;height:60px;transform:rotate(8deg)}
+    .sticker-sync{right:12px;bottom:12px;transform:rotate(-7deg)}
+    .sticker-privacy{right:12px;bottom:12px;transform:rotate(7deg)}
+    article:hover .sticker{opacity:1}
+    article:hover .sticker-cloud{transform:translateY(-3px) rotate(11deg)}
+    article:hover .sticker-sync{transform:translateY(-3px) rotate(-10deg)}
+    article:hover .sticker-privacy{transform:translateY(-3px) rotate(10deg)}
     footer{display:flex;justify-content:space-between;gap:12px;margin-top:22px;color:#898391;font-size:11px}
     footer a{color:#8564ae}
-    @media(max-width:700px){main{padding-top:20px}.hero{grid-template-columns:1fr;gap:0;border-radius:20px}.visual{grid-row:1;min-height:300px}.hero-copy{grid-row:2}.art-collage{width:min(100%,320px);height:300px}.visual-note{right:4%;bottom:-1%}.grid{grid-template-columns:1fr}article{min-height:auto}footer{flex-direction:column}}
-    @media(prefers-reduced-motion:reduce){.button{transition:none}.button:hover{transform:none}}
+    @media(max-width:700px){main{padding-top:20px}.hero{grid-template-columns:1fr;gap:0;border-radius:20px}.visual{grid-row:1;min-height:300px}.hero-copy{grid-row:2}.photo-stage{width:min(100%,320px);height:290px}.visual-note{bottom:24px}.grid{grid-template-columns:1fr}article{min-height:auto}footer{flex-direction:column}}
+    @media(prefers-reduced-motion:reduce){.button,article,.sticker,.status-avatar .dot{transition:none;animation:none}.button:hover,article:hover{transform:none}}
   </style>
 </head>
 <body>
@@ -94,8 +102,8 @@ function statusPageResponse() {
         <h1>Lịch học của bạn,<br><span>luôn sẵn sàng.</span></h1>
         <p class="intro">VeloDesk Cloud kết nối Telegram Bot với lịch học và công việc của bạn — kể cả khi máy tính đang tắt.</p>
         <div class="status">
-          <span class="status-avatar"><img src="/images/sora-honda-detail-02.jpg" alt=""><span class="dot"></span></span>
-          <span class="status-copy"><strong>Worker đang hoạt động</strong><small>Cloud bot · trực tuyến 24/7</small></span>
+          <span class="status-avatar"><img src="/images/sora-honda-detail-01.jpg" alt=""><span class="dot"></span></span>
+          <span class="status-copy"><strong>Sora đang hoạt động</strong><small>Cloud bot · trực tuyến 24/7</small></span>
         </div>
         <div class="actions">
           <a class="button" href="https://github.com/Sora-techOS/velodesk/releases/latest">
@@ -107,20 +115,25 @@ function statusPageResponse() {
         </div>
       </div>
       <div class="visual">
-        <div class="art-collage" role="group" aria-label="Ảnh Sora Honda">
+        <div class="photo-stage" role="group" aria-label="Ảnh Sora Honda">
           <figure class="photo photo-main"><img src="/images/sora-honda-main.jpg" alt="Chân dung Sora Honda" fetchpriority="high"></figure>
-          <figure class="photo photo-detail photo-detail-1"><img src="/images/sora-honda-detail-01.jpg" alt=""></figure>
-          <figure class="photo photo-detail photo-detail-2"><img src="/images/sora-honda-detail-02.jpg" alt=""></figure>
-          <figure class="photo photo-detail photo-detail-3"><img src="/images/sora-honda-detail-03.jpg" alt=""></figure>
-          <figure class="photo photo-detail photo-detail-4"><img src="/images/sora-honda-detail-04.jpg" alt=""></figure>
+          <div class="visual-note"><span class="dot"></span>Sora Honda · Cloud 24/7</div>
         </div>
-        <div class="visual-note"><span class="dot"></span>Sora Honda · Cloud 24/7</div>
       </div>
     </section>
     <section class="grid" aria-label="Thông tin dịch vụ">
-      <article><small>01 / Cloud</small><h2>Chạy 24/7</h2><p>Bot được xử lý trên Cloudflare Worker, không cần giữ ứng dụng desktop mở.</p></article>
-      <article><small>02 / Sync</small><h2>Lịch và task</h2><p>Lịch học, task, tên môn và liên kết HTTPS được đồng bộ để bot trả lời.</p></article>
-      <article><small>03 / Privacy</small><h2>Ghi chú ở riêng</h2><p>Ghi chú cá nhân và lịch sử chat không được tải lên Worker.</p></article>
+      <article class="cloud-card">
+        <div class="card-copy"><small>01 / Cloud</small><h2>Chạy 24/7</h2><p>Bot được xử lý trên Cloudflare Worker, không cần giữ ứng dụng desktop mở.</p></div>
+        <figure class="sticker sticker-cloud"><img src="/images/sora-honda-detail-02.jpg" alt=""></figure>
+      </article>
+      <article>
+        <div class="card-copy"><small>02 / Sync</small><h2>Lịch và task</h2><p>Lịch học, task, tên môn và liên kết HTTPS được đồng bộ để bot trả lời.</p></div>
+        <figure class="sticker sticker-sync"><img src="/images/sora-honda-detail-03.jpg" alt=""></figure>
+      </article>
+      <article>
+        <div class="card-copy"><small>03 / Privacy</small><h2>Ghi chú ở riêng</h2><p>Ghi chú cá nhân và lịch sử chat không được tải lên Worker.</p></div>
+        <figure class="sticker sticker-privacy"><img src="/images/sora-honda-detail-04.jpg" alt=""></figure>
+      </article>
     </section>
     <footer><span>VeloDesk Cloud · v2.3.3</span><span>API status: <a href="/health?format=json">/health</a></span></footer>
   </main>

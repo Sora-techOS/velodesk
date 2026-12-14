@@ -54,7 +54,7 @@ The Worker syncs only calendar events, tasks, course names, and HTTP(S) course l
 
 The first deployment may require registering an available account-level `workers.dev` subdomain. Confirm the Worker URL responds over HTTPS before entering the BotFather token or enabling the webhook; never send bot credentials over HTTP.
 
-The deployed Worker root URL (`https://velodesk-bot.velodesk-sora.workers.dev/`) serves a public status page with a Sora Honda image collage that can be pinned in Telegram. `/health` remains a no-store JSON health check for monitoring clients.
+The deployed Worker root URL (`https://velodesk-bot.velodesk-sora.workers.dev/`) serves a public status page with a featured Sora Honda image and decorative manga stickers that can be pinned in Telegram. `/health` remains a no-store JSON health check for monitoring clients.
 
 1. Install dependencies and sign in to Cloudflare:
 

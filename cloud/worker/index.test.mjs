@@ -162,10 +162,18 @@ test('browser health requests show the landing page while API checks stay JSON',
   assert.equal(rootResponse.status, 200);
   assert.match(rootResponse.headers.get('content-security-policy'), /img-src 'self'/);
   assert.match(rootHtml, /Sora Honda · Cloud 24\/7/);
+  assert.match(rootHtml, /Sora đang hoạt động/);
   assert.match(rootHtml, /\/images\/sora-honda-main\.jpg/);
+  assert.match(rootHtml, /\/images\/sora-honda-detail-01\.jpg/);
+  assert.match(rootHtml, /\/images\/sora-honda-detail-02\.jpg/);
+  assert.match(rootHtml, /\/images\/sora-honda-detail-03\.jpg/);
   assert.match(rootHtml, /\/images\/sora-honda-detail-04\.jpg/);
   assert.match(rootHtml, /class="status-avatar"/);
   assert.match(rootHtml, /class="button-avatar"/);
+  assert.match(rootHtml, /class="sticker sticker-cloud"/);
+  assert.match(rootHtml, /class="sticker sticker-sync"/);
+  assert.match(rootHtml, /class="sticker sticker-privacy"/);
+  assert.equal((rootHtml.match(/class="photo photo-main"/g) || []).length, 1);
 
   const browserResponse = await worker.fetch(new Request('https://worker.example/health', {
     headers: { accept: 'text/html' },
@@ -176,7 +184,7 @@ test('browser health requests show the landing page while API checks stay JSON',
   assert.match(browserResponse.headers.get('content-type'), /text\/html/);
   assert.equal(browserResponse.headers.get('cache-control'), 'no-store');
   assert.match(html, /VeloDesk Cloud/);
-  assert.match(html, /Worker đang hoạt động/);
+  assert.match(html, /Sora đang hoạt động/);
 
   const apiResponse = await worker.fetch(new Request('https://worker.example/health', {
     headers: { accept: 'application\/json' },
