@@ -25,8 +25,8 @@ function statusPageResponse() {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#10111b">
   <meta name="description" content="Trạng thái VeloDesk Cloud và Telegram Bot — hoạt động trên Cloudflare Worker.">
-  <meta property="og:title" content="VeloDesk Cloud — Sora is online">
-  <meta property="og:description" content="Xem trạng thái dịch vụ VeloDesk Cloud 24/7.">
+  <meta property="og:title" content="VeloDesk Cloud — Sora Honda">
+  <meta property="og:description" content="Xem trạng thái dịch vụ VeloDesk Cloud cùng bộ ảnh Sora Honda.">
   <meta property="og:type" content="website">
   <title>VeloDesk Cloud</title>
   <style>
@@ -48,10 +48,19 @@ function statusPageResponse() {
     a{color:inherit;text-decoration:none}
     .button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 17px;border-radius:12px;background:#bd91ff;color:#17111f;font-size:13px;font-weight:750}
     .button.secondary{border:1px solid #ffffff20;background:#ffffff08;color:#d9d4e7}
-    .visual{position:relative;display:grid;place-items:center;min-height:290px}
+    .visual{position:relative;display:grid;place-items:center;min-height:340px;perspective:900px}
     .visual:before{position:absolute;width:78%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#d3a7ff35 0,#73d7d222 48%,transparent 72%);content:""}
-    .visual svg{position:relative;width:min(100%,310px);height:auto;overflow:visible;filter:drop-shadow(0 25px 32px #0006)}
-    .visual-note{position:absolute;right:0;bottom:7%;display:flex;align-items:center;gap:8px;padding:10px 13px;border:1px solid #ffffff1a;border-radius:999px;background:#171822d9;color:#d8d3e5;font-size:11px}
+    .art-collage{position:relative;width:min(100%,360px);height:330px}
+    .photo{position:absolute;overflow:hidden;margin:0;border:4px solid #fff9;border-radius:19px;background:#e8e2ed;box-shadow:0 20px 42px #05050c80}
+    .photo img{display:block;width:100%;height:100%;object-fit:cover}
+    .photo-main{z-index:1;top:20%;left:17%;width:67%;height:60%;transform:rotate(3deg);border-color:#fff}
+    .photo-main img{object-position:center 25%}
+    .photo-detail{z-index:2;width:31%;height:32%;border-radius:16px}
+    .photo-detail-1{top:2%;left:0;transform:rotate(-9deg)}
+    .photo-detail-2{top:1%;right:0;transform:rotate(8deg)}
+    .photo-detail-3{bottom:1%;left:0;transform:rotate(7deg)}
+    .photo-detail-4{right:0;bottom:0;transform:rotate(-7deg)}
+    .visual-note{position:absolute;z-index:3;right:6%;bottom:-1%;display:flex;align-items:center;gap:8px;padding:10px 13px;border:1px solid #ffffff1a;border-radius:999px;background:#171822ed;color:#f0eafa;font-size:11px;box-shadow:0 10px 30px #0005}
     .visual-note .dot{width:7px;height:7px}
     .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
     article{min-height:138px;padding:20px;border:1px solid #ffffff12;border-radius:18px;background:#171822a8}
@@ -60,7 +69,7 @@ function statusPageResponse() {
     article p{margin:0;color:#9694a5;font-size:12px;line-height:1.6}
     footer{display:flex;justify-content:space-between;gap:12px;margin-top:22px;color:#777687;font-size:11px}
     footer a{color:#bda0ee}
-    @media(max-width:700px){main{padding-top:20px}.hero{grid-template-columns:1fr;gap:0;border-radius:20px}.visual{grid-row:1;min-height:220px}.hero-copy{grid-row:2}.visual svg{width:230px}.visual-note{right:4%;bottom:4%}.grid{grid-template-columns:1fr}article{min-height:auto}footer{flex-direction:column}}
+    @media(max-width:700px){main{padding-top:20px}.hero{grid-template-columns:1fr;gap:0;border-radius:20px}.visual{grid-row:1;min-height:300px}.hero-copy{grid-row:2}.art-collage{width:min(100%,320px);height:300px}.visual-note{right:4%;bottom:-1%}.grid{grid-template-columns:1fr}article{min-height:auto}footer{flex-direction:column}}
   </style>
 </head>
 <body>
@@ -78,33 +87,14 @@ function statusPageResponse() {
         </div>
       </div>
       <div class="visual">
-        <svg viewBox="0 0 320 320" role="img" aria-labelledby="mascot-title">
-          <title id="mascot-title">Minh họa gốc linh vật mây của VeloDesk</title>
-          <defs>
-            <linearGradient id="cloud" x1="0" x2="1" y1="0" y2="1">
-              <stop offset="0" stop-color="#fff5ff"/>
-              <stop offset=".55" stop-color="#d9c4ff"/>
-              <stop offset="1" stop-color="#9ee9e1"/>
-            </linearGradient>
-            <linearGradient id="halo" x1="0" x2="1">
-              <stop offset="0" stop-color="#efb8ff"/>
-              <stop offset="1" stop-color="#8ce5dc"/>
-            </linearGradient>
-          </defs>
-          <circle cx="160" cy="151" r="112" fill="#ffffff08" stroke="url(#halo)" stroke-opacity=".55" stroke-width="1.5"/>
-          <circle cx="160" cy="151" r="94" fill="#caa5ff0b" stroke="#ffffff16"/>
-          <path d="m75 71 5 12 12 5-12 5-5 12-5-12-12-5 12-5zM247 91l4 9 9 4-9 4-4 9-4-9-9-4 9-4zM237 221l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#fff0b8"/>
-          <ellipse cx="160" cy="250" rx="72" ry="13" fill="#05060c" opacity=".3"/>
-          <path d="M90 208c-22 0-40-18-40-40 0-21 17-38 38-40 5-34 34-60 70-60 29 0 54 17 65 42 27-1 49 21 49 48 0 28-22 50-50 50H90z" fill="url(#cloud)" stroke="#fff" stroke-opacity=".72" stroke-width="3"/>
-          <path d="M106 204c7 12 18 19 31 22m78-1c13-4 22-12 28-23" fill="none" stroke="#8c77bd" stroke-opacity=".35" stroke-width="4" stroke-linecap="round"/>
-          <ellipse cx="129" cy="157" rx="5" ry="8" fill="#443858"/>
-          <ellipse cx="190" cy="157" rx="5" ry="8" fill="#443858"/>
-          <path d="M146 176c8 10 20 10 28 0" fill="none" stroke="#6b4c79" stroke-width="3" stroke-linecap="round"/>
-          <ellipse cx="111" cy="173" rx="10" ry="5" fill="#f3a5bd" opacity=".72"/>
-          <ellipse cx="208" cy="173" rx="10" ry="5" fill="#f3a5bd" opacity=".72"/>
-          <path d="M105 118c9-22 28-36 50-39" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="5" stroke-linecap="round"/>
-        </svg>
-        <div class="visual-note"><span class="dot"></span>Sora · cloud buddy</div>
+        <div class="art-collage" role="group" aria-label="Ảnh Sora Honda">
+          <figure class="photo photo-main"><img src="/images/sora-honda-main.jpg" alt="Chân dung Sora Honda" fetchpriority="high"></figure>
+          <figure class="photo photo-detail photo-detail-1"><img src="/images/sora-honda-detail-01.jpg" alt=""></figure>
+          <figure class="photo photo-detail photo-detail-2"><img src="/images/sora-honda-detail-02.jpg" alt=""></figure>
+          <figure class="photo photo-detail photo-detail-3"><img src="/images/sora-honda-detail-03.jpg" alt=""></figure>
+          <figure class="photo photo-detail photo-detail-4"><img src="/images/sora-honda-detail-04.jpg" alt=""></figure>
+        </div>
+        <div class="visual-note"><span class="dot"></span>Sora Honda · Cloud 24/7</div>
       </div>
     </section>
     <section class="grid" aria-label="Thông tin dịch vụ">
@@ -120,7 +110,7 @@ function statusPageResponse() {
     headers: {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
-      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'no-referrer',
     },
@@ -914,6 +904,9 @@ async function handleApi(request, env, cors) {
 
 async function handleRequest(request, env) {
   const url = new URL(request.url);
+  if (url.pathname.startsWith('/images/') && env.ASSETS) {
+    return env.ASSETS.fetch(request);
+  }
   if (request.method === 'OPTIONS' && url.pathname.startsWith('/api/')) {
     return new Response(null, { status: 204, headers: corsHeaders(request) });
   }

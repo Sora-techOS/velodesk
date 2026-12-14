@@ -160,7 +160,10 @@ test('browser health requests show the landing page while API checks stay JSON',
   const rootResponse = await worker.fetch(new Request('https://worker.example/'), {});
   const rootHtml = await rootResponse.text();
   assert.equal(rootResponse.status, 200);
-  assert.match(rootHtml, /Sora · cloud buddy/);
+  assert.match(rootResponse.headers.get('content-security-policy'), /img-src 'self'/);
+  assert.match(rootHtml, /Sora Honda · Cloud 24\/7/);
+  assert.match(rootHtml, /\/images\/sora-honda-main\.jpg/);
+  assert.match(rootHtml, /\/images\/sora-honda-detail-04\.jpg/);
 
   const browserResponse = await worker.fetch(new Request('https://worker.example/health', {
     headers: { accept: 'text/html' },
@@ -177,6 +180,23 @@ test('browser health requests show the landing page while API checks stay JSON',
     headers: { accept: 'application\/json' },
   }), {});
   assert.deepEqual(await apiResponse.json(), { ok: true });
+});
+
+test('image requests are served by the Worker static assets binding', async () => {
+  const { default: worker } = await import('./index.mjs');
+  const imageRequest = new Request('https://worker.example/images/sora-honda-main.jpg');
+  const response = await worker.fetch(imageRequest, {
+    ASSETS: {
+      fetch: async (request) => {
+        assert.equal(request.url, imageRequest.url);
+        return new Response('image data', { headers: { 'content-type': 'image/jpeg' } });
+      },
+    },
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'image/jpeg');
+  assert.equal(await response.text(), 'image data');
 });
 
 test('evening report includes completed tasks and finished events with Sora voice', () => {
