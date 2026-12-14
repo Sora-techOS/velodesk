@@ -1,6 +1,6 @@
 {
   "name": "velodesk",
-  "version": "2.3.3",
+  "version": "2.3.4",
   "description": "VeloDesk — Ambient Study Planner & UIT Schedule Manager (Tauri v2)",
   "private": true,
   "scripts": {
