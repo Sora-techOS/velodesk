@@ -153,25 +153,56 @@ const TelegramModule = {
     return message.length > 3800 ? `${message.slice(0, 3780)}\n… Nội dung đã được rút gọn.` : message;
   },
 
-  parseEventInput(argument) {
-    const match = (argument || '').trim().match(
-      /^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})\s+(\d{2}:\d{2})\s+(.+)$/
-    );
-    if (!match) return null;
-
-    const [, date, start, end, details] = match;
-    const dateValue = new Date(`${date}T00:00:00`);
-    if (!Number.isFinite(dateValue.getTime()) || fmtDate(dateValue) !== date) return null;
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end)) {
-      return null;
+  parseEventDate(value) {
+    let year;
+    let month;
+    let day;
+    const isoDate = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (isoDate) {
+      year = Number(isoDate[1]);
+      month = Number(isoDate[2]);
+      day = Number(isoDate[3]);
+    } else {
+      const localDate = value.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/);
+      if (!localDate) return null;
+      day = Number(localDate[1]);
+      month = Number(localDate[2]);
+      year = localDate[3] ? Number(localDate[3]) : new Date().getFullYear();
     }
-    if (start >= end) return null;
 
+    const date = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const dateValue = new Date(`${date}T00:00:00`);
+    return Number.isFinite(dateValue.getTime()) && fmtDate(dateValue) === date ? date : null;
+  },
+
+  parseEventTime(value) {
+    const match = value.match(/^(\d{1,2})(?:[:gh](\d{2}))?$/i);
+    if (!match) return null;
+    const hour = Number(match[1]);
+    const minute = Number(match[2] || 0);
+    if (hour > 23 || minute > 59) return null;
+    return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+  },
+
+  parseEventInput(argument) {
+    const match = (argument || '').trim().match(/^(\S+)\s+(\S+)\s+(\S+)\s+(.+)$/);
+    if (!match) return { error: 'format' };
+
+    const date = this.parseEventDate(match[1]);
+    if (!date) return { error: 'date' };
+    const start = this.parseEventTime(match[2]);
+    const end = this.parseEventTime(match[3]);
+    if (!start || !end) return { error: 'time' };
+    if (start >= end) return { error: 'order' };
+
+    const details = match[4];
     const separator = details.indexOf('|');
-    if (separator < 0) return null;
+    if (separator < 0) return { error: 'location' };
     const title = details.slice(0, separator).trim();
     const location = details.slice(separator + 1).trim();
-    if (!title || !location || title.length > 250 || location.length > 100) return null;
+    if (!title) return { error: 'title' };
+    if (!location) return { error: 'location' };
+    if (title.length > 250 || location.length > 100) return { error: 'length' };
 
     return { date, start, end, title, location };
   },
@@ -188,9 +219,11 @@ const TelegramModule = {
         '/today — Xem lịch và việc hôm nay',
         '/add <ghi chú> — Ghi nhanh vào khung Ghi chú',
         '/task <tên task> — Thêm việc cần làm',
-        '/event <ngày> <bắt đầu> <kết thúc> <tên> | <địa điểm> — Thêm sự kiện lịch',
+        '/event <ngày> <giờ bắt đầu> <giờ kết thúc> <tên> | <địa điểm>',
         '/done <số thứ tự> — Hoàn thành một việc chưa xong',
-        'Ví dụ: /event 2026-12-15 07:30 09:00 Học bù MA006 | E34',
+        'Ví dụ: /event 15/12 22g30 23g30 Học bù MA006 | E34',
+        'Bỏ năm = năm hiện tại; ngày DD/MM[/YYYY] hoặc YYYY-MM-DD.',
+        'Giờ dùng dạng 22g30, 22h30 hoặc 22:30.',
       ].join('\n');
     } else if (payload.command === 'today') {
       response = this.todayMessage();
@@ -214,12 +247,17 @@ const TelegramModule = {
       }
     } else if (payload.command === 'event') {
       const event = this.parseEventInput(payload.argument);
-      if (!event) {
-        response = [
-          'Cú pháp: /event YYYY-MM-DD HH:MM HH:MM <tên sự kiện> | <địa điểm>',
-          'Ví dụ: /event 2026-12-15 07:30 09:00 Học bù MA006 | E34',
-          'Ngày/giờ không hợp lệ, hoặc giờ kết thúc chưa sau giờ bắt đầu.',
-        ].join('\n');
+      if (event.error) {
+        const errors = {
+          format: 'Cú pháp: /event <ngày> <giờ bắt đầu> <giờ kết thúc> <tên> | <địa điểm>.',
+          date: 'Ngày không hợp lệ. Dùng DD/MM, DD/MM/YYYY hoặc YYYY-MM-DD.',
+          time: 'Giờ không hợp lệ. Dùng 22g30, 22h30 hoặc 22:30.',
+          order: 'Giờ kết thúc phải sau giờ bắt đầu.',
+          title: 'Bạn cần nhập tên sự kiện.',
+          location: 'Bạn cần thêm địa điểm sau dấu |, ví dụ | E34.',
+          length: 'Tên sự kiện tối đa 250 ký tự; địa điểm tối đa 100 ký tự.',
+        };
+        response = `${errors[event.error] || errors.format}\nVí dụ: /event 15/12 22g30 23g30 Học bù MA006 | E34`;
       } else {
         State.events.push({
           id: uid(),
