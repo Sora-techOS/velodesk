@@ -155,6 +155,30 @@ test('health responses cannot be cached', async () => {
   assert.equal(response.headers.get('cache-control'), 'no-store');
 });
 
+test('browser health requests show the landing page while API checks stay JSON', async () => {
+  const { default: worker } = await import('./index.mjs');
+  const rootResponse = await worker.fetch(new Request('https://worker.example/'), {});
+  const rootHtml = await rootResponse.text();
+  assert.equal(rootResponse.status, 200);
+  assert.match(rootHtml, /Sora · cloud buddy/);
+
+  const browserResponse = await worker.fetch(new Request('https://worker.example/health', {
+    headers: { accept: 'text/html' },
+  }), {});
+  const html = await browserResponse.text();
+
+  assert.equal(browserResponse.status, 200);
+  assert.match(browserResponse.headers.get('content-type'), /text\/html/);
+  assert.equal(browserResponse.headers.get('cache-control'), 'no-store');
+  assert.match(html, /VeloDesk Cloud/);
+  assert.match(html, /Worker đang hoạt động/);
+
+  const apiResponse = await worker.fetch(new Request('https://worker.example/health', {
+    headers: { accept: 'application\/json' },
+  }), {});
+  assert.deepEqual(await apiResponse.json(), { ok: true });
+});
+
 test('evening report includes completed tasks and finished events with Sora voice', () => {
   const now = new Date('2026-12-15T23:00:00+07:00');
   const state = {
