@@ -221,7 +221,6 @@ const TelegramModule = {
         '/task <tên task> — Thêm việc cần làm',
         '/event <ngày> <giờ bắt đầu> <giờ kết thúc> <tên> | <địa điểm>',
         '/done <số thứ tự> — Hoàn thành một việc chưa xong',
-        'Ví dụ: /event 15/12 22g30 23g30 Học bù MA006 | E34',
         'Bỏ năm = năm hiện tại; ngày DD/MM[/YYYY] hoặc YYYY-MM-DD.',
         'Giờ dùng dạng 22g30, 22h30 hoặc 22:30.',
       ].join('\n');
@@ -257,7 +256,7 @@ const TelegramModule = {
           location: 'Bạn cần thêm địa điểm sau dấu |, ví dụ | E34.',
           length: 'Tên sự kiện tối đa 250 ký tự; địa điểm tối đa 100 ký tự.',
         };
-        response = `${errors[event.error] || errors.format}\nVí dụ: /event 15/12 22g30 23g30 Học bù MA006 | E34`;
+        response = errors[event.error] || errors.format;
       } else {
         State.events.push({
           id: uid(),

@@ -1,7 +1,7 @@
 
 # VeloDesk
 
-**VeloDesk v2.2.1 — Rust Edition** is a lightweight desktop planner built with Tauri v2 and Rust. It brings your timetable, study tasks, quick notes, and focus tools together in one app.
+**VeloDesk v2.2.2 — Rust Edition** is a lightweight desktop planner built with Tauri v2 and Rust. It brings your timetable, study tasks, quick notes, and focus tools together in one app.
 
 ## Features
 
@@ -29,8 +29,6 @@ Get the Windows x64 installer from the [latest VeloDesk release](https://github.
    - `/task <task name>` — add a task to VeloDesk.
    - `/event <DD/MM[/YYYY]> <start> <end> <title> | <location>` — add a one-time calendar event. If the year is omitted, the current year is used. ISO dates (`YYYY-MM-DD`) also work; times accept `22g30`, `22h30`, or `22:30`.
    - `/done <number>` — complete an unfinished task by its number in the current task list.
-
-   Example: `/event 15/12 22g30 23g30 Học bù MA006 | E34`.
 
 The bot only handles messages from the configured private Chat ID. The token is stored locally in the app’s WebView storage and is not included in VeloDesk JSON backups. Keep it private and revoke it with BotFather if it is exposed.
 
