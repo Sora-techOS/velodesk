@@ -161,6 +161,7 @@ test('browser health requests show the landing page while API checks stay JSON',
   const rootHtml = await rootResponse.text();
   assert.equal(rootResponse.status, 200);
   assert.match(rootResponse.headers.get('content-security-policy'), /img-src 'self'/);
+  assert.match(rootHtml, /<link rel="icon" type="image\/jpeg" href="\/images\/sora-honda-favicon\.jpg">/);
   assert.match(rootHtml, /Sora Honda · Cloud 24\/7/);
   assert.match(rootHtml, /Sora đang hoạt động/);
   assert.match(rootHtml, /\/images\/sora-honda-main\.jpg/);
@@ -175,7 +176,8 @@ test('browser health requests show the landing page while API checks stay JSON',
   assert.match(rootHtml, /class="sticker sticker-privacy"/);
   assert.equal((rootHtml.match(/class="photo photo-main"/g) || []).length, 1);
   assert.match(rootHtml, /photo-main\{width:100%;height:100%;aspect-ratio:auto/);
-  assert.match(rootHtml, /photo-main img\{width:100%;height:100%;object-fit:cover/);
+  assert.match(rootHtml, /photo-main img\{width:100%;height:100%;object-fit:contain/);
+  assert.match(rootHtml, /photo-main\{width:100%;height:100%;aspect-ratio:auto;border:1px solid #0000000d;background:linear-gradient\(145deg,#fff1e8,#ffe3ec\)/);
   assert.match(rootHtml, /sticker-sync\{--sticker-angle:-7deg;top:10px;right:10px/);
   assert.match(rootHtml, /animation:slow-float 6s ease-in-out infinite/);
   assert.match(rootHtml, /@keyframes sticker-wiggle/);

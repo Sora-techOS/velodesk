@@ -24,6 +24,7 @@ function statusPageResponse() {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#faf7ff">
+  <link rel="icon" type="image/jpeg" href="/images/sora-honda-favicon.jpg">
   <meta name="description" content="Trạng thái VeloDesk Cloud và Telegram Bot — hoạt động trên Cloudflare Worker.">
   <meta property="og:title" content="VeloDesk Cloud — Sora Honda">
   <meta property="og:description" content="Xem trạng thái dịch vụ VeloDesk Cloud cùng bộ ảnh Sora Honda.">
@@ -68,8 +69,8 @@ function statusPageResponse() {
     .photo-stage{position:relative;display:grid;place-items:center;width:min(100%,360px);height:330px}
     .photo{position:relative;overflow:hidden;margin:0;border:6px solid #fff;border-radius:28px;background:#e8e2ed;box-shadow:0 0 0 1px #0000000d,0 24px 48px #8f60422b,0 0 72px 10px #f4c4a255}
     .photo img{display:block;width:100%;height:100%;object-fit:cover}
-    .photo-main{width:100%;height:100%;aspect-ratio:auto;border:1px solid #0000000d;animation:slow-float 6s ease-in-out infinite}
-    .photo-main img{width:100%;height:100%;object-fit:cover;object-position:center 24%}
+    .photo-main{width:100%;height:100%;aspect-ratio:auto;border:1px solid #0000000d;background:linear-gradient(145deg,#fff1e8,#ffe3ec);animation:slow-float 6s ease-in-out infinite}
+    .photo-main img{width:100%;height:100%;object-fit:contain;object-position:center}
     @keyframes slow-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
     .visual-note{position:absolute;z-index:3;right:50%;bottom:26px;display:flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #ffffffc9;border-radius:999px;background:#fffdf9b8;color:#5e526b;font-size:11px;white-space:nowrap;box-shadow:0 10px 24px #51425c22;backdrop-filter:blur(12px);transform:translateX(50%)}
     .visual-note .dot{width:7px;height:7px}
