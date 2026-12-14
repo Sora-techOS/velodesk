@@ -404,10 +404,21 @@ html, body {
   flex: 1; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--border) transparent;
 }
 .note-item {
-  display: flex; align-items: flex-start; gap: 6px; padding: 7px 8px;
+  display: flex; flex-direction: column; gap: 6px; padding: 7px 8px;
   border-radius: 8px; background: var(--bg-glass); border: 1px solid var(--border);
 }
+.note-item.processed { opacity: 0.68; }
+.note-main { display: flex; align-items: flex-start; gap: 6px; width: 100%; }
 .note-text { flex: 1; min-width: 0; color: var(--text-main); font-size: 0.72rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-status { color: var(--accent3); font-size: 0.6rem; font-weight: 600; }
+.note-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.note-action {
+  border: 1px solid var(--border); background: var(--bg-glass); color: var(--text-soft);
+  border-radius: 6px; padding: 3px 6px; cursor: pointer; font: inherit; font-size: 0.58rem;
+}
+.note-action:hover { border-color: var(--accent); color: var(--text-main); }
+.note-action.process { color: var(--accent3); }
+.task-subject-select { margin-bottom: 8px; }
 .note-delete {
   flex-shrink: 0; border: 0; background: none; color: var(--text-muted);
   cursor: pointer; font-size: 0.75rem; padding: 0 2px;
@@ -817,14 +828,14 @@ body.mini-mode #mini-widget {
 .btn-save:hover { opacity: 0.85; }
 
 /* ==================== SUGGEST & SUBJECT MODALS ==================== */
-#suggest-modal-overlay, #subject-modal-overlay, #telegram-modal-overlay {
+#suggest-modal-overlay, #subject-modal-overlay, #telegram-modal-overlay, #note-event-modal-overlay {
   position: fixed; inset: 0; z-index: 105;
   background: rgba(0,0,0,0.65); backdrop-filter: blur(5px);
   display: flex; align-items: center; justify-content: center;
   opacity: 0; pointer-events: none; transition: opacity 0.2s; padding: 16px;
 }
-#suggest-modal-overlay.open, #subject-modal-overlay.open, #telegram-modal-overlay.open { opacity: 1; pointer-events: all; }
-#suggest-modal-overlay.open .modal-box, #subject-modal-overlay.open .modal-box, #telegram-modal-overlay.open .modal-box { transform: translateY(0); }
+#suggest-modal-overlay.open, #subject-modal-overlay.open, #telegram-modal-overlay.open, #note-event-modal-overlay.open { opacity: 1; pointer-events: all; }
+#suggest-modal-overlay.open .modal-box, #subject-modal-overlay.open .modal-box, #telegram-modal-overlay.open .modal-box, #note-event-modal-overlay.open .modal-box { transform: translateY(0); }
 .toast-action-btn {
   margin-top: 5px; background: rgba(192,132,252,0.18); border: 1px solid var(--accent);
   color: var(--accent); border-radius: 6px; padding: 2px 8px; cursor: pointer;
@@ -1028,6 +1039,48 @@ body.mini-mode #mini-widget {
   </div>
 </div>
 
+<!-- Create event from a quick note -->
+<div id="note-event-modal-overlay" onclick="if(event.target===this)closeNoteEventModal()">
+  <div class="modal-box">
+    <div class="modal-title">
+      <span>📌 Tạo sự kiện từ ghi chú</span>
+      <button class="modal-close" onclick="closeNoteEventModal()">✕</button>
+    </div>
+    <div class="form-row">
+      <label class="form-label">Tiêu đề *</label>
+      <input class="form-input" id="note-event-title" maxlength="250" />
+    </div>
+    <div class="form-row">
+      <label class="form-label">Ngày * (DD/MM hoặc DD/MM/YYYY)</label>
+      <input class="form-input" id="note-event-date" placeholder="14/12" maxlength="10" />
+    </div>
+    <div class="form-row-2">
+      <div>
+        <label class="form-label">Bắt đầu * (vd: 22g30)</label>
+        <input class="form-input" id="note-event-start" placeholder="22g30" maxlength="5" />
+      </div>
+      <div>
+        <label class="form-label">Kết thúc * (vd: 23g30)</label>
+        <input class="form-input" id="note-event-end" placeholder="23g30" maxlength="5" />
+      </div>
+    </div>
+    <div class="form-row">
+      <label class="form-label">Phòng / địa điểm *</label>
+      <input class="form-input" id="note-event-location" maxlength="100" placeholder="E34" />
+    </div>
+    <div class="form-row">
+      <label class="form-label">Môn học (tuỳ chọn)</label>
+      <select class="form-select" id="note-event-subject" onchange="fillNoteEventLocation()">
+        <option value="">Không gắn môn</option>
+      </select>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-cancel" onclick="closeNoteEventModal()">Hủy</button>
+      <button class="btn-save" onclick="createEventFromNote()">📌 Tạo sự kiện</button>
+    </div>
+  </div>
+</div>
+
 <!-- Event Modal -->
 <div id="modal-overlay">
   <div class="modal-box">
@@ -1184,6 +1237,9 @@ body.mini-mode #mini-widget {
           <button class="btn-add-task" onclick="addTask()">+</button>
         </div>
         <input type="date" class="task-due-input" id="task-due-input" title="Hạn chót (tuỳ chọn)">
+        <select class="form-select task-subject-select" id="task-subject-select" onfocus="refreshTaskSubjectOptions()">
+          <option value="">Không gắn môn học</option>
+        </select>
         <div id="task-list"></div>
       </div>
     </div>
@@ -1734,6 +1790,7 @@ function checkTriggers() {
     }
   });
   checkStudyLimit(now);
+  TelegramModule.checkDailyDigests(now);
 }
 
 /* =====================================================
@@ -2056,12 +2113,29 @@ function startStudyFromModal() {
 function addTask() {
   const inp = document.getElementById('task-input');
   const dueInp = document.getElementById('task-due-input');
+  const subjectSelect = document.getElementById('task-subject-select');
   const text = inp.value.trim();
   if (!text) return;
   const dueDate = dueInp ? dueInp.value : '';
-  State.tasks.push({ id: uid(), text, done: false, diff: 0, dueDate });
+  const subjectId = subjectSelect && State.subjects.some((subject) => subject.id === subjectSelect.value)
+    ? subjectSelect.value
+    : '';
+  const task = {
+    id: uid(),
+    text,
+    done: false,
+    diff: 0,
+    dueDate,
+    subjectId,
+    createdAt: Date.now(),
+    sourceNoteId: taskSourceNoteId || '',
+  };
+  State.tasks.push(task);
   inp.value = '';
   if (dueInp) dueInp.value = '';
+  if (subjectSelect) subjectSelect.value = '';
+  if (taskSourceNoteId) markNoteProcessed(taskSourceNoteId, 'task');
+  taskSourceNoteId = null;
   saveToStorage();
   renderTasks();
 }
@@ -2091,6 +2165,7 @@ function getTaskDueBadge(task, todayStr) {
 function renderTasks() {
   const list = document.getElementById('task-list');
   list.innerHTML = '';
+  refreshTaskSubjectOptions();
   const todayStr = fmtDate(State.now);
 
   // Also show subject UNTIL final-week alerts at top of task list if any subject ends within 7 days
@@ -2112,11 +2187,16 @@ function renderTasks() {
     const item = document.createElement('div');
     item.className = 'task-item' + (task.done ? ' done' : '');
     const dueHtml = getTaskDueBadge(task, todayStr);
+    const subject = State.subjects.find((s) => s.id === task.subjectId);
+    const metaHtml = [
+      dueHtml,
+      subject ? `<span class="task-due-badge">📚 ${escHtml(subject.name)}</span>` : '',
+    ].filter(Boolean).join('');
     item.innerHTML = `
       <div class="task-check${task.done ? ' checked' : ''}" onclick="toggleTask('${task.id}')"></div>
       <div class="task-text">
         <div>${escHtml(task.text)}</div>
-        ${dueHtml ? `<div class="task-meta">${dueHtml}</div>` : ''}
+        ${metaHtml ? `<div class="task-meta">${metaHtml}</div>` : ''}
       </div>
       <div class="task-difficulty">${[1,2,3,4,5].map((i) => `<span class="diff-star${i <= task.diff ? ' active' : ''}" onclick="setTaskDiff('${task.id}',${i})">★</span>`).join('')}</div>
       <button class="task-delete" onclick="deleteTask('${task.id}')" title="Xóa">✕</button>
@@ -2124,6 +2204,19 @@ function renderTasks() {
     list.appendChild(item);
   });
   document.getElementById('task-badge').textContent = pending.length;
+}
+
+function refreshTaskSubjectOptions() {
+  const select = document.getElementById('task-subject-select');
+  if (!select) return;
+  const selectedId = select.value;
+  select.replaceChildren(new Option('Không gắn môn học', ''));
+  State.subjects.forEach((subject) => {
+    select.add(new Option(subject.name, subject.id));
+  });
+  if (State.subjects.some((subject) => subject.id === selectedId)) {
+    select.value = selectedId;
+  }
 }
 
 function setQuickPanel(panel) {
@@ -2142,7 +2235,7 @@ function addNote(value) {
     showToast('⚠️', 'Ghi chú quá dài', 'Mỗi ghi chú tối đa 1000 ký tự.', 'warn');
     return false;
   }
-  State.notes.unshift({ id: uid(), text });
+  State.notes.unshift({ id: uid(), text, createdAt: Date.now(), processed: false });
   if (typeof value !== 'string') input.value = '';
   saveToStorage();
   renderNotes();
@@ -2157,20 +2250,179 @@ function renderNotes() {
     : [];
   notes.forEach((note) => {
     const item = document.createElement('div');
-    item.className = 'note-item';
+    item.className = `note-item${note.processed ? ' processed' : ''}`;
+    const main = document.createElement('div');
+    main.className = 'note-main';
     const text = document.createElement('div');
     text.className = 'note-text';
     text.textContent = note.text;
+    main.appendChild(text);
+    if (note.processed) {
+      const status = document.createElement('span');
+      status.className = 'note-status';
+      status.textContent = 'Đã xử lý';
+      main.appendChild(status);
+    }
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'note-delete';
     remove.title = 'Xóa ghi chú';
     remove.textContent = '✕';
     remove.addEventListener('click', () => deleteNote(note.id));
-    item.append(text, remove);
+    main.appendChild(remove);
+    item.appendChild(main);
+    const actions = document.createElement('div');
+    actions.className = 'note-actions';
+    if (!note.processed) {
+      const createTask = document.createElement('button');
+      createTask.type = 'button';
+      createTask.className = 'note-action';
+      createTask.textContent = '📋 Tạo Task';
+      createTask.addEventListener('click', () => prepareNoteTask(note.id));
+      const createEvent = document.createElement('button');
+      createEvent.type = 'button';
+      createEvent.className = 'note-action';
+      createEvent.textContent = '📌 Tạo Event';
+      createEvent.addEventListener('click', () => openNoteEventModal(note.id));
+      actions.append(createTask, createEvent);
+    }
+    const process = document.createElement('button');
+    process.type = 'button';
+    process.className = 'note-action process';
+    process.textContent = note.processed ? '↩ Chưa xử lý' : '✓ Đánh dấu đã xử lý';
+    process.addEventListener('click', () => markNoteProcessed(note.id, note.processed ? '' : 'manual'));
+    actions.appendChild(process);
+    item.appendChild(actions);
     list.appendChild(item);
   });
-  document.getElementById('note-badge').textContent = notes.length;
+  document.getElementById('note-badge').textContent = notes.filter((note) => !note.processed).length;
+}
+
+let taskSourceNoteId = null;
+let eventSourceNoteId = null;
+
+function prepareNoteTask(noteId) {
+  const note = State.notes.find((item) => item.id === noteId);
+  if (!note) return;
+  taskSourceNoteId = note.id;
+  setQuickPanel('tasks');
+  refreshTaskSubjectOptions();
+  document.getElementById('task-input').value = note.text;
+  document.getElementById('task-input').focus();
+  showToast('📋', 'Ghi chú sẵn sàng thành task', 'Chọn hạn và môn học (nếu cần), rồi nhấn + để lưu.', 'success');
+}
+
+function markNoteProcessed(noteId, action) {
+  const note = State.notes.find((item) => item.id === noteId);
+  if (!note) return;
+  note.processed = Boolean(action);
+  note.processedAt = note.processed ? Date.now() : null;
+  note.processedAction = note.processed ? action : '';
+  saveToStorage();
+  renderNotes();
+}
+
+function openNoteEventModal(noteId) {
+  const note = State.notes.find((item) => item.id === noteId);
+  if (!note) return;
+  eventSourceNoteId = note.id;
+  document.getElementById('note-event-title').value = note.text.slice(0, 250);
+  document.getElementById('note-event-date').value = '';
+  document.getElementById('note-event-start').value = '';
+  document.getElementById('note-event-end').value = '';
+  document.getElementById('note-event-location').value = '';
+  document.getElementById('note-event-subject').value = '';
+  refreshNoteEventSubjectOptions();
+  document.getElementById('note-event-modal-overlay').classList.add('open');
+  document.getElementById('note-event-date').focus();
+}
+
+function closeNoteEventModal() {
+  document.getElementById('note-event-modal-overlay').classList.remove('open');
+  eventSourceNoteId = null;
+}
+
+function refreshNoteEventSubjectOptions() {
+  const select = document.getElementById('note-event-subject');
+  if (!select) return;
+  const selectedId = select.value;
+  select.replaceChildren(new Option('Không gắn môn', ''));
+  State.subjects.forEach((subject) => {
+    select.add(new Option(subject.name, subject.id));
+  });
+  if (State.subjects.some((subject) => subject.id === selectedId)) {
+    select.value = selectedId;
+  }
+}
+
+function fillNoteEventLocation() {
+  const subjectId = document.getElementById('note-event-subject').value;
+  const subject = State.subjects.find((item) => item.id === subjectId);
+  const location = document.getElementById('note-event-location');
+  if (subject && subject.location && !location.value.trim()) {
+    location.value = subject.location;
+  }
+}
+
+function createEventFromNote() {
+  const title = document.getElementById('note-event-title').value.trim();
+  const date = TelegramModule.parseEventDate(document.getElementById('note-event-date').value.trim());
+  const start = TelegramModule.parseEventTime(document.getElementById('note-event-start').value.trim());
+  const end = TelegramModule.parseEventTime(document.getElementById('note-event-end').value.trim());
+  const location = document.getElementById('note-event-location').value.trim();
+  const subjectId = document.getElementById('note-event-subject').value;
+  const subject = State.subjects.find((item) => item.id === subjectId);
+  if (!title || title.length > 250) {
+    showToast('⚠️', 'Tiêu đề chưa hợp lệ', 'Tiêu đề sự kiện cần có tối đa 250 ký tự.', 'warn');
+    return;
+  }
+  if (!date) {
+    showToast('⚠️', 'Ngày chưa hợp lệ', 'Dùng DD/MM hoặc DD/MM/YYYY.', 'warn');
+    return;
+  }
+  if (!start || !end) {
+    showToast('⚠️', 'Giờ chưa hợp lệ', 'Dùng 22g30, 22h30 hoặc 22:30.', 'warn');
+    return;
+  }
+  if (start >= end) {
+    showToast('⚠️', 'Thời gian chưa hợp lệ', 'Giờ kết thúc phải sau giờ bắt đầu.', 'warn');
+    return;
+  }
+  if (!location || location.length > 100) {
+    showToast('⚠️', 'Địa điểm chưa hợp lệ', 'Hãy nhập phòng/địa điểm (tối đa 100 ký tự).', 'warn');
+    return;
+  }
+
+  const sourceNote = State.notes.find((item) => item.id === eventSourceNoteId);
+  State.events.push({
+    id: uid(),
+    title,
+    date,
+    start,
+    end,
+    color: 'ev-teal',
+    category: 'event',
+    recur: 'none',
+    interval: 1,
+    until: '',
+    location,
+    diff: 0,
+    note: sourceNote ? sourceNote.text : '',
+    source: 'manual',
+    subjectId: subject ? subject.id : '',
+    subjectName: subject ? subject.name : '',
+    subjectCode: subject ? (subject.code || '') : '',
+  });
+  State.viewDate = new Date(`${date}T00:00:00`);
+  State.miniCalDate = new Date(State.viewDate);
+  if (sourceNote) markNoteProcessed(sourceNote.id, 'event');
+  saveToStorage();
+  renderCalendar();
+  renderMiniCal();
+  updateWorkload();
+  updateUpcoming();
+  closeNoteEventModal();
+  showToast('📌', 'Đã tạo sự kiện', `${date} · ${start}–${end} ${title} · ${location}`, 'success');
 }
 
 function deleteNote(id) {
@@ -2179,7 +2431,12 @@ function deleteNote(id) {
   renderNotes();
 }
 
-function toggleTask(id){ const t=State.tasks.find(t=>t.id===id); if(t)t.done=!t.done; saveToStorage(); renderTasks(); }
+function setTaskCompletion(task, done) {
+  task.done = done;
+  task.completedAt = done ? Date.now() : null;
+}
+
+function toggleTask(id){ const t=State.tasks.find(t=>t.id===id); if(t)setTaskCompletion(t,!t.done); saveToStorage(); renderTasks(); }
 function deleteTask(id){ State.tasks=State.tasks.filter(t=>t.id!==id); saveToStorage(); renderTasks(); }
 function setTaskDiff(id,d){ const t=State.tasks.find(t=>t.id===id); if(t)t.diff=d; saveToStorage(); renderTasks(); }
 

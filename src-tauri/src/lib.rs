@@ -116,6 +116,9 @@ fn parse_telegram_command(text: &str) -> Option<(String, String)> {
         "/today" => "today",
         "/add" => "add",
         "/task" => "task",
+        "/notes" => "notes",
+        "/taskfromnote" => "taskfromnote",
+        "/eventfromnote" => "eventfromnote",
         "/event" => "event",
         "/done" => "done",
         _ => "help",
@@ -707,6 +710,18 @@ mod telegram_tests {
         assert_eq!(
             parse_telegram_command("/task Nộp bài tập"),
             Some(("task".into(), "Nộp bài tập".into()))
+        );
+        assert_eq!(
+            parse_telegram_command("/taskfromnote 1 15/12 | MA006"),
+            Some(("taskfromnote".into(), "1 15/12 | MA006".into()))
+        );
+        assert_eq!(
+            parse_telegram_command("/eventfromnote 1 15/12 22g30 23g30 E34"),
+            Some(("eventfromnote".into(), "1 15/12 22g30 23g30 E34".into()))
+        );
+        assert_eq!(
+            parse_telegram_command("/notes"),
+            Some(("notes".into(), "".into()))
         );
         assert_eq!(
             parse_telegram_command("/today@VeloDeskBot"),

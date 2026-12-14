@@ -34,7 +34,7 @@ const MiniMode = {
       showToast('✅', 'Hoàn thành!', 'Không còn task nào đang chờ.', 'success');
       return;
     }
-    pending.done = true;
+    setTaskCompletion(pending, true);
     saveToStorage();
     renderTasks();
     this.render();

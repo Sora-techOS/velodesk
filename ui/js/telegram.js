@@ -5,6 +5,8 @@ const TelegramModule = {
   chatIdKey: 'ls_telegram_allowed_chat_id',
   updateIdKey: 'ls_telegram_last_update_id',
   commandQueue: Promise.resolve(),
+  dailyDigestInFlight: new Set(),
+  dailyDigestSent: new Set(),
 
   readConfig() {
     try {
@@ -119,38 +121,339 @@ const TelegramModule = {
     }
   },
 
-  sendReminder(text) {
+  async sendReminder(text) {
     const config = this.readConfig();
-    if (!config.token || !config.chatId || !window.electronAPI) return;
-    window.electronAPI.sendTelegramMessage(text).catch(() => {
+    if (
+      !config.token ||
+      !config.chatId ||
+      !window.electronAPI ||
+      typeof window.electronAPI.sendTelegramMessage !== 'function'
+    ) return false;
+    try {
+      await window.electronAPI.sendTelegramMessage(text);
+      return true;
+    } catch (error) {
       this.setStatus('Không gửi được lời nhắc Telegram.');
-    });
+      return false;
+    }
   },
 
-  todayMessage() {
-    const today = fmtDate(new Date());
-    const events = getEventsForDate(today).sort((a, b) => a.start.localeCompare(b.start));
-    const pending = State.tasks.filter((task) => !task.done);
-    const lines = [`📅 Hôm nay (${today})`, '', 'Lịch:'];
+  buildEveningDigest(now = new Date()) {
+    const today = fmtDate(now);
+    const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const events = getEventsForDate(today)
+      .filter((event) => event.end <= currentTime)
+      .sort((a, b) => a.start.localeCompare(b.start));
+    const completedTasks = State.tasks.filter((task) => {
+      const completedAt = Number(task.completedAt);
+      return task.done && Number.isFinite(completedAt) && fmtDate(new Date(completedAt)) === today;
+    });
+    if (!events.length && !completedTasks.length) return '';
+
+    const lines = [`🌙 Tổng kết hôm nay (${today})`];
     if (events.length) {
-      events.forEach((event) => {
-        const room = event.location ? ` · ${event.location}` : '';
-        lines.push(`• ${event.start}–${event.end} ${event.title}${room}`);
+      lines.push('', `📅 Lịch đã diễn ra (${events.length}):`);
+      events.slice(0, 12).forEach((event) => {
+        const location = event.location ? ` · ${event.location}` : '';
+        lines.push(`• ${event.start}–${event.end} ${event.title}${location}`);
       });
-    } else {
-      lines.push('• Không có sự kiện.');
+      if (events.length > 12) lines.push(`… và ${events.length - 12} lịch khác.`);
     }
-    lines.push('', `Việc chưa hoàn thành (${pending.length}):`);
-    if (pending.length) {
-      pending.forEach((task, index) => {
-        const due = task.dueDate ? ` · hạn ${task.dueDate}` : '';
-        lines.push(`${index + 1}. ${task.text}${due}`);
-      });
-    } else {
-      lines.push('• Không có việc đang chờ.');
+    if (completedTasks.length) {
+      lines.push('', `✅ Việc đã hoàn thành (${completedTasks.length}):`);
+      completedTasks.slice(0, 12).forEach((task) => lines.push(`• ${task.text}`));
+      if (completedTasks.length > 12) lines.push(`… và ${completedTasks.length - 12} việc khác.`);
     }
     const message = lines.join('\n');
     return message.length > 3800 ? `${message.slice(0, 3780)}\n… Nội dung đã được rút gọn.` : message;
+  },
+
+  limitTelegramMessage(lines) {
+    const message = lines.join('\n');
+    return message.length > 3800 ? `${message.slice(0, 3780)}\n… Nội dung đã được rút gọn.` : message;
+  },
+
+  eventStatus(event, today, now) {
+    const start = new Date(`${today}T${event.start}:00`);
+    const end = new Date(`${today}T${event.end}:00`);
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) return '';
+    if (now < start) {
+      const minutes = Math.ceil((start.getTime() - now.getTime()) / 60000);
+      if (minutes < 60) return `còn ${minutes} phút`;
+      const hours = Math.floor(minutes / 60);
+      const remainder = minutes % 60;
+      return remainder ? `còn ${hours} giờ ${remainder} phút` : `còn ${hours} giờ`;
+    }
+    return now < end ? 'đang diễn ra' : 'đã qua';
+  },
+
+  findSubjectForEvent(event) {
+    const subjects = Array.isArray(State.subjects) ? State.subjects : [];
+    if (event.subjectId) {
+      const byId = subjects.find((subject) => subject.id === event.subjectId);
+      if (byId) return byId;
+    }
+    const code = (event.subjectCode || '').toLowerCase();
+    const name = (event.subjectName || '').toLowerCase();
+    const title = (event.title || '').toLowerCase();
+    return subjects.find((subject) => {
+      const subjectName = (subject.name || '').toLowerCase();
+      const subjectCode = (subject.code || '').toLowerCase();
+      return (
+        (code && subjectCode === code) ||
+        (name && subjectName === name) ||
+        (subjectName && title.includes(subjectName)) ||
+        (subjectCode && title.includes(subjectCode))
+      );
+    });
+  },
+
+  buildAgendaMessage(now, events, tasks, title) {
+    const today = fmtDate(now);
+    const lines = [`${title} (${today})`, '', `📅 Lịch trong ngày (${events.length}):`];
+    if (events.length) {
+      events.slice(0, 12).forEach((event) => {
+        const location = event.location ? ` · ${event.location.replace(/\s+/g, ' ').trim()}` : '';
+        const status = this.eventStatus(event, today, now);
+        const detail = status ? ` · ${status}` : '';
+        const name = event.title.length > 180 ? `${event.title.slice(0, 177)}…` : event.title;
+        lines.push(`• ${event.start}–${event.end} ${name}${location}${detail}`);
+      });
+      if (events.length > 12) lines.push(`… và ${events.length - 12} lịch khác.`);
+    } else {
+      lines.push('• Không có lịch trong ngày.');
+    }
+
+    lines.push('', `📌 Việc cần xử lý (${tasks.length}):`);
+    if (tasks.length) {
+      tasks.slice(0, 12).forEach((task) => {
+        const dueLabel = task.dueDate
+          ? ` — ${task.dueDate < today ? `quá hạn ${task.dueDate}` : `hạn ${task.dueDate}`}`
+          : '';
+        const subject = (Array.isArray(State.subjects) ? State.subjects : [])
+          .find((item) => item.id === task.subjectId);
+        const subjectLabel = subject ? ` · ${subject.name}` : '';
+        const text = task.text.length > 180 ? `${task.text.slice(0, 177)}…` : task.text;
+        lines.push(`• ${text}${dueLabel}${subjectLabel}`);
+      });
+      if (tasks.length > 12) lines.push(`… và ${tasks.length - 12} việc khác.`);
+    } else {
+      lines.push('• Không có task cần xử lý.');
+    }
+    return this.limitTelegramMessage(lines);
+  },
+
+  buildCourseResourcesMessage(events) {
+    const classEvents = events.filter(
+      (event) =>
+        event.source === 'ics' ||
+        event.category === 'school' ||
+        event.subjectId ||
+        event.subjectCode ||
+        event.subjectName
+    );
+    if (!classEvents.length) return '';
+
+    const courses = [];
+    const seen = new Set();
+    classEvents.forEach((event) => {
+      const subject = this.findSubjectForEvent(event);
+      const key = subject
+        ? `subject:${subject.id}`
+        : `event:${(event.subjectCode || event.subjectName || event.title || '').toLowerCase()}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      courses.push({ event, subject });
+    });
+
+    const lines = [`📚 Chuẩn bị cho môn học hôm nay (${courses.length}):`];
+    courses.slice(0, 10).forEach(({ event, subject }) => {
+      if (!subject) {
+        const name = event.subjectName || event.subjectCode || event.title;
+        lines.push(`• ${name}: chưa có môn tương ứng trong Tủ Môn Học.`);
+        return;
+      }
+      const code = subject.code ? ` (${subject.code})` : '';
+      lines.push(`• ${subject.name}${code}`);
+      const links = Array.isArray(subject.links)
+        ? subject.links.filter(
+            (link) =>
+              link &&
+              typeof link.url === 'string' &&
+              /^https?:\/\/\S+$/i.test(link.url.trim())
+          )
+        : [];
+      if (!links.length) {
+        lines.push('  • Chưa có link tài liệu trong Tủ Môn Học.');
+      } else {
+        links.slice(0, 8).forEach((link) => {
+          const label = (typeof link.label === 'string' ? link.label : 'Tài liệu')
+            .replace(/\s+/g, ' ')
+            .trim();
+          lines.push(`  • ${label}: ${link.url.trim()}`);
+        });
+        if (links.length > 8) lines.push(`  • … và ${links.length - 8} link khác.`);
+      }
+    });
+    if (courses.length > 10) lines.push(`… và ${courses.length - 10} môn khác.`);
+    return this.limitTelegramMessage(lines);
+  },
+
+  buildTodayMessages(now = new Date(), includeAllTasks = true) {
+    const today = fmtDate(now);
+    const events = getEventsForDate(today).sort((a, b) => a.start.localeCompare(b.start));
+    const pending = State.tasks.filter((task) => !task.done);
+    const tasks = includeAllTasks
+      ? pending
+      : pending
+          .filter((task) => task.dueDate && task.dueDate <= today)
+          .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    if (!includeAllTasks && !events.length && !tasks.length) return [];
+    const agenda = this.buildAgendaMessage(
+      now,
+      events,
+      tasks,
+      includeAllTasks ? '📅 Hôm nay' : '🌅 Bản tin đầu ngày'
+    );
+    const resources = this.buildCourseResourcesMessage(events);
+    return [agenda, resources].filter(Boolean);
+  },
+
+  buildMorningDigest(now = new Date()) {
+    return this.buildTodayMessages(now, false);
+  },
+
+  async sendScheduledDigest(storageKey, date, message) {
+    const messages = (Array.isArray(message) ? message : [message]).filter(Boolean);
+    if (!messages.length) return;
+    const sentKey = `${storageKey}:${date}`;
+    if (this.dailyDigestSent.has(sentKey)) return;
+    try {
+      if (localStorage.getItem(storageKey) === date || this.dailyDigestInFlight.has(storageKey)) return;
+    } catch (error) {
+      this.setStatus('Không thể kiểm tra lịch sử bản tin Telegram.');
+      return;
+    }
+    this.dailyDigestInFlight.add(storageKey);
+    try {
+      for (const item of messages) {
+        if (!(await this.sendReminder(item))) return;
+      }
+      if (messages.length) {
+        this.dailyDigestSent.add(sentKey);
+        localStorage.setItem(storageKey, date);
+      }
+    } catch (error) {
+      this.setStatus('Không thể lưu trạng thái bản tin Telegram.');
+    } finally {
+      this.dailyDigestInFlight.delete(storageKey);
+    }
+  },
+
+  async checkDailyDigests(now = new Date()) {
+    const config = this.readConfig();
+    if (!config.token || !config.chatId) return;
+
+    const date = fmtDate(now);
+    const minuteOfDay = now.getHours() * 60 + now.getMinutes();
+    if (minuteOfDay >= 23 * 60 && minuteOfDay < 24 * 60) {
+      await this.sendScheduledDigest(
+        `ls_telegram_evening_digest_${config.chatId}`,
+        date,
+        this.buildEveningDigest(now)
+      );
+    }
+    if (minuteOfDay >= 5 * 60 + 30 && minuteOfDay < 7 * 60 + 30) {
+      await this.sendScheduledDigest(
+        `ls_telegram_morning_digest_${config.chatId}`,
+        date,
+        this.buildMorningDigest(now)
+      );
+    }
+  },
+
+  todayMessage(now = new Date()) {
+    return this.buildTodayMessages(now, true);
+  },
+
+  getPendingNotes() {
+    return Array.isArray(State.notes)
+      ? State.notes.filter(
+          (note) => note && typeof note.id === 'string' && typeof note.text === 'string' && !note.processed
+        )
+      : [];
+  },
+
+  findSubject(name) {
+    const query = (name || '').trim().toLowerCase();
+    return query
+      ? State.subjects.find(
+          (subject) =>
+            subject &&
+            (((subject.name || '').toLowerCase() === query) ||
+              ((subject.code || '').toLowerCase() === query))
+        )
+      : null;
+  },
+
+  notesMessage(pageArgument = '') {
+    const notes = this.getPendingNotes();
+    if (!notes.length) return 'Không có ghi chú nào đang chờ xử lý.';
+    const pageText = (pageArgument || '').trim();
+    if (pageText && !/^\d+$/.test(pageText)) return 'Cú pháp: /notes [trang].';
+    const page = pageText ? Number(pageText) : 1;
+    if (!Number.isSafeInteger(page) || page < 1) return 'Cú pháp: /notes [trang].';
+    const start = (page - 1) * 10;
+    const visibleNotes = notes.slice(start, start + 10);
+    if (!visibleNotes.length) return 'Không tìm thấy trang ghi chú đó.';
+    const lines = [`📝 Ghi chú chưa xử lý (${notes.length}) · Trang ${page}:`];
+    visibleNotes.forEach((note, index) => {
+      const text = note.text.replace(/\s+/g, ' ').trim();
+      lines.push(`${start + index + 1}. ${text.length > 180 ? `${text.slice(0, 177)}…` : text}`);
+    });
+    if (start + 10 < notes.length) lines.push(`… xem tiếp bằng /notes ${page + 1}.`);
+    lines.push('', '/taskfromnote <số> [hạn] [| môn]', '/eventfromnote <số> <ngày> <bắt đầu> <kết thúc> <địa điểm> [| môn]');
+    return lines.join('\n');
+  },
+
+  parseTaskFromNoteInput(argument) {
+    const raw = (argument || '').trim();
+    const separator = raw.indexOf('|');
+    const main = (separator < 0 ? raw : raw.slice(0, separator)).trim();
+    const subjectName = separator < 0 ? '' : raw.slice(separator + 1).trim();
+    const fields = main ? main.split(/\s+/) : [];
+    if (!/^\d+$/.test(fields[0] || '') || fields.length > 2 || (separator >= 0 && !subjectName)) {
+      return { error: 'format' };
+    }
+    const noteNumber = Number(fields[0]);
+    if (!Number.isSafeInteger(noteNumber) || noteNumber < 1) return { error: 'format' };
+    const dueDate = fields[1] ? this.parseEventDate(fields[1]) : '';
+    if (fields[1] && !dueDate) return { error: 'date' };
+    return { noteNumber, dueDate, subjectName };
+  },
+
+  parseEventFromNoteInput(argument) {
+    const raw = (argument || '').trim();
+    const separator = raw.indexOf('|');
+    const main = (separator < 0 ? raw : raw.slice(0, separator)).trim();
+    const subjectName = separator < 0 ? '' : raw.slice(separator + 1).trim();
+    const fields = main ? main.split(/\s+/) : [];
+    if (
+      fields.length < 5 ||
+      !/^\d+$/.test(fields[0] || '') ||
+      (separator >= 0 && !subjectName)
+    ) return { error: 'format' };
+    const noteNumber = Number(fields[0]);
+    if (!Number.isSafeInteger(noteNumber) || noteNumber < 1) return { error: 'format' };
+    const date = this.parseEventDate(fields[1]);
+    if (!date) return { error: 'date' };
+    const start = this.parseEventTime(fields[2]);
+    const end = this.parseEventTime(fields[3]);
+    if (!start || !end) return { error: 'time' };
+    if (start >= end) return { error: 'order' };
+    const location = fields.slice(4).join(' ').trim();
+    if (!location || location.length > 100) return { error: 'location' };
+    return { noteNumber, date, start, end, location, subjectName };
   },
 
   parseEventDate(value) {
@@ -216,11 +519,15 @@ const TelegramModule = {
     if (payload.command === 'help') {
       response = [
         '🤖 VeloDesk Bot',
-        '/today — Xem lịch và việc hôm nay',
+        '/today — Xem lịch, việc và tài liệu theo môn hôm nay',
         '/add <ghi chú> — Ghi nhanh vào khung Ghi chú',
+        '/notes [trang] — Xem ghi chú chưa xử lý',
         '/task <tên task> — Thêm việc cần làm',
+        '/taskfromnote <số> [hạn] [| môn] — Chuyển ghi chú thành task',
         '/event <ngày> <giờ bắt đầu> <giờ kết thúc> <tên> | <địa điểm>',
+        '/eventfromnote <số> <ngày> <bắt đầu> <kết thúc> <địa điểm> [| môn]',
         '/done <số thứ tự> — Hoàn thành một việc chưa xong',
+        '🌙 Tổng kết 23:00 và kế hoạch 05:30 được gửi tự động khi có thông tin.',
       ].join('\n');
     } else if (payload.command === 'today') {
       response = this.todayMessage();
@@ -230,17 +537,102 @@ const TelegramModule = {
         response = 'Cú pháp: /add <ghi chú> (tối đa 1000 ký tự).';
       } else {
         addNote(text);
-        response = `📝 Đã lưu ghi chú: ${text}`;
+        response = `📝 Đã lưu ghi chú: ${text}\nDùng /notes để chuyển ghi chú thành task hoặc event.`;
+      }
+    } else if (payload.command === 'notes') {
+      response = this.notesMessage(payload.argument);
+    } else if (payload.command === 'taskfromnote') {
+      const parsed = this.parseTaskFromNoteInput(payload.argument);
+      if (parsed.error) {
+        response = parsed.error === 'date'
+          ? 'Hạn không hợp lệ. Dùng DD/MM, DD/MM/YYYY hoặc YYYY-MM-DD.'
+          : 'Cú pháp: /taskfromnote <số> [hạn] [| môn].';
+      } else {
+        const note = this.getPendingNotes()[parsed.noteNumber - 1];
+        const subject = parsed.subjectName ? this.findSubject(parsed.subjectName) : null;
+        if (!note) {
+          response = 'Không tìm thấy ghi chú đó. Dùng /notes để xem số thứ tự.';
+        } else if (parsed.subjectName && !subject) {
+          response = 'Không tìm thấy môn học đó trong Tủ Môn Học.';
+        } else {
+          State.tasks.push({
+            id: uid(),
+            text: note.text,
+            done: false,
+            diff: 0,
+            dueDate: parsed.dueDate,
+            subjectId: subject ? subject.id : '',
+            createdAt: Date.now(),
+            sourceNoteId: note.id,
+          });
+          markNoteProcessed(note.id, 'task');
+          saveToStorage();
+          renderTasks();
+          response = `✅ Đã chuyển ghi chú thành task: ${note.text}`;
+        }
       }
     } else if (payload.command === 'task') {
       const text = (payload.argument || '').trim();
       if (!text || text.length > 250) {
         response = 'Cú pháp: /task <tên task> (tối đa 250 ký tự).';
       } else {
-        State.tasks.push({ id: uid(), text, done: false, diff: 0, dueDate: '' });
+        State.tasks.push({ id: uid(), text, done: false, diff: 0, dueDate: '', subjectId: '', createdAt: Date.now() });
         saveToStorage();
         renderTasks();
         response = `✅ Đã thêm việc: ${text}`;
+      }
+    } else if (payload.command === 'eventfromnote') {
+      const parsed = this.parseEventFromNoteInput(payload.argument);
+      const errors = {
+        format: 'Cú pháp: /eventfromnote <số> <ngày> <bắt đầu> <kết thúc> <địa điểm> [| môn].',
+        date: 'Ngày không hợp lệ. Dùng DD/MM, DD/MM/YYYY hoặc YYYY-MM-DD.',
+        time: 'Giờ không hợp lệ. Dùng 22g30, 22h30 hoặc 22:30.',
+        order: 'Giờ kết thúc phải sau giờ bắt đầu.',
+        location: 'Địa điểm không hợp lệ hoặc dài hơn 100 ký tự.',
+      };
+      if (parsed.error) {
+        response = errors[parsed.error] || errors.format;
+      } else {
+        const note = this.getPendingNotes()[parsed.noteNumber - 1];
+        const subject = parsed.subjectName ? this.findSubject(parsed.subjectName) : null;
+        if (!note) {
+          response = 'Không tìm thấy ghi chú đó. Dùng /notes để xem số thứ tự.';
+        } else if (note.text.length > 250) {
+          response = 'Ghi chú dài hơn giới hạn tiêu đề sự kiện 250 ký tự; hãy rút gọn ghi chú trong ứng dụng trước.';
+        } else if (parsed.subjectName && !subject) {
+          response = 'Không tìm thấy môn học đó trong Tủ Môn Học.';
+        } else {
+          State.events.push({
+            id: uid(),
+            title: note.text,
+            date: parsed.date,
+            start: parsed.start,
+            end: parsed.end,
+            color: 'ev-teal',
+            category: 'event',
+            recur: 'none',
+            interval: 1,
+            until: '',
+            location: parsed.location,
+            diff: 0,
+            note: note.text,
+            source: 'manual',
+            subjectId: subject ? subject.id : '',
+            subjectName: subject ? subject.name : '',
+            subjectCode: subject ? (subject.code || '') : '',
+            sourceNoteId: note.id,
+          });
+          State.viewDate = new Date(`${parsed.date}T00:00:00`);
+          State.miniCalDate = new Date(State.viewDate);
+          markNoteProcessed(note.id, 'event');
+          saveToStorage();
+          renderCalendar();
+          renderMiniCal();
+          updateWorkload();
+          updateUpcoming();
+          const subjectLabel = subject ? ` · ${subject.name}` : '';
+          response = `✅ Đã chuyển ghi chú thành lịch: ${parsed.date} · ${parsed.start}–${parsed.end} ${note.text} · ${parsed.location}${subjectLabel}`;
+        }
       }
     } else if (payload.command === 'event') {
       const event = this.parseEventInput(payload.argument);
@@ -290,7 +682,7 @@ const TelegramModule = {
       if (!task) {
         response = 'Không tìm thấy việc đó. Dùng /today để xem số thứ tự, rồi /done <số>.';
       } else {
-        task.done = true;
+        setTaskCompletion(task, true);
         saveToStorage();
         renderTasks();
         response = `✅ Đã hoàn thành: ${task.text}`;
@@ -299,7 +691,10 @@ const TelegramModule = {
       response = 'Không nhận diện được lệnh. Gửi /help để xem hướng dẫn.';
     }
 
-    await window.electronAPI.sendTelegramMessage(response);
+    const responses = Array.isArray(response) ? response : [response];
+    for (const message of responses) {
+      if (message) await window.electronAPI.sendTelegramMessage(message);
+    }
     localStorage.setItem(this.updateIdKey, String(payload.updateId));
   },
 };
