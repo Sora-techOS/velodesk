@@ -3,16 +3,22 @@
 const TelegramModule = {
   tokenKey: 'ls_telegram_bot_token',
   chatIdKey: 'ls_telegram_allowed_chat_id',
+  cloudUrlKey: 'ls_telegram_cloud_url',
+  cloudConsentKey: 'ls_telegram_cloud_consent',
   updateIdKey: 'ls_telegram_last_update_id',
   commandQueue: Promise.resolve(),
   dailyDigestInFlight: new Set(),
   dailyDigestSent: new Set(),
+  cloudSyncTimer: null,
+  cloudRefreshTimer: null,
+  suppressCloudSync: false,
 
   readConfig() {
     try {
       return {
         token: localStorage.getItem(this.tokenKey) || '',
         chatId: localStorage.getItem(this.chatIdKey) || '',
+        cloudUrl: localStorage.getItem(this.cloudUrlKey) || '',
       };
     } catch (error) {
       this.setStatus('Không thể đọc cài đặt Telegram trên thiết bị.');
@@ -43,6 +49,19 @@ const TelegramModule = {
     });
 
     const config = this.readConfig();
+    if (config.cloudUrl) {
+      try {
+        await window.electronAPI.configureTelegram('', '');
+        await this.syncCloudState(false);
+        if (!this.cloudRefreshTimer) {
+          this.cloudRefreshTimer = setInterval(() => this.syncCloudState(false), 60000);
+        }
+        this.setStatus('Sora đang chạy 24/7 trên Worker và dữ liệu đã đồng bộ.');
+      } catch (error) {
+        this.setStatus(error.message || 'Không thể kết nối Worker đồng bộ.');
+      }
+      return;
+    }
     if (!config.token || !config.chatId) {
       this.setStatus('Chưa thiết lập Telegram Bot.');
       return;
@@ -61,8 +80,17 @@ const TelegramModule = {
     document.getElementById('telegram-bot-token').value = '';
     document.getElementById('telegram-bot-token').placeholder = config.token
       ? 'Đã lưu trên máy — để trống nếu giữ token hiện tại'
+      : config.cloudUrl
+        ? 'Bot token đã lưu mã hóa trên Worker — không cần nhập lại'
       : 'Nhập token từ BotFather';
     document.getElementById('telegram-chat-id').value = config.chatId;
+    document.getElementById('telegram-cloud-url').value = config.cloudUrl;
+    document.getElementById('telegram-cloud-key').value = '';
+    document.getElementById('telegram-cloud-consent').checked =
+      localStorage.getItem(this.cloudConsentKey) === '1';
+    document.getElementById('telegram-cloud-key').placeholder = config.cloudUrl
+      ? 'Đã lưu an toàn trên máy — để trống nếu giữ khóa hiện tại'
+      : 'Nhập SYNC_SECRET đã cấu hình trên Worker';
     document.getElementById('telegram-modal-overlay').classList.add('open');
   },
 
@@ -70,11 +98,244 @@ const TelegramModule = {
     document.getElementById('telegram-modal-overlay').classList.remove('open');
   },
 
+  cloudSnapshot() {
+    let tombstones = [];
+    try {
+      tombstones = JSON.parse(localStorage.getItem('ls_cloud_tombstones') || '[]');
+    } catch (error) {
+      tombstones = [];
+    }
+    return {
+      events: State.events.map((event) => ({
+        id: event.id,
+        date: event.date,
+        title: event.title,
+        start: event.start,
+        end: event.end,
+        category: event.category,
+        source: event.source,
+        color: event.color,
+        location: event.location,
+        subjectId: event.subjectId,
+        subjectName: event.subjectName,
+        subjectCode: event.subjectCode,
+        recur: event.recur,
+        interval: event.interval,
+        until: event.until,
+        diff: event.diff,
+        updatedAt: event.updatedAt,
+      })),
+      tasks: State.tasks.map((task) => ({
+        id: task.id,
+        text: task.text,
+        done: task.done,
+        dueDate: task.dueDate,
+        subjectId: task.subjectId,
+        diff: task.diff,
+        createdAt: task.createdAt,
+        completedAt: task.completedAt,
+        updatedAt: task.updatedAt,
+      })),
+      subjects: State.subjects.map((subject) => ({
+        id: subject.id,
+        name: subject.name,
+        code: subject.code,
+        links: Array.isArray(subject.links)
+          ? subject.links.flatMap((link) => {
+              if (!link || typeof link.url !== 'string') return [];
+              try {
+                const url = new URL(link.url);
+                return url.protocol === 'https:'
+                  ? [{ label: link.label, url: url.href }]
+                  : [];
+              } catch (error) {
+                return [];
+              }
+            })
+          : [],
+        updatedAt: subject.updatedAt,
+      })),
+      tombstones,
+    };
+  },
+
+  async cloudSyncSecret() {
+    if (!window.electronAPI || typeof window.electronAPI.getCloudSyncSecret !== 'function') {
+      throw new Error('Không thể truy cập kho khóa bảo mật của Windows.');
+    }
+    const secret = await window.electronAPI.getCloudSyncSecret();
+    if (!secret) throw new Error('Chưa lưu Cloud sync key trong Windows Credential Manager.');
+    return secret;
+  },
+
+  normalizeCloudUrl(value) {
+    let parsed;
+    try {
+      parsed = new URL(value.trim());
+    } catch (error) {
+      throw new Error('Worker URL không hợp lệ.');
+    }
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.search || parsed.hash) {
+      throw new Error('Worker URL phải là HTTPS hợp lệ, không chứa thông tin đăng nhập.');
+    }
+    return parsed.toString().replace(/\/+$/, '');
+  },
+
+  async cloudRequest(path, options = {}, urlOverride = '', secretOverride = '') {
+    const config = this.readConfig();
+    const baseUrl = this.normalizeCloudUrl(urlOverride || config.cloudUrl);
+    const secret = secretOverride || await this.cloudSyncSecret();
+    const headers = {
+      authorization: `Bearer ${secret}`,
+      ...(options.body ? { 'content-type': 'application/json' } : {}),
+      ...(options.headers || {}),
+    };
+    const response = await fetch(`${baseUrl}${path}`, {
+      method: options.method || 'GET',
+      cache: 'no-store',
+      headers,
+      body: options.body ? JSON.stringify(options.body) : undefined,
+    });
+    let result;
+    try {
+      result = await response.json();
+    } catch (error) {
+      throw new Error(`Worker returned an invalid response (${response.status}).`, { cause: error });
+    }
+    if (!response.ok) {
+      throw new Error(result?.error || `Worker request failed (${response.status}).`);
+    }
+    return result;
+  },
+
+  async applyCloudSnapshot(snapshot) {
+    if (
+      !snapshot ||
+      !Array.isArray(snapshot.events) ||
+      !Array.isArray(snapshot.tasks) ||
+      !Array.isArray(snapshot.subjects)
+    ) {
+      throw new Error('Worker trả về dữ liệu đồng bộ không hợp lệ.');
+    }
+    this.suppressCloudSync = true;
+    try {
+      const mergeLocalFields = (localItems, cloudItems) => {
+        const localById = new Map(localItems.map((item) => [item.id, item]));
+        return cloudItems.map((item) => ({
+          ...(localById.get(item.id) || {}),
+          ...item,
+        }));
+      };
+      State.events = mergeLocalFields(State.events, snapshot.events);
+      State.tasks = mergeLocalFields(State.tasks, snapshot.tasks);
+      State.subjects = mergeLocalFields(State.subjects, snapshot.subjects);
+      localStorage.setItem('ls_cloud_tombstones', JSON.stringify(snapshot.tombstones || []));
+      saveToStorage();
+      localStorage.removeItem('ls_cloud_dirty');
+      renderCalendar();
+      renderMiniCal();
+      renderTasks();
+      SubjectsModule.render();
+      updateWorkload();
+      updateUpcoming();
+    } finally {
+      this.suppressCloudSync = false;
+    }
+  },
+
+  async syncCloudState(forcePush = false) {
+    const config = this.readConfig();
+    if (!config.cloudUrl) return;
+    const dirty = localStorage.getItem('ls_cloud_dirty') === '1';
+    const response = forcePush || dirty
+      ? await this.cloudRequest('/api/sync', {
+          method: 'POST',
+          body: this.cloudSnapshot(),
+        })
+      : await this.cloudRequest('/api/state');
+    const snapshot = response.snapshot || response;
+    await this.applyCloudSnapshot(snapshot);
+  },
+
+  scheduleCloudSync() {
+    if (!this.readConfig().cloudUrl || this.suppressCloudSync) return;
+    if (this.cloudSyncTimer) clearTimeout(this.cloudSyncTimer);
+    this.cloudSyncTimer = setTimeout(() => {
+      this.cloudSyncTimer = null;
+      this.syncCloudState(true)
+        .then(() => this.setStatus('Dữ liệu lịch/task/môn học đã đồng bộ an toàn lên Worker.'))
+        .catch((error) => this.setStatus(error.message || 'Không thể đồng bộ dữ liệu lên Worker.'));
+    }, 800);
+  },
+
+  startCloudRefresh() {
+    if (this.cloudRefreshTimer) clearInterval(this.cloudRefreshTimer);
+    this.cloudRefreshTimer = setInterval(() => {
+      this.syncCloudState(false)
+        .catch((error) => this.setStatus(error.message || 'Không thể tải dữ liệu mới từ Worker.'));
+    }, 60000);
+  },
+
   async saveSettings() {
     const config = this.readConfig();
     const enteredToken = document.getElementById('telegram-bot-token').value.trim();
     const token = enteredToken || config.token;
     const chatId = document.getElementById('telegram-chat-id').value.trim();
+    const cloudUrlInput = document.getElementById('telegram-cloud-url').value.trim();
+    const enteredCloudSecret = document.getElementById('telegram-cloud-key').value.trim();
+    const cloudConsent = document.getElementById('telegram-cloud-consent').checked;
+    if (cloudUrlInput) {
+      if (!cloudConsent) {
+        this.setStatus('Cần đồng ý đồng bộ dữ liệu lên Worker trước khi bật chế độ 24/7.');
+        return;
+      }
+      if (!/^[1-9]\d{0,18}$/.test(chatId)) {
+        this.setStatus('Chat ID phải là số dương của cuộc trò chuyện riêng.');
+        return;
+      }
+      if (!window.electronAPI || typeof window.electronAPI.setCloudSyncSecret !== 'function') {
+        this.setStatus('Không tìm thấy kho khóa bảo mật của Windows.');
+        return;
+      }
+
+      try {
+        const cloudUrl = this.normalizeCloudUrl(cloudUrlInput);
+        const cloudSecret = enteredCloudSecret || await this.cloudSyncSecret();
+        await window.electronAPI.setCloudSyncSecret(cloudSecret);
+        const snapshot = this.cloudSnapshot();
+        if (token) {
+          await this.cloudRequest('/api/configure', {
+            method: 'POST',
+            body: { botToken: token, chatId, snapshot },
+          }, cloudUrl, cloudSecret);
+        } else {
+          await this.cloudRequest('/api/sync', {
+            method: 'POST',
+            body: snapshot,
+          }, cloudUrl, cloudSecret);
+        }
+        localStorage.setItem(this.cloudUrlKey, cloudUrl);
+        localStorage.setItem(this.chatIdKey, chatId);
+        localStorage.setItem(this.cloudConsentKey, '1');
+        localStorage.removeItem(this.tokenKey);
+        localStorage.removeItem(this.updateIdKey);
+        await window.electronAPI.configureTelegram('', '');
+        document.getElementById('telegram-bot-token').value = '';
+        document.getElementById('telegram-cloud-key').value = '';
+        await this.syncCloudState(false);
+        this.startCloudRefresh();
+        this.setStatus('Sora đã kết nối Worker 24/7; dữ liệu cần thiết đã đồng bộ.');
+        showToast('🤖', 'Đã bật Sora 24/7', 'Lịch, task và môn học đã đồng bộ; ghi chú vẫn ở riêng trên máy.', 'success');
+        return;
+      } catch (error) {
+        this.setStatus(error.message || 'Không thể cấu hình Worker 24/7.');
+        return;
+      }
+    }
+    if (config.cloudUrl) {
+      this.setStatus('Đang dùng chế độ Worker. Hãy giữ Worker URL hoặc ngắt kết nối cloud trước khi chuyển chế độ.');
+      return;
+    }
     if (!token || !chatId) {
       this.setStatus('Cần nhập Bot Token và Chat ID.');
       return;
@@ -109,6 +370,22 @@ const TelegramModule = {
       return;
     }
     try {
+      const config = this.readConfig();
+      if (config.cloudUrl) {
+        if (!window.confirm('Ngắt Worker sẽ xóa bản lịch/task/môn học đã đồng bộ trên cloud và tắt bot 24/7. Dữ liệu trên máy vẫn được giữ. Tiếp tục?')) {
+          return;
+        }
+        await this.cloudRequest('/api/disconnect', { method: 'POST' });
+        if (typeof window.electronAPI.deleteCloudSyncSecret === 'function') {
+          await window.electronAPI.deleteCloudSyncSecret();
+        }
+        if (this.cloudRefreshTimer) clearInterval(this.cloudRefreshTimer);
+        this.cloudRefreshTimer = null;
+        localStorage.removeItem(this.cloudUrlKey);
+        localStorage.removeItem(this.cloudConsentKey);
+        localStorage.removeItem('ls_cloud_dirty');
+        localStorage.removeItem('ls_cloud_tombstones');
+      }
       await window.electronAPI.configureTelegram('', '');
       localStorage.removeItem(this.tokenKey);
       localStorage.removeItem(this.chatIdKey);
@@ -123,6 +400,18 @@ const TelegramModule = {
 
   async sendReminder(text) {
     const config = this.readConfig();
+    if (config.cloudUrl) {
+      try {
+        await this.cloudRequest('/api/send', {
+          method: 'POST',
+          body: { text },
+        });
+        return true;
+      } catch (error) {
+        this.setStatus('Không gửi được lời nhắc Telegram qua Worker.');
+        return false;
+      }
+    }
     if (
       !config.token ||
       !config.chatId ||
@@ -347,6 +636,7 @@ const TelegramModule = {
 
   async checkDailyDigests(now = new Date()) {
     const config = this.readConfig();
+    if (config.cloudUrl) return;
     if (!config.token || !config.chatId) return;
 
     const date = fmtDate(now);

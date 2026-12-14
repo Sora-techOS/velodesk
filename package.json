@@ -1,14 +1,22 @@
 {
   "name": "velodesk",
-  "version": "2.3.2",
+  "version": "2.3.3",
   "description": "VeloDesk — Ambient Study Planner & UIT Schedule Manager (Tauri v2)",
   "private": true,
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",
-    "build": "tauri build"
+    "build": "tauri build",
+    "cloud:dev": "wrangler dev --config cloud/worker/wrangler.toml",
+    "cloud:deploy": "wrangler deploy --config cloud/worker/wrangler.toml",
+    "cloud:test": "node --test cloud/worker/*.test.mjs"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.2.0"
+    "@tauri-apps/cli": "^2.2.0",
+    "wrangler": "^4.0.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261208.1": true
   }
 }

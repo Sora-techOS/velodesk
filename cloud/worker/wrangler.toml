@@ -1,0 +1,13 @@
+name = "velodesk-bot"
+main = "index.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "velodesk-bot"
+database_id = "4db8ac05-6d20-420c-a1fd-9f89026c075f"
+migrations_dir = "migrations"

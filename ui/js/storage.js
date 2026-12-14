@@ -33,12 +33,67 @@ function escHtml(s) {
   return d.innerHTML;
 }
 
+function readStoredArray(key) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
+
+function comparableCloudRecord(record) {
+  const copy = { ...record };
+  delete copy.updatedAt;
+  return JSON.stringify(copy);
+}
+
+function stampCloudChanges(key, items, type, now) {
+  const previous = readStoredArray(key);
+  const previousById = new Map(previous.filter((item) => item && item.id).map((item) => [item.id, item]));
+  const currentIds = new Set();
+  items.forEach((item) => {
+    if (!item || typeof item.id !== 'string') return;
+    currentIds.add(item.id);
+    const old = previousById.get(item.id);
+    if (!old || comparableCloudRecord(old) !== comparableCloudRecord(item)) {
+      item.updatedAt = now;
+    }
+  });
+
+  const tombstones = readStoredArray('ls_cloud_tombstones');
+  previousById.forEach((_item, id) => {
+    if (!currentIds.has(id)) tombstones.push({ type, id, updatedAt: now });
+  });
+  const latest = new Map();
+  tombstones.forEach((item) => {
+    if (!item || !item.type || !item.id) return;
+    const keyValue = `${item.type}:${item.id}`;
+    if (!latest.has(keyValue) || latest.get(keyValue).updatedAt < item.updatedAt) {
+      latest.set(keyValue, item);
+    }
+  });
+  localStorage.setItem('ls_cloud_tombstones', JSON.stringify([...latest.values()]));
+}
+
 function saveToStorage() {
   try {
+    const cloudEnabled = Boolean(localStorage.getItem('ls_telegram_cloud_url'));
+    const cloudSyncSuppressed = window.TelegramModule && window.TelegramModule.suppressCloudSync;
+    if (cloudEnabled && !cloudSyncSuppressed) {
+      const now = Date.now();
+      stampCloudChanges('ls_events', State.events, 'events', now);
+      stampCloudChanges('ls_tasks', State.tasks, 'tasks', now);
+      stampCloudChanges('ls_subjects', State.subjects, 'subjects', now);
+      localStorage.setItem('ls_cloud_dirty', '1');
+    }
     localStorage.setItem('ls_events', JSON.stringify(State.events));
     localStorage.setItem('ls_tasks', JSON.stringify(State.tasks));
     localStorage.setItem('ls_notes', JSON.stringify(State.notes));
     localStorage.setItem('ls_subjects', JSON.stringify(State.subjects));
+    if (cloudEnabled && !cloudSyncSuppressed && window.TelegramModule) {
+      window.TelegramModule.scheduleCloudSync();
+    }
   } catch (e) {}
 }
 

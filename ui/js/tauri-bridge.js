@@ -26,6 +26,9 @@
     configureTelegram: (botToken, allowedChatId) =>
       invoke('configure_telegram', { botToken, allowedChatId }),
     sendTelegramMessage: (text) => invoke('send_telegram_message', { text }),
+    getCloudSyncSecret: () => invoke('get_cloud_sync_secret'),
+    setCloudSyncSecret: (secret) => invoke('set_cloud_sync_secret', { secret }),
+    deleteCloudSyncSecret: () => invoke('delete_cloud_sync_secret'),
     sendMediaKey: (action) => {
       invoke('send_media_key', { action }).catch(() => {});
     },

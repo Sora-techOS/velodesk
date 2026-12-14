@@ -1,7 +1,7 @@
 
 # VeloDesk
 
-**VeloDesk v2.3.2 — Rust Edition** is a lightweight desktop planner built with Tauri v2 and Rust. It brings your timetable, study tasks, quick notes, and focus tools together in one app.
+**VeloDesk v2.3.3 — Rust Edition** is a lightweight desktop planner built with Tauri v2 and Rust. It brings your timetable, study tasks, quick notes, and focus tools together in one app.
 
 ## Features
 
@@ -16,6 +16,7 @@
 - Turn quick notes into tasks or calendar events, optionally link them to a course, and mark notes as processed.
 - Connect a private Telegram bot to check today’s schedule, add calendar events, manage tasks, and receive reminders.
 - Receive a useful-only Telegram recap at 23:00 and a two-part schedule/resources briefing at 05:30.
+- Optionally run the Telegram bot 24/7 on a private Cloudflare Worker, even while the desktop is closed.
 
 ## Smart Inbox & Daily Briefings
 
@@ -44,6 +45,52 @@ Get the Windows x64 installer from the [latest VeloDesk release](https://github.
 The bot only handles messages from the configured private Chat ID. The token is stored locally in the app’s WebView storage and is not included in VeloDesk JSON backups. Keep it private and revoke it with BotFather if it is exposed.
 
 Telegram polling and reminders require VeloDesk to be running with an internet connection. The installed app starts automatically when you sign in to Windows. Closing the main window hides VeloDesk in the system tray; quitting the app or turning off the computer stops the bot and scheduled briefings.
+
+### Optional 24/7 Telegram Worker
+
+The desktop bot is local by default. To keep `/today`, `/task`, `/done`, `/event`, and the daily briefings available while the computer is off, deploy the Worker and enable cloud sync in **Telegram Bot** settings. `/add`, `/notes`, and note-to-task/event commands remain unavailable through Telegram in cloud mode so private notes stay on the desktop.
+
+The Worker syncs only calendar events, tasks, course names, and HTTP(S) course links. Quick notes, event notes, and Telegram chat history are not stored or synced. The Worker encrypts its D1 payload with AES-GCM; it decrypts the payload in memory to answer commands. Telegram bot chats are not Secret Chats, so Telegram and the Worker process messages in readable form. Do not use this mode if you do not want that minimum data processed by a cloud service.
+
+The first deployment may require registering an available account-level `workers.dev` subdomain. Confirm the Worker URL responds over HTTPS before entering the BotFather token or enabling the webhook; never send bot credentials over HTTP.
+
+1. Install dependencies and sign in to Cloudflare:
+
+   ```powershell
+   npm install
+   npx wrangler login
+   ```
+
+2. Create the private D1 database and put its ID in `cloud/worker/wrangler.toml`:
+
+   ```powershell
+   npx wrangler d1 create velodesk-bot
+   ```
+
+3. Generate three independent random secrets locally (keep the output private):
+
+   ```powershell
+   node -e "const c=require('crypto'); console.log('SYNC_SECRET='+c.randomBytes(32).toString('base64url')); console.log('DATA_ENCRYPTION_KEY='+c.randomBytes(32).toString('base64')); console.log('TELEGRAM_WEBHOOK_SECRET='+c.randomBytes(32).toString('base64url'))"
+   ```
+
+4. Apply the database migration and add each secret when prompted:
+
+   ```powershell
+   npx wrangler d1 migrations apply velodesk-bot --remote --config cloud/worker/wrangler.toml
+   npx wrangler secret put SYNC_SECRET --config cloud/worker/wrangler.toml
+   npx wrangler secret put DATA_ENCRYPTION_KEY --config cloud/worker/wrangler.toml
+   npx wrangler secret put TELEGRAM_WEBHOOK_SECRET --config cloud/worker/wrangler.toml
+   ```
+
+5. Deploy the Worker:
+
+   ```powershell
+   npm run cloud:deploy
+   ```
+
+6. In VeloDesk’s **Telegram Bot** settings, enter the Worker URL, `SYNC_SECRET`, private Chat ID, and BotFather token; accept the cloud-sync disclosure and save. VeloDesk sends the initial minimal snapshot over HTTPS, configures the Telegram webhook, then removes the bot token from local browser storage. The sync key is kept in the Windows credential vault.
+
+Keep all three secrets out of GitHub, screenshots, and chat messages. The Worker accepts only the configured private Chat ID. Disconnecting cloud mode removes the encrypted D1 record and webhook; deleting the Worker or its database also stops cloud processing.
 
 ## Build from source
 

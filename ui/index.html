@@ -993,9 +993,23 @@ body.mini-mode #mini-widget {
       <label class="form-label" for="telegram-chat-id">Chat ID cá nhân được phép</label>
       <input class="form-input" id="telegram-chat-id" inputmode="numeric" autocomplete="off" placeholder="Ví dụ: 123456789">
     </div>
+    <div class="form-row">
+      <label class="form-label" for="telegram-cloud-url">Worker URL (để bot chạy 24/7, tùy chọn)</label>
+      <input class="form-input" id="telegram-cloud-url" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://velodesk-bot.<tên>.workers.dev">
+    </div>
+    <div class="form-row">
+      <label class="form-label" for="telegram-cloud-key">Cloud sync key</label>
+      <input class="form-input" id="telegram-cloud-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Được lưu trong kho khóa bảo mật của Windows">
+    </div>
     <div class="form-row" style="font-size:0.72rem;color:var(--text-soft);line-height:1.55">
-      Chỉ tin nhắn trong chat riêng đúng Chat ID này mới được xử lý. Bot hỗ trợ /today, /add và /done.
-      Token được lưu trên thiết bị này, không nằm trong file sao lưu VeloDesk.
+      Chế độ 24/7 chỉ đồng bộ lịch, task, tên môn và link HTTPS; ghi chú nhanh, nội dung ghi chú sự kiện và lịch sử chat không được tải lên. Dữ liệu cloud được mã hóa AES-GCM khi lưu, nhưng dịch vụ cần đọc dữ liệu trong bộ nhớ để trả lời và gửi bản tin.
+    </div>
+    <label class="form-row" style="display:flex;align-items:flex-start;gap:8px;font-size:0.72rem;color:var(--text-soft);line-height:1.5">
+      <input id="telegram-cloud-consent" type="checkbox" style="margin-top:2px">
+      Đồng ý đồng bộ lịch/task/môn học lên Worker riêng để bot hoạt động khi máy tính tắt.
+    </label>
+    <div class="form-row" style="font-size:0.72rem;color:var(--text-soft);line-height:1.55">
+      Chỉ tin nhắn từ chat riêng đúng Chat ID này được xử lý. Khi dùng Worker, bot token được mã hóa trong D1; khóa đồng bộ lưu trong Windows Credential Manager. Không đưa token hoặc khóa lên GitHub hay gửi trong chat.
     </div>
     <div class="form-row" id="telegram-status" role="status" aria-live="polite" style="font-size:0.72rem;color:var(--accent3)">Chưa thiết lập Telegram Bot.</div>
     <div class="modal-footer">

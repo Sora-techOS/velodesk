@@ -351,6 +351,39 @@ fn send_telegram_message(
     Ok(())
 }
 
+#[tauri::command]
+fn get_cloud_sync_secret() -> Result<Option<String>, String> {
+    let entry = keyring::Entry::new("com.velodesk.app", "cloud-sync-secret")
+        .map_err(|error| error.to_string())?;
+    match entry.get_password() {
+        Ok(secret) => Ok(Some(secret)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+#[tauri::command]
+fn set_cloud_sync_secret(secret: String) -> Result<(), String> {
+    if secret.len() < 32 || secret.len() > 256 {
+        return Err("Cloud sync key must be between 32 and 256 characters.".into());
+    }
+    let entry = keyring::Entry::new("com.velodesk.app", "cloud-sync-secret")
+        .map_err(|error| error.to_string())?;
+    entry
+        .set_password(&secret)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn delete_cloud_sync_secret() -> Result<(), String> {
+    let entry = keyring::Entry::new("com.velodesk.app", "cloud-sync-secret")
+        .map_err(|error| error.to_string())?;
+    match entry.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
 fn encode_ps_utf16(script: &str) -> String {
     let utf16: Vec<u8> = script
         .encode_utf16()
@@ -605,7 +638,10 @@ pub fn run() {
             set_mini_mode,
             send_media_key,
             configure_telegram,
-            send_telegram_message
+            send_telegram_message,
+            get_cloud_sync_secret,
+            set_cloud_sync_secret,
+            delete_cloud_sync_secret
         ])
         .setup(|app| {
             #[cfg(not(debug_assertions))]
