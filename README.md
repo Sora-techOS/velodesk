@@ -1,7 +1,7 @@
 
 # VeloDesk
 
-**VeloDesk v2.3.1 — Rust Edition** is a lightweight desktop planner built with Tauri v2 and Rust. It brings your timetable, study tasks, quick notes, and focus tools together in one app.
+**VeloDesk v2.3.2 — Rust Edition** is a lightweight desktop planner built with Tauri v2 and Rust. It brings your timetable, study tasks, quick notes, and focus tools together in one app.
 
 ## Features
 
@@ -21,7 +21,7 @@
 
 Each quick note can be converted into a task or event while keeping the original note. Tasks can have a due date and course; events can include a date, time, location, and course. Event conversion accepts `DD/MM` or `DD/MM/YYYY` dates and times such as `22g30`, `22h30`, or `22:30`.
 
-When Telegram is connected, VeloDesk sends a recap at 23:00 for events that took place and tasks completed that day. At 05:30 it sends the day’s schedule with locations and time-until details, then a separate message listing recognized courses and their links from the Subject Locker. Personal events are not listed as courses. Tasks due today or overdue are included in the schedule message. `/today` returns the same schedule and course-resource messages on demand. Empty reports are skipped. These briefings use the computer’s local time and require VeloDesk to be running.
+When Telegram is connected, Sora sends a friendly `/help` introduction, a morning schedule at 05:30, and a warm recap at 23:00 for events that took place and tasks completed that day. The morning report includes locations and time-until details, then a separate message listing recognized courses and their links from the Subject Locker. Personal events are not listed as courses. Tasks due today or overdue are included in the schedule message. `/today` returns the same schedule and course-resource messages on demand. Empty reports are skipped. These briefings use the computer’s local time and require VeloDesk to be running.
 
 ## Download
 

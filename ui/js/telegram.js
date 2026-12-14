@@ -150,20 +150,21 @@ const TelegramModule = {
     });
     if (!events.length && !completedTasks.length) return '';
 
-    const lines = [`🌙 Tổng kết hôm nay (${today})`];
+    const lines = ['Sora đâyy, tổng kết hôm nay nè 🌙'];
+    if (completedTasks.length) {
+      lines.push('', `✅ Hôm nay anh đã làm xong ${completedTasks.length} việc:`);
+      completedTasks.slice(0, 12).forEach((task) => lines.push(`• ${task.text}`));
+      if (completedTasks.length > 12) lines.push(`… và ${completedTasks.length - 12} việc khác.`);
+    }
     if (events.length) {
-      lines.push('', `📅 Lịch đã diễn ra (${events.length}):`);
+      lines.push('', `📅 Có ${events.length} lịch đã hoàn thành hôm nay:`);
       events.slice(0, 12).forEach((event) => {
         const location = event.location ? ` · ${event.location}` : '';
         lines.push(`• ${event.start}–${event.end} ${event.title}${location}`);
       });
       if (events.length > 12) lines.push(`… và ${events.length - 12} lịch khác.`);
     }
-    if (completedTasks.length) {
-      lines.push('', `✅ Việc đã hoàn thành (${completedTasks.length}):`);
-      completedTasks.slice(0, 12).forEach((task) => lines.push(`• ${task.text}`));
-      if (completedTasks.length > 12) lines.push(`… và ${completedTasks.length - 12} việc khác.`);
-    }
+    lines.push('', 'Chúc anh ngủ ngon 🌙');
     const message = lines.join('\n');
     return message.length > 3800 ? `${message.slice(0, 3780)}\n… Nội dung đã được rút gọn.` : message;
   },
@@ -208,9 +209,23 @@ const TelegramModule = {
     });
   },
 
-  buildAgendaMessage(now, events, tasks, title) {
+  formatVietnameseDate(date) {
+    const weekdays = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+    return `${weekdays[date.getDay()]}, ngày ${date.getDate()} tháng ${date.getMonth() + 1}`;
+  },
+
+  buildAgendaMessage(now, events, tasks) {
     const today = fmtDate(now);
-    const lines = [`${title} (${today})`, '', `📅 Lịch trong ngày (${events.length}):`];
+    const summary = [
+      events.length ? `${events.length} lịch` : '',
+      tasks.length ? `${tasks.length} việc cần làm` : '',
+    ].filter(Boolean).join(' và ');
+    const lines = [
+      `Sora đâyy, hôm nay là ${this.formatVietnameseDate(now)}.`,
+      summary ? `Hôm nay anh có ${summary}.` : 'Hôm nay chưa có lịch hay việc cần làm.',
+      '',
+      `📅 Lịch trong ngày (${events.length}):`,
+    ];
     if (events.length) {
       events.slice(0, 12).forEach((event) => {
         const location = event.location ? ` · ${event.location.replace(/\s+/g, ' ').trim()}` : '';
@@ -256,7 +271,7 @@ const TelegramModule = {
     });
     if (!courses.length) return '';
 
-    const lines = [`📚 Chuẩn bị cho môn học hôm nay (${courses.length}):`];
+    const lines = ['Đây là những tài nguyên có thể sử dụng trong ngày hôm nay:', ''];
     courses.slice(0, 10).forEach((subject) => {
       const code = subject.code ? ` (${subject.code})` : '';
       lines.push(`• ${subject.name}${code}`);
@@ -294,12 +309,7 @@ const TelegramModule = {
           .filter((task) => task.dueDate && task.dueDate <= today)
           .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
     if (!includeAllTasks && !events.length && !tasks.length) return [];
-    const agenda = this.buildAgendaMessage(
-      now,
-      events,
-      tasks,
-      includeAllTasks ? '📅 Hôm nay' : '🌅 Bản tin đầu ngày'
-    );
+    const agenda = this.buildAgendaMessage(now, events, tasks);
     const resources = this.buildCourseResourcesMessage(events);
     return [agenda, resources].filter(Boolean);
   },
@@ -503,7 +513,7 @@ const TelegramModule = {
     let response;
     if (payload.command === 'help') {
       response = [
-        '🤖 VeloDesk Bot',
+        'Em là Sora, đây là những lệnh cần thiết <3.',
         '/today — Xem lịch, việc và tài liệu theo môn hôm nay',
         '/add <ghi chú> — Ghi nhanh vào khung Ghi chú',
         '/notes [trang] — Xem ghi chú chưa xử lý',
@@ -512,7 +522,7 @@ const TelegramModule = {
         '/event <ngày> <giờ bắt đầu> <giờ kết thúc> <tên> | <địa điểm>',
         '/eventfromnote <số> <ngày> <bắt đầu> <kết thúc> <địa điểm> [| môn]',
         '/done <số thứ tự> — Hoàn thành một việc chưa xong',
-        '🌙 Tổng kết 23:00 và kế hoạch 05:30 được gửi tự động khi có thông tin.',
+        '🌙 Sora gửi bản tin đầu ngày lúc 05:30 và tổng kết cuối ngày lúc 23:00 khi có thông tin.',
       ].join('\n');
     } else if (payload.command === 'today') {
       response = this.todayMessage();
