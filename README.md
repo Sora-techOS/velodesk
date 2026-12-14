@@ -90,7 +90,7 @@ The deployed Worker root URL (`https://velodesk-bot.velodesk-sora.workers.dev/`)
    npm run cloud:deploy
    ```
 
-6. In VeloDesk’s **Telegram Bot** settings, enter the Worker URL, `SYNC_SECRET`, private Chat ID, and BotFather token; accept the cloud-sync disclosure and save. VeloDesk sends the initial minimal snapshot over HTTPS, configures the Telegram webhook, then removes the bot token from local browser storage. The sync key is kept in the Windows credential vault.
+6. In VeloDesk’s **Telegram Bot** settings, enter the Worker URL, `SYNC_SECRET`, private Chat ID, and BotFather token; accept the cloud-sync disclosure and save. VeloDesk sends the initial minimal snapshot over HTTPS, configures the Telegram webhook, then removes the bot token from local browser storage. The sync key is kept in the Windows credential vault; the Worker URL and Chat ID are also backed up in the per-user app config so resetting WebView storage does not lose the desktop connection. To reconnect an existing Worker, enter its URL, accept the disclosure, and leave the Bot Token and Chat ID blank; the existing Worker configuration is preserved.
 
 Keep all three secrets out of GitHub, screenshots, and chat messages. The Worker accepts only the configured private Chat ID. Disconnecting cloud mode removes the encrypted D1 record and webhook; deleting the Worker or its database also stops cloud processing.
 

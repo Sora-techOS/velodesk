@@ -29,6 +29,10 @@
     getCloudSyncSecret: () => invoke('get_cloud_sync_secret'),
     setCloudSyncSecret: (secret) => invoke('set_cloud_sync_secret', { secret }),
     deleteCloudSyncSecret: () => invoke('delete_cloud_sync_secret'),
+    getTelegramCloudSettings: () => invoke('get_telegram_cloud_settings'),
+    setTelegramCloudSettings: (settings) =>
+      invoke('set_telegram_cloud_settings', { settings }),
+    deleteTelegramCloudSettings: () => invoke('delete_telegram_cloud_settings'),
     sendMediaKey: (action) => {
       invoke('send_media_key', { action }).catch(() => {});
     },

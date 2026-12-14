@@ -1,6 +1,8 @@
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -55,6 +57,14 @@ struct TelegramConfig {
 
 #[derive(Default)]
 struct TelegramState(Arc<Mutex<TelegramConfig>>);
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TelegramCloudSettings {
+    cloud_url: String,
+    chat_id: String,
+    consent: bool,
+}
 
 #[derive(Deserialize)]
 struct TelegramApiResponse<T> {
@@ -384,6 +394,95 @@ fn delete_cloud_sync_secret() -> Result<(), String> {
     }
 }
 
+fn validate_telegram_cloud_settings(settings: &TelegramCloudSettings) -> Result<(), String> {
+    let url = reqwest::Url::parse(&settings.cloud_url)
+        .map_err(|_| "Worker URL không hợp lệ.".to_string())?;
+    if url.scheme() != "https"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err("Worker URL phải là HTTPS hợp lệ, không chứa thông tin đăng nhập.".into());
+    }
+    if !settings.chat_id.is_empty()
+        && (settings.chat_id.len() > 19
+            || !settings
+                .chat_id
+                .chars()
+                .next()
+                .map_or(false, |c| ('1'..='9').contains(&c))
+            || !settings.chat_id.chars().all(|c| c.is_ascii_digit()))
+    {
+        return Err("Chat ID phải là số dương của cuộc trò chuyện riêng.".into());
+    }
+    Ok(())
+}
+
+fn read_telegram_cloud_settings(path: &Path) -> Result<Option<TelegramCloudSettings>, String> {
+    let contents = match fs::read(path) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.to_string()),
+    };
+    let settings: TelegramCloudSettings =
+        serde_json::from_slice(&contents).map_err(|error| error.to_string())?;
+    validate_telegram_cloud_settings(&settings)?;
+    Ok(Some(settings))
+}
+
+fn write_telegram_cloud_settings(
+    path: &Path,
+    settings: &TelegramCloudSettings,
+) -> Result<(), String> {
+    validate_telegram_cloud_settings(settings)?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| "Không xác định được thư mục lưu cài đặt.".to_string())?;
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    let temp_path = path.with_extension("json.tmp");
+    let contents = serde_json::to_vec(settings).map_err(|error| error.to_string())?;
+    fs::write(&temp_path, contents).map_err(|error| error.to_string())?;
+    if let Err(error) = fs::rename(&temp_path, path) {
+        let _ = fs::remove_file(&temp_path);
+        return Err(error.to_string());
+    }
+    Ok(())
+}
+
+fn remove_telegram_cloud_settings_file(path: &Path) -> Result<(), String> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+fn telegram_cloud_settings_path(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_config_dir()
+        .map(|dir| dir.join("telegram-cloud-settings.json"))
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn get_telegram_cloud_settings(app: AppHandle) -> Result<Option<TelegramCloudSettings>, String> {
+    read_telegram_cloud_settings(&telegram_cloud_settings_path(&app)?)
+}
+
+#[tauri::command]
+fn set_telegram_cloud_settings(
+    app: AppHandle,
+    settings: TelegramCloudSettings,
+) -> Result<(), String> {
+    write_telegram_cloud_settings(&telegram_cloud_settings_path(&app)?, &settings)
+}
+
+#[tauri::command]
+fn delete_telegram_cloud_settings(app: AppHandle) -> Result<(), String> {
+    remove_telegram_cloud_settings_file(&telegram_cloud_settings_path(&app)?)
+}
+
 fn encode_ps_utf16(script: &str) -> String {
     let utf16: Vec<u8> = script
         .encode_utf16()
@@ -641,7 +740,10 @@ pub fn run() {
             send_telegram_message,
             get_cloud_sync_secret,
             set_cloud_sync_secret,
-            delete_cloud_sync_secret
+            delete_cloud_sync_secret,
+            get_telegram_cloud_settings,
+            set_telegram_cloud_settings,
+            delete_telegram_cloud_settings
         ])
         .setup(|app| {
             #[cfg(not(debug_assertions))]
@@ -714,7 +816,53 @@ pub fn run() {
 
 #[cfg(test)]
 mod telegram_tests {
-    use super::{is_authorized_telegram_chat, is_valid_telegram_token, parse_telegram_command};
+    use super::{
+        is_authorized_telegram_chat, is_valid_telegram_token, parse_telegram_command,
+        read_telegram_cloud_settings, remove_telegram_cloud_settings_file,
+        write_telegram_cloud_settings, TelegramCloudSettings,
+    };
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temporary_settings_path() -> PathBuf {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock is after Unix epoch")
+            .as_nanos();
+        std::env::temp_dir()
+            .join(format!(
+                "velodesk-cloud-settings-{}-{unique}",
+                std::process::id()
+            ))
+            .join("telegram-cloud-settings.json")
+    }
+
+    #[test]
+    fn persists_and_removes_telegram_cloud_settings() {
+        let path = temporary_settings_path();
+        let settings = TelegramCloudSettings {
+            cloud_url: "https://example.workers.dev".into(),
+            chat_id: "123456789".into(),
+            consent: true,
+        };
+
+        assert_eq!(read_telegram_cloud_settings(&path).unwrap(), None);
+        write_telegram_cloud_settings(&path, &settings).unwrap();
+        assert_eq!(
+            read_telegram_cloud_settings(&path).unwrap(),
+            Some(settings.clone())
+        );
+        let updated = TelegramCloudSettings {
+            consent: false,
+            chat_id: String::new(),
+            ..settings
+        };
+        write_telegram_cloud_settings(&path, &updated).unwrap();
+        assert_eq!(read_telegram_cloud_settings(&path).unwrap(), Some(updated));
+        remove_telegram_cloud_settings_file(&path).unwrap();
+        assert_eq!(read_telegram_cloud_settings(&path).unwrap(), None);
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
 
     #[test]
     fn validates_bot_token_shape_without_disclosing_it() {
