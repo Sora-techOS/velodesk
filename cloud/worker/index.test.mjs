@@ -174,6 +174,10 @@ test('browser health requests show the landing page while API checks stay JSON',
   assert.match(rootHtml, /class="sticker sticker-sync"/);
   assert.match(rootHtml, /class="sticker sticker-privacy"/);
   assert.equal((rootHtml.match(/class="photo photo-main"/g) || []).length, 1);
+  assert.match(rootHtml, /animation:slow-float 6s ease-in-out infinite/);
+  assert.match(rootHtml, /@keyframes sticker-wiggle/);
+  assert.match(rootHtml, /translateY\(-4px\)/);
+  assert.match(rootHtml, /prefers-reduced-motion:reduce/);
 
   const browserResponse = await worker.fetch(new Request('https://worker.example/health', {
     headers: { accept: 'text/html' },

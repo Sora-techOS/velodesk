@@ -53,8 +53,9 @@ function statusPageResponse() {
     @keyframes pulse{0%,100%{box-shadow:0 0 0 0 #48b87955;opacity:1}50%{box-shadow:0 0 0 5px #48b87900;opacity:.72}}
     .actions{display:flex;flex-wrap:wrap;align-items:center;gap:11px;margin-top:24px}
     a{color:inherit;text-decoration:none}
-    .button{display:inline-flex;align-items:center;justify-content:flex-start;gap:10px;min-height:58px;padding:7px 13px 7px 8px;border:1px solid #111827;border-radius:15px;background:#111827;color:#fff;font-size:13px;font-weight:750;box-shadow:0 8px 20px #11182724;transition:transform .18s ease,box-shadow .18s ease}
+    .button{display:inline-flex;align-items:center;justify-content:flex-start;gap:10px;min-height:58px;padding:7px 13px 7px 8px;border:1px solid #111827;border-radius:15px;background:#111827;color:#fff;font-size:13px;font-weight:750;box-shadow:0 8px 20px #11182724;transition:transform .3s ease,box-shadow .3s ease}
     .button:hover{transform:translateY(-2px);box-shadow:0 11px 24px #11182732}
+    .button:not(.secondary):hover{transform:translateY(-4px);box-shadow:0 14px 28px #11182735}
     .button-avatar{width:42px;height:42px;flex:0 0 auto;overflow:hidden;border:2px solid #fff;border-radius:12px;box-shadow:0 2px 8px #6b527522}
     .button-avatar img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 25%}
     .button-label{display:grid;gap:3px}
@@ -67,30 +68,29 @@ function statusPageResponse() {
     .photo-stage{position:relative;display:grid;place-items:center;width:min(100%,360px);height:330px}
     .photo{position:relative;overflow:hidden;margin:0;border:6px solid #fff;border-radius:28px;background:#e8e2ed;box-shadow:0 0 0 1px #0000000d,0 24px 48px #8f60422b,0 0 72px 10px #f4c4a255}
     .photo img{display:block;width:100%;height:100%;object-fit:cover}
-    .photo-main{width:92%;aspect-ratio:1.45;border-color:#fff}
+    .photo-main{width:92%;aspect-ratio:1.45;border-color:#fff;animation:slow-float 6s ease-in-out infinite}
     .photo-main img{object-position:center 24%}
+    @keyframes slow-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
     .visual-note{position:absolute;z-index:3;right:50%;bottom:26px;display:flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #ffffffc9;border-radius:999px;background:#fffdf9b8;color:#5e526b;font-size:11px;white-space:nowrap;box-shadow:0 10px 24px #51425c22;backdrop-filter:blur(12px);transform:translateX(50%)}
     .visual-note .dot{width:7px;height:7px}
     .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
-    article{position:relative;min-height:138px;padding:20px;border:1px solid #ece5f0;border-radius:18px;background:#fffdfd;box-shadow:0 8px 24px #58476b0b;transition:transform .2s ease,box-shadow .2s ease}
-    article:hover{transform:translateY(-2px);box-shadow:0 12px 28px #58476b15}
+    article{position:relative;min-height:138px;padding:20px;border:1px solid #ece5f0;border-radius:18px;background:#fffdfd;box-shadow:0 8px 24px #58476b0b;transition:transform .3s ease,box-shadow .3s ease}
+    article:hover{transform:translateY(-4px);box-shadow:0 14px 32px #58476b1c}
     .card-copy{max-width:calc(100% - 42px)}
     article small{color:#9177a8;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
     article h2{margin:13px 0 6px;color:#42394d;font-size:16px}
     article p{margin:0;color:#756f7e;font-size:12px;line-height:1.6}
-    .sticker{position:absolute;z-index:2;display:block;width:54px;height:54px;margin:0;padding:3px;overflow:hidden;border:1px solid #fff;border-radius:15px;background:#fff;box-shadow:0 8px 18px #3e354522;opacity:.82;transition:transform .2s ease,opacity .2s ease}
+    .sticker{position:absolute;z-index:2;display:block;width:54px;height:54px;margin:0;padding:3px;overflow:hidden;border:1px solid #fff;border-radius:15px;background:#fff;box-shadow:0 8px 18px #3e354522;opacity:.82;transition:transform .3s ease,opacity .3s ease}
     .sticker img{display:block;width:100%;height:100%;border-radius:11px;object-fit:cover}
-    .sticker-cloud{top:-14px;right:12px;width:60px;height:60px;transform:rotate(8deg)}
-    .sticker-sync{right:12px;bottom:12px;transform:rotate(-7deg)}
-    .sticker-privacy{right:12px;bottom:12px;transform:rotate(7deg)}
-    article:hover .sticker{opacity:1}
-    article:hover .sticker-cloud{transform:translateY(-3px) rotate(11deg)}
-    article:hover .sticker-sync{transform:translateY(-3px) rotate(-10deg)}
-    article:hover .sticker-privacy{transform:translateY(-3px) rotate(10deg)}
+    .sticker-cloud{--sticker-angle:8deg;top:-14px;right:12px;width:60px;height:60px;transform:rotate(var(--sticker-angle))}
+    .sticker-sync{--sticker-angle:-7deg;right:12px;bottom:12px;transform:rotate(var(--sticker-angle))}
+    .sticker-privacy{--sticker-angle:7deg;right:12px;bottom:12px;transform:rotate(var(--sticker-angle))}
+    article:hover .sticker{opacity:1;animation:sticker-wiggle .7s ease-in-out}
+    @keyframes sticker-wiggle{0%,100%{transform:rotate(var(--sticker-angle))}25%{transform:translateY(-2px) rotate(calc(var(--sticker-angle) + 4deg))}50%{transform:rotate(calc(var(--sticker-angle) - 3deg))}75%{transform:translateY(-1px) rotate(calc(var(--sticker-angle) + 2deg))}}
     footer{display:flex;justify-content:space-between;gap:12px;margin-top:22px;color:#898391;font-size:11px}
     footer a{color:#8564ae}
     @media(max-width:700px){main{padding-top:20px}.hero{grid-template-columns:1fr;gap:0;border-radius:20px}.visual{grid-row:1;min-height:300px}.hero-copy{grid-row:2}.photo-stage{width:min(100%,320px);height:290px}.visual-note{bottom:24px}.grid{grid-template-columns:1fr}article{min-height:auto}footer{flex-direction:column}}
-    @media(prefers-reduced-motion:reduce){.button,article,.sticker,.status-avatar .dot{transition:none;animation:none}.button:hover,article:hover{transform:none}}
+    @media(prefers-reduced-motion:reduce){.button,article,.photo-main,.sticker,.status-avatar .dot{transition:none;animation:none}.button:hover,article:hover{transform:none}}
   </style>
 </head>
 <body>
