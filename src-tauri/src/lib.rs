@@ -1,12 +1,17 @@
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Size, Position, WindowEvent};
+use tauri::{
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize,
+    Position, Size, WindowEvent,
+};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -40,6 +45,305 @@ struct SmtcRaw {
     title: Option<String>,
     artist: Option<String>,
     thumbnail: Option<String>,
+}
+
+#[derive(Clone, Default)]
+struct TelegramConfig {
+    bot_token: String,
+    allowed_chat_id: String,
+}
+
+#[derive(Default)]
+struct TelegramState(Arc<Mutex<TelegramConfig>>);
+
+#[derive(Deserialize)]
+struct TelegramApiResponse<T> {
+    ok: bool,
+    result: Option<T>,
+}
+
+#[derive(Deserialize)]
+struct TelegramUpdate {
+    update_id: i64,
+    message: Option<TelegramMessage>,
+}
+
+#[derive(Deserialize)]
+struct TelegramMessage {
+    chat: TelegramChat,
+    text: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct TelegramChat {
+    id: i64,
+    #[serde(rename = "type")]
+    kind: String,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TelegramCommandEvent {
+    update_id: i64,
+    command: String,
+    argument: String,
+}
+
+fn is_valid_telegram_token(token: &str) -> bool {
+    let Some((bot_id, secret)) = token.split_once(':') else {
+        return false;
+    };
+    !bot_id.is_empty()
+        && bot_id.chars().all(|ch| ch.is_ascii_digit())
+        && !secret.is_empty()
+        && secret
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
+        && token.len() <= 256
+}
+
+fn parse_telegram_command(text: &str) -> Option<(String, String)> {
+    let text = text.trim();
+    if !text.starts_with('/') {
+        return None;
+    }
+
+    let mut parts = text.splitn(2, char::is_whitespace);
+    let command = parts.next()?.split('@').next()?.to_ascii_lowercase();
+    let argument = parts.next().unwrap_or("").trim().to_string();
+    let command = match command.as_str() {
+        "/start" | "/help" => "help",
+        "/today" => "today",
+        "/add" => "add",
+        "/done" => "done",
+        _ => "help",
+    };
+    Some((command.to_string(), argument))
+}
+
+fn is_authorized_telegram_chat(kind: &str, chat_id: i64, allowed_chat_id: &str) -> bool {
+    kind == "private" && chat_id.to_string() == allowed_chat_id
+}
+
+fn emit_telegram_status(app: &AppHandle, status: &str) {
+    let _ = app.emit("telegram-status", status.to_string());
+}
+
+fn send_telegram_text(client: &Client, config: &TelegramConfig, text: &str) -> bool {
+    let url = format!(
+        "https://api.telegram.org/bot{}/sendMessage",
+        config.bot_token
+    );
+    let response = client
+        .post(url)
+        .json(&serde_json::json!({
+            "chat_id": config.allowed_chat_id,
+            "text": text,
+        }))
+        .send();
+
+    match response {
+        Ok(response) if response.status().is_success() => response
+            .json::<TelegramApiResponse<serde_json::Value>>()
+            .map(|result| result.ok)
+            .unwrap_or(false),
+        _ => false,
+    }
+}
+
+fn spawn_telegram_poller(app: AppHandle, shared_config: Arc<Mutex<TelegramConfig>>) {
+    thread::spawn(move || {
+        let client = match Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(35))
+            .build()
+        {
+            Ok(client) => client,
+            Err(_) => {
+                emit_telegram_status(&app, "Không thể khởi tạo kết nối Telegram.");
+                return;
+            }
+        };
+        let mut offset = 0_i64;
+        let mut active_token = String::new();
+
+        loop {
+            let config = match shared_config.lock() {
+                Ok(config) => config.clone(),
+                Err(_) => {
+                    emit_telegram_status(&app, "Không thể đọc cấu hình Telegram.");
+                    thread::sleep(Duration::from_secs(5));
+                    continue;
+                }
+            };
+
+            if config.bot_token.is_empty() || config.allowed_chat_id.is_empty() {
+                if !active_token.is_empty() {
+                    emit_telegram_status(&app, "Telegram Bot đã ngắt kết nối.");
+                    active_token.clear();
+                    offset = 0;
+                }
+                thread::sleep(Duration::from_millis(500));
+                continue;
+            }
+
+            if active_token != config.bot_token {
+                active_token.clone_from(&config.bot_token);
+                offset = 0;
+                emit_telegram_status(&app, "Đang kết nối Telegram Bot...");
+            }
+
+            let offset_query = offset.to_string();
+            let url = format!(
+                "https://api.telegram.org/bot{}/getUpdates",
+                config.bot_token
+            );
+            let response = client
+                .get(url)
+                .query(&[
+                    ("timeout", "25"),
+                    ("offset", offset_query.as_str()),
+                    ("allowed_updates", "[\"message\"]"),
+                ])
+                .send();
+
+            let response = match response {
+                Ok(response) => response,
+                Err(_) => {
+                    emit_telegram_status(&app, "Không thể kết nối Telegram; sẽ thử lại.");
+                    thread::sleep(Duration::from_secs(5));
+                    continue;
+                }
+            };
+
+            let status_code = response.status().as_u16();
+            if !response.status().is_success() {
+                let message = if status_code == 401 {
+                    "Bot token không hợp lệ. Hãy kiểm tra lại trong cài đặt."
+                } else if status_code == 409 {
+                    "Telegram Bot đang được một webhook khác sử dụng."
+                } else {
+                    "Telegram tạm thời không phản hồi; sẽ thử lại."
+                };
+                emit_telegram_status(&app, message);
+                thread::sleep(Duration::from_secs(10));
+                continue;
+            }
+
+            let updates = match response.json::<TelegramApiResponse<Vec<TelegramUpdate>>>() {
+                Ok(result) if result.ok => result.result.unwrap_or_default(),
+                _ => {
+                    emit_telegram_status(&app, "Phản hồi từ Telegram không hợp lệ; sẽ thử lại.");
+                    thread::sleep(Duration::from_secs(5));
+                    continue;
+                }
+            };
+
+            emit_telegram_status(&app, "Telegram Bot đã kết nối.");
+            for update in updates {
+                offset = update.update_id.saturating_add(1);
+                let Some(message) = update.message else {
+                    continue;
+                };
+                if !is_authorized_telegram_chat(
+                    &message.chat.kind,
+                    message.chat.id,
+                    &config.allowed_chat_id,
+                ) {
+                    continue;
+                }
+                let Some(text) = message.text else {
+                    continue;
+                };
+                let Some((command, argument)) = parse_telegram_command(&text) else {
+                    continue;
+                };
+
+                let still_authorized = shared_config
+                    .lock()
+                    .map(|current| {
+                        current.bot_token == config.bot_token
+                            && current.allowed_chat_id == config.allowed_chat_id
+                    })
+                    .unwrap_or(false);
+                if !still_authorized {
+                    continue;
+                }
+
+                let _ = app.emit(
+                    "telegram-command",
+                    TelegramCommandEvent {
+                        update_id: update.update_id,
+                        command,
+                        argument,
+                    },
+                );
+            }
+        }
+    });
+}
+
+#[tauri::command]
+fn configure_telegram(
+    state: tauri::State<'_, TelegramState>,
+    bot_token: String,
+    allowed_chat_id: String,
+) -> Result<(), String> {
+    if bot_token.is_empty() && allowed_chat_id.is_empty() {
+        let mut config = state.0.lock().map_err(|e| e.to_string())?;
+        *config = TelegramConfig::default();
+        return Ok(());
+    }
+    if !is_valid_telegram_token(&bot_token) {
+        return Err("Bot token không đúng định dạng.".into());
+    }
+    let chat_id = allowed_chat_id
+        .parse::<i64>()
+        .map_err(|_| "Chat ID phải là số nguyên dương.".to_string())?;
+    if chat_id <= 0 {
+        return Err("Chỉ hỗ trợ Chat ID cá nhân dương.".into());
+    }
+
+    let mut config = state.0.lock().map_err(|e| e.to_string())?;
+    config.bot_token = bot_token;
+    config.allowed_chat_id = allowed_chat_id;
+    Ok(())
+}
+
+#[tauri::command]
+fn send_telegram_message(
+    app: AppHandle,
+    state: tauri::State<'_, TelegramState>,
+    text: String,
+) -> Result<(), String> {
+    let text = text.trim().to_string();
+    if text.is_empty() || text.chars().count() > 4096 {
+        return Err("Tin nhắn Telegram phải có từ 1 đến 4096 ký tự.".into());
+    }
+    let config = state.0.lock().map_err(|e| e.to_string())?.clone();
+    if config.bot_token.is_empty() || config.allowed_chat_id.is_empty() {
+        return Err("Telegram Bot chưa được cấu hình.".into());
+    }
+
+    thread::spawn(move || {
+        let client = match Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(35))
+            .build()
+        {
+            Ok(client) => client,
+            Err(_) => {
+                emit_telegram_status(&app, "Không thể khởi tạo kết nối Telegram.");
+                return;
+            }
+        };
+        if send_telegram_text(&client, &config, &text) {
+            emit_telegram_status(&app, "Telegram Bot đã kết nối.");
+        } else {
+            emit_telegram_status(&app, "Không gửi được tin nhắn Telegram.");
+        }
+    });
+    Ok(())
 }
 
 fn encode_ps_utf16(script: &str) -> String {
@@ -94,7 +398,11 @@ fn show_notification(app: AppHandle, title: String, body: String) -> Result<(), 
 }
 
 #[tauri::command]
-fn set_mini_mode(app: AppHandle, state: tauri::State<'_, Mutex<MiniState>>, flag: bool) -> Result<(), String> {
+fn set_mini_mode(
+    app: AppHandle,
+    state: tauri::State<'_, Mutex<MiniState>>,
+    flag: bool,
+) -> Result<(), String> {
     let win = app
         .get_webview_window("main")
         .ok_or_else(|| "Main window not found".to_string())?;
@@ -279,6 +587,7 @@ try {
 pub fn run() {
     tauri::Builder::default()
         .manage(Mutex::new(MiniState::default()))
+        .manage(TelegramState::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
@@ -289,7 +598,9 @@ pub fn run() {
             open_external,
             show_notification,
             set_mini_mode,
-            send_media_key
+            send_media_key,
+            configure_telegram,
+            send_telegram_message
         ])
         .setup(|app| {
             #[cfg(not(debug_assertions))]
@@ -337,6 +648,9 @@ pub fn run() {
             }
             let _tray = tray_builder.build(app)?;
 
+            let telegram_config = app.state::<TelegramState>().0.clone();
+            spawn_telegram_poller(app.handle().clone(), telegram_config);
+
             if let Some(win) = app.get_webview_window("main") {
                 let _ = win.show();
                 let _ = win.set_focus();
@@ -355,4 +669,36 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running VeloDesk");
+}
+
+#[cfg(test)]
+mod telegram_tests {
+    use super::{is_authorized_telegram_chat, is_valid_telegram_token, parse_telegram_command};
+
+    #[test]
+    fn validates_bot_token_shape_without_disclosing_it() {
+        assert!(is_valid_telegram_token("123456:secret_token-123"));
+        assert!(!is_valid_telegram_token("not-a-token"));
+        assert!(!is_valid_telegram_token("123456:secret/with/path"));
+    }
+
+    #[test]
+    fn only_accepts_the_configured_private_chat() {
+        assert!(is_authorized_telegram_chat("private", 123456, "123456"));
+        assert!(!is_authorized_telegram_chat("group", 123456, "123456"));
+        assert!(!is_authorized_telegram_chat("private", 654321, "123456"));
+    }
+
+    #[test]
+    fn parses_supported_commands_and_ignores_regular_text() {
+        assert_eq!(
+            parse_telegram_command("/add Đọc chương 2"),
+            Some(("add".into(), "Đọc chương 2".into()))
+        );
+        assert_eq!(
+            parse_telegram_command("/today@VeloDeskBot"),
+            Some(("today".into(), "".into()))
+        );
+        assert_eq!(parse_telegram_command("hello"), None);
+    }
 }

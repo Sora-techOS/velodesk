@@ -15,6 +15,17 @@
         if (typeof callback === 'function') callback(event.payload);
       });
     },
+    onTelegramCommand: (callback) =>
+      listen('telegram-command', (event) => {
+        if (typeof callback === 'function') return callback(event.payload);
+      }),
+    onTelegramStatus: (callback) =>
+      listen('telegram-status', (event) => {
+        if (typeof callback === 'function') callback(event.payload);
+      }),
+    configureTelegram: (botToken, allowedChatId) =>
+      invoke('configure_telegram', { botToken, allowedChatId }),
+    sendTelegramMessage: (text) => invoke('send_telegram_message', { text }),
     sendMediaKey: (action) => {
       invoke('send_media_key', { action }).catch(() => {});
     },
