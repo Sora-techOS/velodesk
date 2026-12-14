@@ -23,35 +23,47 @@ function statusPageResponse() {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#10111b">
+  <meta name="theme-color" content="#faf7ff">
   <meta name="description" content="Trạng thái VeloDesk Cloud và Telegram Bot — hoạt động trên Cloudflare Worker.">
   <meta property="og:title" content="VeloDesk Cloud — Sora Honda">
   <meta property="og:description" content="Xem trạng thái dịch vụ VeloDesk Cloud cùng bộ ảnh Sora Honda.">
   <meta property="og:type" content="website">
   <title>VeloDesk Cloud</title>
   <style>
-    :root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:#10111b;color:#f5f4fb}
+    :root{color-scheme:light;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:#f8f5fb;color:#393347}
     *{box-sizing:border-box}
-    body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 18% 0%,#30214d 0,transparent 42%),radial-gradient(ellipse at 100% 80%,#173b43 0,transparent 36%),#10111b}
+    body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 12% 0%,#f8e4f2 0,transparent 42%),radial-gradient(ellipse at 100% 72%,#dff4ef 0,transparent 37%),#f8f5fb}
     main{width:min(920px,calc(100% - 32px));margin:0 auto;padding:36px 0 24px}
-    header{display:flex;align-items:center;gap:11px;color:#c9c6d8;font-size:14px;letter-spacing:.04em}
-    .mark{display:grid;place-items:center;width:34px;height:34px;border:1px solid #55466d;border-radius:11px;background:#211a31;color:#c5a5ff;font-size:18px;font-weight:800}
-    .hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(230px,.8fr);align-items:center;gap:14px;overflow:hidden;margin-top:24px;padding:clamp(28px,6vw,58px);border:1px solid #ffffff18;border-radius:26px;background:linear-gradient(135deg,#191824eF,#171b23eF);box-shadow:0 24px 80px #0005}
+    header{display:flex;align-items:center;gap:11px;color:#766e82;font-size:14px;letter-spacing:.04em}
+    .mark{display:grid;place-items:center;width:34px;height:34px;border:1px solid #e8dcef;border-radius:11px;background:#fff;color:#a06bd5;font-size:18px;font-weight:800;box-shadow:0 4px 12px #71518e12}
+    .hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(230px,.8fr);align-items:center;gap:14px;overflow:hidden;margin-top:24px;padding:clamp(28px,6vw,58px);border:1px solid #eee5f2;border-radius:26px;background:linear-gradient(135deg,#fffefd,#fff9fc);box-shadow:0 24px 70px #58476b18}
     .hero-copy{position:relative;z-index:1}
-    .eyebrow{color:#c49bff;font-size:11px;font-weight:750;letter-spacing:.18em;text-transform:uppercase}
+    .eyebrow{color:#9e69ce;font-size:11px;font-weight:750;letter-spacing:.18em;text-transform:uppercase}
     h1{max-width:680px;margin:17px 0 14px;font-size:clamp(38px,7vw,68px);line-height:1.04;letter-spacing:-.055em}
-    h1 span{color:#c49bff}
-    .intro{max-width:600px;color:#a8a5b6;font-size:16px;line-height:1.7}
-    .status{display:inline-flex;align-items:center;gap:10px;margin-top:24px;padding:10px 14px;border:1px solid #3c876758;border-radius:999px;background:#164a353d;color:#a7f1c7;font-size:13px;font-weight:650}
-    .dot{width:8px;height:8px;border-radius:50%;background:#55e49a;box-shadow:0 0 14px #55e49a}
-    .actions{display:flex;flex-wrap:wrap;gap:11px;margin-top:26px}
+    h1 span{color:#9b63d2}
+    .intro{max-width:600px;color:#716b7b;font-size:16px;line-height:1.7}
+    .status{display:inline-flex;align-items:center;gap:10px;margin-top:24px;padding:7px 14px 7px 8px;border:1px solid #d7ecdf;border-radius:999px;background:#f1fbf4;color:#386b4d;font-size:13px;font-weight:650}
+    .status-avatar{position:relative;display:block;width:38px;height:38px;flex:0 0 auto;overflow:hidden;border:2px solid #fff;border-radius:50%;box-shadow:0 2px 8px #466c4e20}
+    .status-avatar img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 25%}
+    .status-avatar .dot{position:absolute;right:-1px;bottom:-1px;width:12px;height:12px;border:2px solid #fff;box-shadow:none}
+    .status-copy{display:grid;gap:2px}
+    .status-copy small{color:#6e8d76;font-size:10px;font-weight:550}
+    .dot{width:8px;height:8px;border-radius:50%;background:#48b879;box-shadow:0 0 10px #48b87966}
+    .actions{display:flex;flex-wrap:wrap;align-items:center;gap:11px;margin-top:24px}
     a{color:inherit;text-decoration:none}
-    .button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 17px;border-radius:12px;background:#bd91ff;color:#17111f;font-size:13px;font-weight:750}
-    .button.secondary{border:1px solid #ffffff20;background:#ffffff08;color:#d9d4e7}
+    .button{display:inline-flex;align-items:center;justify-content:flex-start;gap:10px;min-height:58px;padding:7px 13px 7px 8px;border:1px solid #cdb9e6;border-radius:15px;background:linear-gradient(135deg,#e1d0ff,#f4e3f3);color:#403451;font-size:13px;font-weight:750;box-shadow:0 7px 18px #9d7bc826;transition:transform .18s ease,box-shadow .18s ease}
+    .button:hover{transform:translateY(-2px);box-shadow:0 10px 22px #9d7bc833}
+    .button-avatar{width:42px;height:42px;flex:0 0 auto;overflow:hidden;border:2px solid #fff;border-radius:12px;box-shadow:0 2px 8px #6b527522}
+    .button-avatar img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 25%}
+    .button-label{display:grid;gap:3px}
+    .button-label small{color:#76658d;font-size:10px;font-weight:550}
+    .button-arrow{margin-left:3px;color:#8061a5;font-size:17px}
+    .button.secondary{min-height:52px;padding:0 15px;border-color:#e8e0ec;background:#fff;color:#665d70;box-shadow:0 5px 14px #6b527511}
+    .refresh-icon{display:grid;place-items:center;width:27px;height:27px;border:1px solid #e9deef;border-radius:9px;background:#faf6fc;color:#9472ad;font-size:17px}
     .visual{position:relative;display:grid;place-items:center;min-height:340px;perspective:900px}
-    .visual:before{position:absolute;width:78%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#d3a7ff35 0,#73d7d222 48%,transparent 72%);content:""}
+    .visual:before{position:absolute;width:78%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#edc9e74d 0,#bcebe244 48%,transparent 72%);content:""}
     .art-collage{position:relative;width:min(100%,360px);height:330px}
-    .photo{position:absolute;overflow:hidden;margin:0;border:4px solid #fff9;border-radius:19px;background:#e8e2ed;box-shadow:0 20px 42px #05050c80}
+    .photo{position:absolute;overflow:hidden;margin:0;border:4px solid #fff;border-radius:19px;background:#e8e2ed;box-shadow:0 18px 34px #51425c2e}
     .photo img{display:block;width:100%;height:100%;object-fit:cover}
     .photo-main{z-index:1;top:20%;left:17%;width:67%;height:60%;transform:rotate(3deg);border-color:#fff}
     .photo-main img{object-position:center 25%}
@@ -60,16 +72,17 @@ function statusPageResponse() {
     .photo-detail-2{top:1%;right:0;transform:rotate(8deg)}
     .photo-detail-3{bottom:1%;left:0;transform:rotate(7deg)}
     .photo-detail-4{right:0;bottom:0;transform:rotate(-7deg)}
-    .visual-note{position:absolute;z-index:3;right:6%;bottom:-1%;display:flex;align-items:center;gap:8px;padding:10px 13px;border:1px solid #ffffff1a;border-radius:999px;background:#171822ed;color:#f0eafa;font-size:11px;box-shadow:0 10px 30px #0005}
+    .visual-note{position:absolute;z-index:3;right:6%;bottom:-1%;display:flex;align-items:center;gap:8px;padding:10px 13px;border:1px solid #fff;border-radius:999px;background:#fffdf9;color:#5e526b;font-size:11px;box-shadow:0 10px 24px #51425c22}
     .visual-note .dot{width:7px;height:7px}
     .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
-    article{min-height:138px;padding:20px;border:1px solid #ffffff12;border-radius:18px;background:#171822a8}
-    article small{color:#a998c7;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
-    article h2{margin:13px 0 6px;font-size:16px}
-    article p{margin:0;color:#9694a5;font-size:12px;line-height:1.6}
-    footer{display:flex;justify-content:space-between;gap:12px;margin-top:22px;color:#777687;font-size:11px}
-    footer a{color:#bda0ee}
+    article{min-height:138px;padding:20px;border:1px solid #ece5f0;border-radius:18px;background:#fffdfd;box-shadow:0 8px 24px #58476b0b}
+    article small{color:#9177a8;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+    article h2{margin:13px 0 6px;color:#42394d;font-size:16px}
+    article p{margin:0;color:#756f7e;font-size:12px;line-height:1.6}
+    footer{display:flex;justify-content:space-between;gap:12px;margin-top:22px;color:#898391;font-size:11px}
+    footer a{color:#8564ae}
     @media(max-width:700px){main{padding-top:20px}.hero{grid-template-columns:1fr;gap:0;border-radius:20px}.visual{grid-row:1;min-height:300px}.hero-copy{grid-row:2}.art-collage{width:min(100%,320px);height:300px}.visual-note{right:4%;bottom:-1%}.grid{grid-template-columns:1fr}article{min-height:auto}footer{flex-direction:column}}
+    @media(prefers-reduced-motion:reduce){.button{transition:none}.button:hover{transform:none}}
   </style>
 </head>
 <body>
@@ -80,10 +93,17 @@ function statusPageResponse() {
         <div class="eyebrow">Study, in sync</div>
         <h1>Lịch học của bạn,<br><span>luôn sẵn sàng.</span></h1>
         <p class="intro">VeloDesk Cloud kết nối Telegram Bot với lịch học và công việc của bạn — kể cả khi máy tính đang tắt.</p>
-        <div class="status"><span class="dot"></span>Worker đang hoạt động</div>
+        <div class="status">
+          <span class="status-avatar"><img src="/images/sora-honda-detail-02.jpg" alt=""><span class="dot"></span></span>
+          <span class="status-copy"><strong>Worker đang hoạt động</strong><small>Cloud bot · trực tuyến 24/7</small></span>
+        </div>
         <div class="actions">
-          <a class="button" href="https://github.com/Sora-techOS/velodesk/releases/latest">Tải VeloDesk mới nhất</a>
-          <a class="button secondary" href="/">Làm mới trạng thái</a>
+          <a class="button" href="https://github.com/Sora-techOS/velodesk/releases/latest">
+            <span class="button-avatar"><img src="/images/sora-honda-main.jpg" alt=""></span>
+            <span class="button-label"><strong>Tải VeloDesk</strong><small>Bản mới nhất · Windows</small></span>
+            <span class="button-arrow" aria-hidden="true">↗</span>
+          </a>
+          <a class="button secondary" href="/"><span class="refresh-icon" aria-hidden="true">↻</span>Làm mới trạng thái</a>
         </div>
       </div>
       <div class="visual">

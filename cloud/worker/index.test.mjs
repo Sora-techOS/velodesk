@@ -164,6 +164,8 @@ test('browser health requests show the landing page while API checks stay JSON',
   assert.match(rootHtml, /Sora Honda · Cloud 24\/7/);
   assert.match(rootHtml, /\/images\/sora-honda-main\.jpg/);
   assert.match(rootHtml, /\/images\/sora-honda-detail-04\.jpg/);
+  assert.match(rootHtml, /class="status-avatar"/);
+  assert.match(rootHtml, /class="button-avatar"/);
 
   const browserResponse = await worker.fetch(new Request('https://worker.example/health', {
     headers: { accept: 'text/html' },
