@@ -1,11 +1,11 @@
 
 # VeloDesk
 
-**VeloDesk v2.2.0 — Rust Edition** is a lightweight desktop planner built with Tauri v2 and Rust. It brings your UIT timetable, study tasks, quick notes, and focus tools together in one app.
+**VeloDesk v2.2.0 — Rust Edition** is a lightweight desktop planner built with Tauri v2 and Rust. It brings your timetable, study tasks, quick notes, and focus tools together in one app.
 
 ## Features
 
-- Import class schedules from UIT `.ics` files.
+- Import class schedules from`.ics` files.
 - View events in day, week, and month calendars.
 - Organize courses, notes, and study links in the Subject Locker.
 - Get Windows reminders before class and at the configured study-time limit.
