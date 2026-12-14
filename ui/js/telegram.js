@@ -244,35 +244,20 @@ const TelegramModule = {
   },
 
   buildCourseResourcesMessage(events) {
-    const classEvents = events.filter(
-      (event) =>
-        event.source === 'ics' ||
-        event.category === 'school' ||
-        event.subjectId ||
-        event.subjectCode ||
-        event.subjectName
-    );
-    if (!classEvents.length) return '';
-
     const courses = [];
     const seen = new Set();
-    classEvents.forEach((event) => {
+    events.forEach((event) => {
       const subject = this.findSubjectForEvent(event);
-      const key = subject
-        ? `subject:${subject.id}`
-        : `event:${(event.subjectCode || event.subjectName || event.title || '').toLowerCase()}`;
+      if (!subject) return;
+      const key = `subject:${subject.id}`;
       if (seen.has(key)) return;
       seen.add(key);
-      courses.push({ event, subject });
+      courses.push(subject);
     });
+    if (!courses.length) return '';
 
     const lines = [`📚 Chuẩn bị cho môn học hôm nay (${courses.length}):`];
-    courses.slice(0, 10).forEach(({ event, subject }) => {
-      if (!subject) {
-        const name = event.subjectName || event.subjectCode || event.title;
-        lines.push(`• ${name}: chưa có môn tương ứng trong Tủ Môn Học.`);
-        return;
-      }
+    courses.slice(0, 10).forEach((subject) => {
       const code = subject.code ? ` (${subject.code})` : '';
       lines.push(`• ${subject.name}${code}`);
       const links = Array.isArray(subject.links)
