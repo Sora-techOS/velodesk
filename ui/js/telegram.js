@@ -134,7 +134,7 @@ const TelegramModule = {
     const lines = [`📅 Hôm nay (${today})`, '', 'Lịch:'];
     if (events.length) {
       events.forEach((event) => {
-        const room = event.location ? ` · Phòng ${event.location}` : '';
+        const room = event.location ? ` · ${event.location}` : '';
         lines.push(`• ${event.start}–${event.end} ${event.title}${room}`);
       });
     } else {
@@ -153,6 +153,29 @@ const TelegramModule = {
     return message.length > 3800 ? `${message.slice(0, 3780)}\n… Nội dung đã được rút gọn.` : message;
   },
 
+  parseEventInput(argument) {
+    const match = (argument || '').trim().match(
+      /^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})\s+(\d{2}:\d{2})\s+(.+)$/
+    );
+    if (!match) return null;
+
+    const [, date, start, end, details] = match;
+    const dateValue = new Date(`${date}T00:00:00`);
+    if (!Number.isFinite(dateValue.getTime()) || fmtDate(dateValue) !== date) return null;
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end)) {
+      return null;
+    }
+    if (start >= end) return null;
+
+    const separator = details.indexOf('|');
+    if (separator < 0) return null;
+    const title = details.slice(0, separator).trim();
+    const location = details.slice(separator + 1).trim();
+    if (!title || !location || title.length > 250 || location.length > 100) return null;
+
+    return { date, start, end, title, location };
+  },
+
   async handleCommand(payload) {
     if (!payload || !Number.isSafeInteger(payload.updateId)) return;
     const lastUpdateId = Number(localStorage.getItem(this.updateIdKey) || '-1');
@@ -163,20 +186,66 @@ const TelegramModule = {
       response = [
         '🤖 VeloDesk Bot',
         '/today — Xem lịch và việc hôm nay',
-        '/add <tên task> — Thêm việc cần làm',
+        '/add <ghi chú> — Ghi nhanh vào khung Ghi chú',
+        '/task <tên task> — Thêm việc cần làm',
+        '/event <ngày> <bắt đầu> <kết thúc> <tên> | <địa điểm> — Thêm sự kiện lịch',
         '/done <số thứ tự> — Hoàn thành một việc chưa xong',
+        'Ví dụ: /event 2026-12-15 07:30 09:00 Học bù MA006 | E34',
       ].join('\n');
     } else if (payload.command === 'today') {
       response = this.todayMessage();
     } else if (payload.command === 'add') {
       const text = (payload.argument || '').trim();
+      if (!text || text.length > 1000) {
+        response = 'Cú pháp: /add <ghi chú> (tối đa 1000 ký tự).';
+      } else {
+        addNote(text);
+        response = `📝 Đã lưu ghi chú: ${text}`;
+      }
+    } else if (payload.command === 'task') {
+      const text = (payload.argument || '').trim();
       if (!text || text.length > 250) {
-        response = 'Cú pháp: /add <tên task> (tối đa 250 ký tự).';
+        response = 'Cú pháp: /task <tên task> (tối đa 250 ký tự).';
       } else {
         State.tasks.push({ id: uid(), text, done: false, diff: 0, dueDate: '' });
         saveToStorage();
         renderTasks();
         response = `✅ Đã thêm việc: ${text}`;
+      }
+    } else if (payload.command === 'event') {
+      const event = this.parseEventInput(payload.argument);
+      if (!event) {
+        response = [
+          'Cú pháp: /event YYYY-MM-DD HH:MM HH:MM <tên sự kiện> | <địa điểm>',
+          'Ví dụ: /event 2026-12-15 07:30 09:00 Học bù MA006 | E34',
+          'Ngày/giờ không hợp lệ, hoặc giờ kết thúc chưa sau giờ bắt đầu.',
+        ].join('\n');
+      } else {
+        State.events.push({
+          id: uid(),
+          title: event.title,
+          date: event.date,
+          start: event.start,
+          end: event.end,
+          color: 'ev-purple',
+          category: 'school',
+          recur: 'none',
+          interval: 1,
+          until: '',
+          location: event.location,
+          diff: 2,
+          note: '',
+          source: 'manual',
+        });
+        State.viewDate = new Date(`${event.date}T00:00:00`);
+        State.miniCalDate = new Date(State.viewDate);
+        saveToStorage();
+        renderCalendar();
+        renderMiniCal();
+        updateWorkload();
+        updateUpcoming();
+        const location = event.location ? ` · ${event.location}` : '';
+        response = `✅ Đã thêm lịch: ${event.date} · ${event.start}–${event.end} ${event.title}${location}`;
       }
     } else if (payload.command === 'done') {
       const ordinalText = (payload.argument || '').trim();

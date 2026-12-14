@@ -358,6 +358,20 @@ html, body {
 
 /* Task List */
 #task-panel { padding: 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.quick-panel-tabs { display: flex; gap: 5px; margin-bottom: 8px; flex-shrink: 0; }
+.quick-panel-tab {
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: 4px;
+  background: var(--bg-glass); border: 1px solid var(--border); border-radius: 7px;
+  color: var(--text-soft); font: inherit; font-size: 0.62rem; padding: 5px 4px;
+  cursor: pointer; white-space: nowrap;
+}
+.quick-panel-tab.active { color: white; border-color: var(--accent); background: rgba(192,132,252,0.2); }
+.quick-panel-tab .badge {
+  background: var(--accent); color: white; font-size: 0.55rem;
+  padding: 1px 5px; border-radius: 10px; font-weight: 700;
+}
+#notes-view, #tasks-view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+#notes-view[hidden], #tasks-view[hidden] { display: none; }
 .panel-title {
   font-size: 0.68rem; font-weight: 700; color: var(--text-muted);
   letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px;
@@ -375,6 +389,7 @@ html, body {
 }
 .task-input:focus { border-color: var(--accent); }
 .task-input::placeholder { color: var(--text-muted); }
+.note-input { resize: none; min-height: 54px; line-height: 1.35; }
 .btn-add-task {
   background: var(--accent); border: none; color: white; border-radius: 8px; padding: 6px 10px;
   cursor: pointer; font-size: 0.85rem; transition: opacity 0.2s; flex-shrink: 0;
@@ -384,6 +399,20 @@ html, body {
   display: flex; flex-direction: column; gap: 3px; overflow-y: auto;
   flex: 1; scrollbar-width: thin; scrollbar-color: var(--border) transparent;
 }
+#note-list {
+  display: flex; flex-direction: column; gap: 4px; overflow-y: auto;
+  flex: 1; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+}
+.note-item {
+  display: flex; align-items: flex-start; gap: 6px; padding: 7px 8px;
+  border-radius: 8px; background: var(--bg-glass); border: 1px solid var(--border);
+}
+.note-text { flex: 1; min-width: 0; color: var(--text-main); font-size: 0.72rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-delete {
+  flex-shrink: 0; border: 0; background: none; color: var(--text-muted);
+  cursor: pointer; font-size: 0.75rem; padding: 0 2px;
+}
+.note-delete:hover { color: var(--accent-danger); }
 .task-item {
   display: flex; align-items: center; gap: 7px; padding: 6px 9px; border-radius: 8px;
   background: var(--bg-glass); border: 1px solid transparent; transition: all 0.2s;
@@ -1135,15 +1164,27 @@ body.mini-mode #mini-widget {
       <div class="mini-cal-grid" id="mini-cal-grid"></div>
     </div>
 
-    <!-- Tasks -->
+    <!-- Quick notes and tasks -->
     <div id="task-panel">
-      <div class="panel-title">📋 Việc cần làm <span class="badge" id="task-badge">0</span></div>
-      <div class="task-input-row">
-        <input class="task-input" id="task-input" placeholder="Thêm việc cần làm..." onkeydown="if(event.key==='Enter')addTask()">
-        <button class="btn-add-task" onclick="addTask()">+</button>
+      <div class="quick-panel-tabs">
+        <button class="quick-panel-tab active" id="notes-tab" onclick="setQuickPanel('notes')">📝 Ghi chú <span class="badge" id="note-badge">0</span></button>
+        <button class="quick-panel-tab" id="tasks-tab" onclick="setQuickPanel('tasks')">📋 Việc <span class="badge" id="task-badge">0</span></button>
       </div>
-      <input type="date" class="task-due-input" id="task-due-input" title="Hạn chót (tuỳ chọn)">
-      <div id="task-list"></div>
+      <div id="notes-view">
+        <div class="task-input-row">
+          <textarea class="task-input note-input" id="note-input" maxlength="1000" placeholder="Ghi nhanh lời dặn, ý tưởng... (Ctrl+Enter để lưu)" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();addNote()}"></textarea>
+          <button class="btn-add-task" onclick="addNote()" title="Lưu ghi chú">+</button>
+        </div>
+        <div id="note-list"></div>
+      </div>
+      <div id="tasks-view" hidden>
+        <div class="task-input-row">
+          <input class="task-input" id="task-input" placeholder="Thêm việc cần làm..." onkeydown="if(event.key==='Enter')addTask()">
+          <button class="btn-add-task" onclick="addTask()">+</button>
+        </div>
+        <input type="date" class="task-due-input" id="task-due-input" title="Hạn chót (tuỳ chọn)">
+        <div id="task-list"></div>
+      </div>
     </div>
 
     <!-- Today stats & Backup -->
@@ -1652,7 +1693,7 @@ function checkTriggers() {
       if (diffMs > 0 && diffMs <= 30 * 60000 && !triggeredEvents.has(key30)) {
         triggeredEvents.add(key30);
         const minsLeft = Math.max(1, Math.round(diffMs / 60000));
-        const loc = ev.location ? ` • Phòng ${ev.location}` : '';
+        const loc = ev.location ? ` • ${ev.location}` : '';
         const noteLine = ev.note ? ` — ${ev.note.split('\n')[0]}` : '';
         const body = `Sắp đến giờ học (${minsLeft} phút nữa • ${ev.start})${loc}${noteLine}`;
         playBellSound();
@@ -2073,6 +2114,59 @@ function renderTasks() {
   document.getElementById('task-badge').textContent = pending.length;
 }
 
+function setQuickPanel(panel) {
+  const showNotes = panel === 'notes';
+  document.getElementById('notes-view').hidden = !showNotes;
+  document.getElementById('tasks-view').hidden = showNotes;
+  document.getElementById('notes-tab').classList.toggle('active', showNotes);
+  document.getElementById('tasks-tab').classList.toggle('active', !showNotes);
+}
+
+function addNote(value) {
+  const input = document.getElementById('note-input');
+  const text = (typeof value === 'string' ? value : input.value).trim();
+  if (!text) return false;
+  if (text.length > 1000) {
+    showToast('⚠️', 'Ghi chú quá dài', 'Mỗi ghi chú tối đa 1000 ký tự.', 'warn');
+    return false;
+  }
+  State.notes.unshift({ id: uid(), text });
+  if (typeof value !== 'string') input.value = '';
+  saveToStorage();
+  renderNotes();
+  return true;
+}
+
+function renderNotes() {
+  const list = document.getElementById('note-list');
+  list.innerHTML = '';
+  const notes = Array.isArray(State.notes)
+    ? State.notes.filter((note) => note && typeof note.id === 'string' && typeof note.text === 'string')
+    : [];
+  notes.forEach((note) => {
+    const item = document.createElement('div');
+    item.className = 'note-item';
+    const text = document.createElement('div');
+    text.className = 'note-text';
+    text.textContent = note.text;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'note-delete';
+    remove.title = 'Xóa ghi chú';
+    remove.textContent = '✕';
+    remove.addEventListener('click', () => deleteNote(note.id));
+    item.append(text, remove);
+    list.appendChild(item);
+  });
+  document.getElementById('note-badge').textContent = notes.length;
+}
+
+function deleteNote(id) {
+  State.notes = State.notes.filter((note) => note.id !== id);
+  saveToStorage();
+  renderNotes();
+}
+
 function toggleTask(id){ const t=State.tasks.find(t=>t.id===id); if(t)t.done=!t.done; saveToStorage(); renderTasks(); }
 function deleteTask(id){ State.tasks=State.tasks.filter(t=>t.id!==id); saveToStorage(); renderTasks(); }
 function setTaskDiff(id,d){ const t=State.tasks.find(t=>t.id===id); if(t)t.diff=d; saveToStorage(); renderTasks(); }
@@ -2264,6 +2358,7 @@ function init() {
   renderCalendar();
   renderMiniCal();
   renderTasks();
+  renderNotes();
   SubjectsModule.render();
   updateWorkload();
   updateUpcoming();

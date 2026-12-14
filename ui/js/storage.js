@@ -9,6 +9,7 @@ const State = {
   view: 'week',
   events: [],
   tasks: [],
+  notes: [],
   subjects: [],
   editingEventId: null,
   selectedColor: 'ev-purple',
@@ -36,6 +37,7 @@ function saveToStorage() {
   try {
     localStorage.setItem('ls_events', JSON.stringify(State.events));
     localStorage.setItem('ls_tasks', JSON.stringify(State.tasks));
+    localStorage.setItem('ls_notes', JSON.stringify(State.notes));
     localStorage.setItem('ls_subjects', JSON.stringify(State.subjects));
   } catch (e) {}
 }
@@ -44,10 +46,15 @@ function loadFromStorage() {
   try {
     State.events = JSON.parse(localStorage.getItem('ls_events') || '[]');
     State.tasks = JSON.parse(localStorage.getItem('ls_tasks') || '[]');
+    const notes = JSON.parse(localStorage.getItem('ls_notes') || '[]');
+    State.notes = Array.isArray(notes)
+      ? notes.filter((note) => note && typeof note.id === 'string' && typeof note.text === 'string')
+      : [];
     State.subjects = JSON.parse(localStorage.getItem('ls_subjects') || '[]');
   } catch (e) {
     State.events = [];
     State.tasks = [];
+    State.notes = [];
     State.subjects = [];
   }
 }
@@ -93,6 +100,7 @@ const StorageBackup = {
       exportedAt: new Date().toISOString(),
       events: State.events,
       tasks: State.tasks,
+      notes: State.notes,
       subjects: State.subjects,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -113,17 +121,28 @@ const StorageBackup = {
     reader.onload = (e) => {
       try {
         const data = JSON.parse(e.target.result || '{}');
-        if (!Array.isArray(data.events) && !Array.isArray(data.tasks) && !Array.isArray(data.subjects)) {
+        if (
+          !Array.isArray(data.events) &&
+          !Array.isArray(data.tasks) &&
+          !Array.isArray(data.notes) &&
+          !Array.isArray(data.subjects)
+        ) {
           showToast('⚠️', 'File không hợp lệ', 'Không đúng định dạng sao lưu .json.', 'warn');
           return;
         }
         if (Array.isArray(data.events)) State.events = data.events;
         if (Array.isArray(data.tasks)) State.tasks = data.tasks;
+        if (Array.isArray(data.notes)) {
+          State.notes = data.notes.filter(
+            (note) => note && typeof note.id === 'string' && typeof note.text === 'string'
+          );
+        }
         if (Array.isArray(data.subjects)) State.subjects = data.subjects;
         saveToStorage();
         renderCalendar();
         renderMiniCal();
         renderTasks();
+        renderNotes();
         SubjectsModule.render();
         updateWorkload();
         updateUpcoming();
