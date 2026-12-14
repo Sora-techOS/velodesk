@@ -32,7 +32,7 @@ function statusPageResponse() {
   <style>
     :root{color-scheme:light;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:#f8f5fb;color:#393347}
     *{box-sizing:border-box}
-    body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 12% 0%,#f8e4f2 0,transparent 42%),radial-gradient(ellipse at 100% 72%,#dff4ef 0,transparent 37%),#f8f5fb}
+    body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 12% 0%,#fbf2f8 0,transparent 42%),radial-gradient(ellipse at 100% 72%,#dff4ef 0,transparent 37%),#f8f5fb}
     main{width:min(920px,calc(100% - 32px));margin:0 auto;padding:36px 0 24px}
     header{display:flex;align-items:center;gap:11px;color:#766e82;font-size:14px;letter-spacing:.04em}
     .mark{display:grid;place-items:center;width:34px;height:34px;border:1px solid #e8dcef;border-radius:11px;background:#fff;color:#a06bd5;font-size:18px;font-weight:800;box-shadow:0 4px 12px #71518e12}
@@ -68,8 +68,8 @@ function statusPageResponse() {
     .photo-stage{position:relative;display:grid;place-items:center;width:min(100%,360px);height:330px}
     .photo{position:relative;overflow:hidden;margin:0;border:6px solid #fff;border-radius:28px;background:#e8e2ed;box-shadow:0 0 0 1px #0000000d,0 24px 48px #8f60422b,0 0 72px 10px #f4c4a255}
     .photo img{display:block;width:100%;height:100%;object-fit:cover}
-    .photo-main{width:92%;aspect-ratio:1.45;border-color:#fff;animation:slow-float 6s ease-in-out infinite}
-    .photo-main img{object-position:center 24%}
+    .photo-main{width:100%;height:100%;aspect-ratio:auto;border:1px solid #0000000d;animation:slow-float 6s ease-in-out infinite}
+    .photo-main img{width:100%;height:100%;object-fit:cover;object-position:center 24%}
     @keyframes slow-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
     .visual-note{position:absolute;z-index:3;right:50%;bottom:26px;display:flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #ffffffc9;border-radius:999px;background:#fffdf9b8;color:#5e526b;font-size:11px;white-space:nowrap;box-shadow:0 10px 24px #51425c22;backdrop-filter:blur(12px);transform:translateX(50%)}
     .visual-note .dot{width:7px;height:7px}
@@ -80,11 +80,11 @@ function statusPageResponse() {
     article small{color:#9177a8;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
     article h2{margin:13px 0 6px;color:#42394d;font-size:16px}
     article p{margin:0;color:#756f7e;font-size:12px;line-height:1.6}
-    .sticker{position:absolute;z-index:2;display:block;width:54px;height:54px;margin:0;padding:3px;overflow:hidden;border:1px solid #fff;border-radius:15px;background:#fff;box-shadow:0 8px 18px #3e354522;opacity:.82;transition:transform .3s ease,opacity .3s ease}
+    .sticker{position:absolute;z-index:2;display:block;width:48px;height:48px;margin:0;padding:3px;overflow:hidden;border:1px solid #fff;border-radius:15px;background:#fff;box-shadow:0 8px 18px #3e354522;opacity:.82;transition:transform .3s ease,opacity .3s ease}
     .sticker img{display:block;width:100%;height:100%;border-radius:11px;object-fit:cover}
-    .sticker-cloud{--sticker-angle:8deg;top:-14px;right:12px;width:60px;height:60px;transform:rotate(var(--sticker-angle))}
-    .sticker-sync{--sticker-angle:-7deg;right:12px;bottom:12px;transform:rotate(var(--sticker-angle))}
-    .sticker-privacy{--sticker-angle:7deg;right:12px;bottom:12px;transform:rotate(var(--sticker-angle))}
+    .sticker-cloud{--sticker-angle:8deg;top:-10px;right:8px;width:53px;height:53px;transform:rotate(var(--sticker-angle))}
+    .sticker-sync{--sticker-angle:-7deg;top:10px;right:10px;transform:rotate(var(--sticker-angle))}
+    .sticker-privacy{--sticker-angle:7deg;top:10px;right:10px;transform:rotate(var(--sticker-angle))}
     article:hover .sticker{opacity:1;animation:sticker-wiggle .7s ease-in-out}
     @keyframes sticker-wiggle{0%,100%{transform:rotate(var(--sticker-angle))}25%{transform:translateY(-2px) rotate(calc(var(--sticker-angle) + 4deg))}50%{transform:rotate(calc(var(--sticker-angle) - 3deg))}75%{transform:translateY(-1px) rotate(calc(var(--sticker-angle) + 2deg))}}
     footer{display:flex;justify-content:space-between;gap:12px;margin-top:22px;color:#898391;font-size:11px}

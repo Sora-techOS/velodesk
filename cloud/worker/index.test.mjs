@@ -174,6 +174,9 @@ test('browser health requests show the landing page while API checks stay JSON',
   assert.match(rootHtml, /class="sticker sticker-sync"/);
   assert.match(rootHtml, /class="sticker sticker-privacy"/);
   assert.equal((rootHtml.match(/class="photo photo-main"/g) || []).length, 1);
+  assert.match(rootHtml, /photo-main\{width:100%;height:100%;aspect-ratio:auto/);
+  assert.match(rootHtml, /photo-main img\{width:100%;height:100%;object-fit:cover/);
+  assert.match(rootHtml, /sticker-sync\{--sticker-angle:-7deg;top:10px;right:10px/);
   assert.match(rootHtml, /animation:slow-float 6s ease-in-out infinite/);
   assert.match(rootHtml, /@keyframes sticker-wiggle/);
   assert.match(rootHtml, /translateY\(-4px\)/);
