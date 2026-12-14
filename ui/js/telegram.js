@@ -221,8 +221,6 @@ const TelegramModule = {
         '/task <tên task> — Thêm việc cần làm',
         '/event <ngày> <giờ bắt đầu> <giờ kết thúc> <tên> | <địa điểm>',
         '/done <số thứ tự> — Hoàn thành một việc chưa xong',
-        'Bỏ năm = năm hiện tại; ngày DD/MM[/YYYY] hoặc YYYY-MM-DD.',
-        'Giờ dùng dạng 22g30, 22h30 hoặc 22:30.',
       ].join('\n');
     } else if (payload.command === 'today') {
       response = this.todayMessage();
