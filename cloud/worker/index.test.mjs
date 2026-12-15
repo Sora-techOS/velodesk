@@ -129,6 +129,19 @@ test('natural messages create notes, dated tasks, and complete events without gu
     needs: [],
     error: '',
   });
+  assert.deepEqual(testUtils.parseNaturalMessage(
+    'ngày mai học NMLT tại phòng buổi chiều từ 14h00 đến 16h00 nha',
+    now
+  ), {
+    intent: 'event',
+    title: 'học NMLT',
+    date: '2026-12-16',
+    start: '14:00',
+    end: '16:00',
+    location: 'phòng',
+    needs: [],
+    error: '',
+  });
 });
 
 test('natural event requests ask for missing details and reject invalid times', () => {

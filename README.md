@@ -1,7 +1,7 @@
 
 # VeloDesk
 
-**VeloDesk v2.3.5 — Rust Edition** is a lightweight desktop planner built with Tauri v2 and Rust. It brings your timetable, study tasks, quick notes, and focus tools together in one app.
+**VeloDesk v2.3.6 — Rust Edition** is a lightweight desktop planner built with Tauri v2 and Rust. It brings your timetable, study tasks, quick notes, and focus tools together in one app.
 
 ## Features
 
@@ -42,7 +42,7 @@ Get the Windows x64 installer from the [latest VeloDesk release](https://github.
    - `/eventfromnote <number> <date> <start> <end> <location> [| course]` — convert a note into a calendar event.
    - `/done <number>` — complete an unfinished task by its number in the current task list.
 
-You can also message Sora in natural Vietnamese without a slash command. For example, “Sora ghi chú mua sữa”, “Sora nhắc mình nộp bài thứ Sáu”, “Sora lên lịch học Toán ngày mai 14:00–16:00 ở thư viện”, or “Hôm nay có gì?”. Sora asks for missing details instead of guessing; reply within 10 minutes to complete the request, or send “hủy” to cancel. In cloud mode, only an unfinished task or event request is temporarily kept encrypted for follow-up; quick notes and general chat history stay off the Worker.
+You can also message Sora in natural Vietnamese without a slash command. For example, “Sora ghi chú mua sữa”, “Sora nhắc mình nộp bài thứ Sáu”, “ngày mai học NMLT tại phòng buổi chiều từ 14h00 đến 16h00 nha”, “Sora lên lịch học Toán ngày mai 14:00–16:00 ở thư viện”, or “Hôm nay có gì?”. Sora asks for missing details instead of guessing; reply within 10 minutes to complete the request, or send “hủy” to cancel. In cloud mode, only an unfinished task or event request is temporarily kept encrypted for follow-up; quick notes and general chat history stay off the Worker.
 
 The bot only handles messages from the configured private Chat ID. The token is stored locally in the app’s WebView storage and is not included in VeloDesk JSON backups. Keep it private and revoke it with BotFather if it is exposed.
 

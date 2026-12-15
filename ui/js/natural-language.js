@@ -56,7 +56,7 @@ globalThis.SoraNaturalLanguage = (() => {
     return value
       .replace(/^\s*(?:giúp\s+mình|giúp\s+anh|giup\s+minh|giup\s+anh|là|:|,|-)+\s*/i, '')
       .replace(/\s*(?:cái này|cai nay|nhé|nhe|nha|giúp mình|giúp anh|giup minh|giup anh)\s*[.!?]*$/i, '')
-      .replace(/\s*(?:hạn|deadline|trước|vào ngày|vào|on)\s*$/i, '')
+      .replace(/\s*(?:hạn|deadline|trước|vào ngày|vào|từ|tu|on|from)\s*$/i, '')
       .replace(/\s+/g, ' ')
       .trim();
   }
@@ -81,9 +81,10 @@ globalThis.SoraNaturalLanguage = (() => {
     }
 
     const eventMatch = input.match(/lên\s+lịch|len\s+lich|đặt\s+lịch|dat\s+lich|thêm\s+lịch|them\s+lich|tạo\s+lịch|tao\s+lich/i);
-    if (eventMatch) {
-      const date = extractDate(input, today, parseDate);
-      const timeMatch = input.match(/(\d{1,2}(?:[:gh]\d{2})?)\s*(?:-|–|đến|den|tới|toi)\s*(\d{1,2}(?:[:gh]\d{2})?)/i);
+    const date = extractDate(input, today, parseDate);
+    const timeMatch = input.match(/(\d{1,2}(?:[:gh]\d{2})?)\s*(?:-|–|đến|den|tới|toi)\s*(\d{1,2}(?:[:gh]\d{2})?)/i);
+    const scheduledActivity = /học|hoc|họp|hop|thi|làm|lam|gặp|gap|đi|di|khám|kham|tập|tap/i.test(input);
+    if (eventMatch || (date.date && timeMatch && scheduledActivity)) {
       let start = '';
       let end = '';
       let error = '';
@@ -94,9 +95,13 @@ globalThis.SoraNaturalLanguage = (() => {
         else if (start >= end) error = 'order';
       }
 
-      let details = input.slice(eventMatch.index + eventMatch[0].length);
+      let details = eventMatch
+        ? input.slice(eventMatch.index + eventMatch[0].length)
+        : input;
       details = removeText(details, date.match);
       details = removeText(details, timeMatch && timeMatch[0]);
+      details = details.replace(/(?:buổi\s*)?(?:sáng|trưa|chiều|tối)/gi, ' ');
+      details = cleanContent(details);
       const locationMatch = details.match(/\s+(?:ở|o|tại|tai)\s+(.+)$/i);
       const location = locationMatch ? cleanContent(locationMatch[1]) : '';
       if (locationMatch) details = details.slice(0, locationMatch.index);
