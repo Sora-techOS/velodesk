@@ -1,7 +1,7 @@
 
 # VeloDesk
 
-**VeloDesk v2.3.6 — Rust Edition** is a lightweight desktop planner built with Tauri v2 and Rust. It brings your timetable, study tasks, quick notes, and focus tools together in one app.
+**VeloDesk v2.3.7 — Rust Edition** is a lightweight desktop planner built with Tauri v2 and Rust. It brings your timetable, study tasks, quick notes, and focus tools together in one app.
 
 ## Features
 
@@ -51,6 +51,7 @@ Telegram polling and reminders require VeloDesk to be running with an internet c
 ### Optional 24/7 Telegram Worker
 
 The desktop bot is local by default. To keep `/today`, `/task`, `/done`, `/event`, and the daily briefings available while the computer is off, deploy the Worker and enable cloud sync in **Telegram Bot** settings. `/add`, `/notes`, and note-to-task/event commands remain unavailable through Telegram in cloud mode so private notes stay on the desktop.
+When cloud sync is enabled and VeloDesk is open, it checks for Worker changes about every 10 seconds.
 
 The Worker syncs only calendar events, tasks, course names, and HTTP(S) course links. Quick notes, event notes, and Telegram chat history are not stored or synced. The Worker encrypts its D1 payload with AES-GCM; it decrypts the payload in memory to answer commands. Telegram bot chats are not Secret Chats, so Telegram and the Worker process messages in readable form. Do not use this mode if you do not want that minimum data processed by a cloud service.
 

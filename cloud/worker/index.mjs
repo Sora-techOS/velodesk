@@ -138,7 +138,7 @@ function statusPageResponse() {
         <figure class="sticker sticker-privacy"><img src="/images/sora-honda-detail-04.jpg" alt=""></figure>
       </article>
     </section>
-    <footer><span>VeloDesk Cloud · v2.3.6</span><span>API status: <a href="/health?format=json">/health</a></span></footer>
+    <footer><span>VeloDesk Cloud · v2.3.7</span><span>API status: <a href="/health?format=json">/health</a></span></footer>
   </main>
 </body>
 </html>`;

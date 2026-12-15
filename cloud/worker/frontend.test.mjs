@@ -46,3 +46,22 @@ test('desktop cloud snapshot excludes quick notes and private record metadata', 
     { label: 'course', url: 'https://example.com/course' },
   ]);
 });
+
+test('desktop refreshes cloud data every ten seconds', () => {
+  const sandbox = {
+    State: {},
+    URL,
+    localStorage: { getItem: () => null },
+    setInterval: (_callback, interval) => {
+      sandbox.refreshInterval = interval;
+      return 1;
+    },
+    clearInterval: () => {},
+  };
+  vm.createContext(sandbox);
+  const source = fs.readFileSync('ui/js/telegram.js', 'utf8');
+  vm.runInContext(`${source}\nthis.telegram = TelegramModule;`, sandbox);
+  sandbox.telegram.startCloudRefresh();
+
+  assert.equal(sandbox.refreshInterval, 10_000);
+});

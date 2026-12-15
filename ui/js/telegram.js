@@ -1,5 +1,7 @@
 'use strict';
 
+const CLOUD_REFRESH_INTERVAL_MS = 10000;
+
 const TelegramModule = {
   tokenKey: 'ls_telegram_bot_token',
   chatIdKey: 'ls_telegram_allowed_chat_id',
@@ -91,7 +93,10 @@ const TelegramModule = {
         await window.electronAPI.configureTelegram('', '');
         await this.syncCloudState(false);
         if (!this.cloudRefreshTimer) {
-          this.cloudRefreshTimer = setInterval(() => this.syncCloudState(false), 60000);
+          this.cloudRefreshTimer = setInterval(
+            () => this.syncCloudState(false),
+            CLOUD_REFRESH_INTERVAL_MS
+          );
         }
         this.setStatus(this.cloudSettingsPersistenceWarning
           ? `Sora đang chạy 24/7 trên Worker. ${this.cloudSettingsPersistenceWarning}`
@@ -319,7 +324,7 @@ const TelegramModule = {
     this.cloudRefreshTimer = setInterval(() => {
       this.syncCloudState(false)
         .catch((error) => this.setStatus(error.message || 'Không thể tải dữ liệu mới từ Worker.'));
-    }, 60000);
+    }, CLOUD_REFRESH_INTERVAL_MS);
   },
 
   async saveSettings() {
