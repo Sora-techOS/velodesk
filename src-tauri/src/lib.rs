@@ -115,7 +115,7 @@ fn is_valid_telegram_token(token: &str) -> bool {
 fn parse_telegram_command(text: &str) -> Option<(String, String)> {
     let text = text.trim();
     if !text.starts_with('/') {
-        return None;
+        return (!text.is_empty()).then(|| ("message".to_string(), text.to_string()));
     }
 
     let mut parts = text.splitn(2, char::is_whitespace);
@@ -879,7 +879,7 @@ mod telegram_tests {
     }
 
     #[test]
-    fn parses_supported_commands_and_ignores_regular_text() {
+    fn parses_supported_commands_and_conversational_text() {
         assert_eq!(
             parse_telegram_command("/add Đọc chương 2"),
             Some(("add".into(), "Đọc chương 2".into()))
@@ -911,6 +911,10 @@ mod telegram_tests {
             parse_telegram_command("/today@VeloDeskBot"),
             Some(("today".into(), "".into()))
         );
-        assert_eq!(parse_telegram_command("hello"), None);
+        assert_eq!(
+            parse_telegram_command("Sora, ghi chú giúp mình mua sữa"),
+            Some(("message".into(), "Sora, ghi chú giúp mình mua sữa".into()))
+        );
+        assert_eq!(parse_telegram_command("  "), None);
     }
 }

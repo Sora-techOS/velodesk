@@ -7,6 +7,7 @@ const TelegramModule = {
   cloudConsentKey: 'ls_telegram_cloud_consent',
   updateIdKey: 'ls_telegram_last_update_id',
   commandQueue: Promise.resolve(),
+  pendingNaturalRequest: null,
   dailyDigestInFlight: new Set(),
   dailyDigestSent: new Set(),
   cloudSyncTimer: null,
@@ -855,15 +856,40 @@ const TelegramModule = {
     return { date, start, end, title, location };
   },
 
+  parseNaturalMessage(text) {
+    return window.SoraNaturalLanguage.parseNaturalMessage(text, {
+      today: fmtDate(new Date()),
+      parseDate: (value) => this.parseEventDate(value),
+      parseTime: (value) => this.parseEventTime(value),
+    });
+  },
+
   async handleCommand(payload) {
     if (!payload || !Number.isSafeInteger(payload.updateId)) return;
     const lastUpdateId = Number(localStorage.getItem(this.updateIdKey) || '-1');
     if (payload.updateId <= lastUpdateId) return;
 
+    let messageText = (payload.argument || '').trim();
+    let cancelledPendingRequest = false;
+    if (payload.command !== 'message') {
+      this.pendingNaturalRequest = null;
+    } else if (this.pendingNaturalRequest) {
+      const pending = this.pendingNaturalRequest;
+      this.pendingNaturalRequest = null;
+      if (pending.expiresAt > Date.now()) {
+        if (/^(?:hủy|huy|thôi|thoi|bỏ qua|bo qua)[.! ]*$/i.test(messageText)) {
+          cancelledPendingRequest = true;
+        } else if (this.parseNaturalMessage(messageText).intent === 'help') {
+          messageText = `${pending.text} ${messageText}`.trim();
+        }
+      }
+    }
+
     let response;
     if (payload.command === 'help') {
       response = [
         'Em là Sora, đây là những lệnh cần thiết <3.',
+        'Anh có thể nhắn tự nhiên, ví dụ: “Sora ghi chú mua sữa”, “Sora nhắc mình nộp bài thứ Sáu”, “Sora lên lịch học Toán ngày mai 14:00–16:00 ở thư viện”, hoặc “Hôm nay có gì?”.',
         '/today — Xem lịch, việc và tài liệu theo môn hôm nay',
         '/add <ghi chú> — Ghi nhanh vào khung Ghi chú',
         '/notes [trang] — Xem ghi chú chưa xử lý',
@@ -1031,6 +1057,99 @@ const TelegramModule = {
         saveToStorage();
         renderTasks();
         response = `✅ Đã hoàn thành: ${task.text}`;
+      }
+    } else if (payload.command === 'message') {
+      const natural = cancelledPendingRequest
+        ? { intent: 'cancel' }
+        : this.parseNaturalMessage(messageText);
+      if (natural.intent === 'cancel') {
+        response = 'Đã hủy yêu cầu đang chờ nhé.';
+      } else if (natural.intent === 'note') {
+        if (!natural.text) {
+          if (messageText.length <= 1000) {
+            this.pendingNaturalRequest = { text: messageText, expiresAt: Date.now() + 10 * 60 * 1000 };
+          }
+          response = 'Anh muốn Sora ghi chú nội dung gì? Anh gửi tiếp nội dung trong 10 phút nhé (hoặc nhắn “hủy”).';
+        } else if (natural.text.length > 1000) {
+          response = 'Ghi chú tối đa 1000 ký tự.';
+        } else {
+          addNote(natural.text);
+          response = `📝 Sora đã ghi chú: ${natural.text}\nDùng /notes để xem hoặc chuyển ghi chú thành task/lịch.`;
+        }
+      } else if (natural.intent === 'task') {
+        if (natural.error === 'date') {
+          response = 'Ngày hạn chưa hợp lệ. Hãy dùng ngày như 18/12 hoặc 2026-12-18.';
+        } else if (natural.error === 'length') {
+          response = 'Tên việc tối đa 250 ký tự.';
+        } else if (!natural.text) {
+          if (messageText.length <= 1000) {
+            this.pendingNaturalRequest = { text: messageText, expiresAt: Date.now() + 10 * 60 * 1000 };
+          }
+          response = 'Anh muốn Sora nhắc việc gì? Anh gửi tiếp nội dung trong 10 phút nhé (hoặc nhắn “hủy”).';
+        } else {
+          State.tasks.push({
+            id: uid(),
+            text: natural.text,
+            done: false,
+            diff: 0,
+            dueDate: natural.dueDate,
+            subjectId: '',
+            createdAt: Date.now(),
+          });
+          saveToStorage();
+          renderTasks();
+          response = `✅ Đã thêm việc: ${natural.text}${natural.dueDate ? ` · hạn ${natural.dueDate}` : ''}`;
+        }
+      } else if (natural.intent === 'event') {
+        if (natural.error === 'date') {
+          response = 'Ngày chưa hợp lệ. Hãy dùng ngày như 18/12 hoặc 2026-12-18.';
+        } else if (natural.error === 'time') {
+          response = 'Giờ chưa rõ. Hãy dùng dạng 14:00–16:00 hoặc 14g–16g.';
+        } else if (natural.error === 'order') {
+          response = 'Giờ kết thúc phải sau giờ bắt đầu.';
+        } else if (natural.error === 'length') {
+          response = 'Tên lịch tối đa 250 ký tự và địa điểm tối đa 100 ký tự.';
+        } else if (natural.needs.length) {
+          if (messageText.length <= 1000) {
+            this.pendingNaturalRequest = { text: messageText, expiresAt: Date.now() + 10 * 60 * 1000 };
+          }
+          const missing = natural.needs.includes('date')
+            ? 'ngày'
+            : natural.needs.includes('time')
+              ? 'giờ bắt đầu và giờ kết thúc'
+              : 'tên lịch';
+          response = `Sora chưa thêm lịch vì còn thiếu ${missing}. Anh gửi tiếp thông tin trong 10 phút nhé; ví dụ: “Sora lên lịch học Toán ngày mai 14:00–16:00 ở thư viện”. Nhắn “hủy” để bỏ.`;
+        } else {
+          State.events.push({
+            id: uid(),
+            title: natural.title,
+            date: natural.date,
+            start: natural.start,
+            end: natural.end,
+            color: 'ev-teal',
+            category: 'event',
+            recur: 'none',
+            interval: 1,
+            until: '',
+            location: natural.location,
+            diff: 2,
+            note: '',
+            source: 'manual',
+          });
+          State.viewDate = new Date(`${natural.date}T00:00:00`);
+          State.miniCalDate = new Date(State.viewDate);
+          saveToStorage();
+          renderCalendar();
+          renderMiniCal();
+          updateWorkload();
+          updateUpcoming();
+          response = `✅ Đã thêm lịch: ${natural.date} · ${natural.start}–${natural.end} ${natural.title}${natural.location ? ` · ${natural.location}` : ''}`;
+        }
+      } else if (natural.intent === 'today') {
+        response = this.todayMessage();
+        if (!response) response = 'Hôm nay chưa có lịch hay việc nào để báo anh.';
+      } else {
+        response = 'Em là Sora đây 💜 Anh có thể nhắn tự nhiên để ghi chú, thêm việc, lên lịch hoặc hỏi “Hôm nay có gì?”. Gửi /help để xem thêm.';
       }
     } else {
       response = 'Không nhận diện được lệnh. Gửi /help để xem hướng dẫn.';

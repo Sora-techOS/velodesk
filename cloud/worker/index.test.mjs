@@ -105,6 +105,106 @@ test('cloud event command keeps Vietnamese date and time input formats', () => {
   assert.equal(testUtils.parseEventDate('31/02/2026', now), null);
 });
 
+test('natural messages create notes, dated tasks, and complete events without guessing', () => {
+  const now = new Date('2026-12-15T00:00:00+07:00');
+  assert.deepEqual(testUtils.parseNaturalMessage('Sora note giúp mình mua sữa', now), {
+    intent: 'note',
+    text: 'mua sữa',
+  });
+  assert.deepEqual(testUtils.parseNaturalMessage('Sora nhắc mình nộp bài thứ Sáu', now), {
+    intent: 'task',
+    text: 'nộp bài',
+    dueDate: '2026-12-18',
+  });
+  assert.deepEqual(testUtils.parseNaturalMessage(
+    'Sora lên lịch học Toán ngày mai 14:00–16:00 ở thư viện',
+    now
+  ), {
+    intent: 'event',
+    title: 'học Toán',
+    date: '2026-12-16',
+    start: '14:00',
+    end: '16:00',
+    location: 'thư viện',
+    needs: [],
+    error: '',
+  });
+});
+
+test('natural event requests ask for missing details and reject invalid times', () => {
+  const now = new Date('2026-12-15T00:00:00+07:00');
+  const incomplete = testUtils.parseNaturalMessage('Sora lên lịch ngày mai', now);
+  assert.deepEqual(incomplete.needs, ['title', 'time']);
+  assert.equal(incomplete.date, '2026-12-16');
+
+  const invalidTime = testUtils.parseNaturalMessage(
+    'Sora lên lịch học Toán ngày mai 16:00–14:00',
+    now
+  );
+  assert.equal(invalidTime.error, 'order');
+});
+
+test('cloud bot carries an incomplete event request through a private follow-up', async () => {
+  const originalFetch = globalThis.fetch;
+  const dbWrites = [];
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: true }), { status: 200 });
+  const env = {
+    DATA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+    DB: {
+      prepare: () => ({
+        bind: (...values) => ({
+          run: async () => { dbWrites.push(values); },
+        }),
+      }),
+    },
+  };
+  const state = {
+    botToken: '123456:example_bot_token',
+    chatId: '123456789',
+    events: [],
+    tasks: [],
+    subjects: [],
+    tombstones: [],
+  };
+  const row = { last_update_id: 0 };
+  const update = (update_id, text) => ({
+    update_id,
+    message: { chat: { type: 'private', id: 123456789 }, text },
+  });
+
+  try {
+    await testUtils.handleAuthorizedUpdate(
+      update(1, 'Sora lên lịch học Toán'),
+      row,
+      state,
+      env
+    );
+    assert.equal(state.events.length, 0);
+    assert.equal(typeof state.pendingNaturalRequest.text, 'string');
+
+    await testUtils.handleAuthorizedUpdate(
+      update(2, 'ngày 16/12/2026 14:00–16:00 ở thư viện'),
+      row,
+      state,
+      env
+    );
+    assert.equal(state.events.length, 1);
+    assert.equal(state.events[0].title, 'học Toán');
+    assert.equal(state.events[0].date, '2026-12-16');
+    assert.equal(state.events[0].location, 'thư viện');
+    assert.equal('pendingNaturalRequest' in state, false);
+    assert.equal(dbWrites.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('natural today questions and plain conversation are classified safely', () => {
+  const now = new Date('2026-12-15T00:00:00+07:00');
+  assert.deepEqual(testUtils.parseNaturalMessage('Hôm nay có gì vậy?', now), { intent: 'today' });
+  assert.deepEqual(testUtils.parseNaturalMessage('Alo Sora', now), { intent: 'help' });
+});
+
 test('today messages greet in Vietnamese and only list matched course resources', () => {
   const state = {
     events: [

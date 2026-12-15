@@ -1,3 +1,5 @@
+import '../../ui/js/natural-language.js';
+
 const MAX_REQUEST_BYTES = 256 * 1024;
 const MAX_EVENTS = 5000;
 const MAX_TASKS = 1000;
@@ -136,7 +138,7 @@ function statusPageResponse() {
         <figure class="sticker sticker-privacy"><img src="/images/sora-honda-detail-04.jpg" alt=""></figure>
       </article>
     </section>
-    <footer><span>VeloDesk Cloud · v2.3.3</span><span>API status: <a href="/health?format=json">/health</a></span></footer>
+    <footer><span>VeloDesk Cloud · v2.3.5</span><span>API status: <a href="/health?format=json">/health</a></span></footer>
   </main>
 </body>
 </html>`;
@@ -614,7 +616,10 @@ function buildEveningDigest(now, state) {
 }
 
 function parseCommand(text) {
-  if (typeof text !== 'string' || !text.startsWith('/')) return null;
+  if (typeof text !== 'string' || !text.trim()) return null;
+  if (!text.trim().startsWith('/')) {
+    return { command: 'message', argument: text.trim() };
+  }
   const [head, ...rest] = text.trim().split(/\s+/);
   const command = head.split('@')[0].toLowerCase();
   return { command, argument: rest.join(' ') };
@@ -669,9 +674,18 @@ function parseEventInput(argument, now = new Date()) {
   return { date, start, end, title, location };
 }
 
+function parseNaturalMessage(text, now = new Date()) {
+  return globalThis.SoraNaturalLanguage.parseNaturalMessage(text, {
+    today: dateKey(localDateParts(now)),
+    parseDate: (value) => parseEventDate(value, now),
+    parseTime: parseEventTime,
+  });
+}
+
 function helpMessage() {
   return [
     'Em là Sora, đây là những lệnh cần thiết <3.',
+    'Anh có thể nhắn tự nhiên, ví dụ: “Sora nhắc mình nộp bài thứ Sáu”, “Sora lên lịch học Toán ngày mai 14:00–16:00 ở thư viện”, hoặc “Hôm nay có gì?”.',
     '/today — Xem lịch, việc và tài liệu theo môn hôm nay',
     '/task <tên task> — Thêm việc cần làm',
     '/done <số thứ tự> — Hoàn thành một việc chưa xong',
@@ -713,6 +727,25 @@ async function handleAuthorizedUpdate(update, row, state, env) {
 
   let response = [];
   const now = Date.now();
+  let messageText = parsed.argument;
+  let cancelledPendingRequest = false;
+  if (parsed.command !== 'message') {
+    delete state.pendingNaturalRequest;
+  } else {
+    const pending = state.pendingNaturalRequest;
+    delete state.pendingNaturalRequest;
+    if (
+      pending
+      && typeof pending.text === 'string'
+      && Number(pending.expiresAt) > now
+    ) {
+      if (/^(?:hủy|huy|thôi|thoi|bỏ qua|bo qua)[.! ]*$/i.test(messageText)) {
+        cancelledPendingRequest = true;
+      } else if (parseNaturalMessage(messageText, new Date(now)).intent === 'help') {
+        messageText = `${pending.text} ${messageText}`.trim();
+      }
+    }
+  }
   if (parsed.command === '/start' || parsed.command === '/help') {
     response = [helpMessage()];
   } else if (parsed.command === '/today') {
@@ -775,6 +808,81 @@ async function handleAuthorizedUpdate(update, row, state, env) {
         updatedAt: now,
       });
       response = [`✅ Đã thêm lịch: ${event.date} · ${event.start}–${event.end} ${event.title} · ${event.location}`];
+    }
+  } else if (parsed.command === 'message') {
+    const natural = cancelledPendingRequest
+      ? { intent: 'cancel' }
+      : parseNaturalMessage(messageText, new Date(now));
+    if (natural.intent === 'cancel') {
+      response = ['Đã hủy yêu cầu đang chờ nhé.'];
+    } else if (natural.intent === 'note') {
+      response = ['Ghi chú cá nhân không khả dụng trong chế độ cloud để giữ riêng tư. Anh có thể ghi chú trực tiếp trong VeloDesk.'];
+    } else if (natural.intent === 'task') {
+      if (natural.error === 'date') {
+        response = ['Ngày hạn chưa hợp lệ. Hãy dùng ngày như 18/12 hoặc 2026-12-18.'];
+      } else if (natural.error === 'length') {
+        response = ['Tên việc tối đa 250 ký tự.'];
+      } else if (!natural.text) {
+        if (messageText.length <= 1000) {
+          state.pendingNaturalRequest = { text: messageText, expiresAt: now + 10 * 60 * 1000 };
+        }
+        response = ['Anh muốn Sora nhắc việc gì? Anh gửi tiếp nội dung trong 10 phút nhé (hoặc nhắn “hủy”).'];
+      } else {
+        state.tasks.push({
+          id: crypto.randomUUID(),
+          text: natural.text,
+          done: false,
+          diff: 0,
+          dueDate: natural.dueDate,
+          subjectId: '',
+          createdAt: now,
+          updatedAt: now,
+        });
+        response = [`✅ Đã thêm việc: ${natural.text}${natural.dueDate ? ` · hạn ${natural.dueDate}` : ''}`];
+      }
+    } else if (natural.intent === 'event') {
+      if (natural.error === 'date') {
+        response = ['Ngày chưa hợp lệ. Hãy dùng ngày như 18/12 hoặc 2026-12-18.'];
+      } else if (natural.error === 'time') {
+        response = ['Giờ chưa rõ. Hãy dùng dạng 14:00–16:00 hoặc 14g–16g.'];
+      } else if (natural.error === 'order') {
+        response = ['Giờ kết thúc phải sau giờ bắt đầu.'];
+      } else if (natural.error === 'length') {
+        response = ['Tên lịch tối đa 250 ký tự và địa điểm tối đa 100 ký tự.'];
+      } else if (natural.needs.length) {
+        if (messageText.length <= 1000) {
+          state.pendingNaturalRequest = { text: messageText, expiresAt: now + 10 * 60 * 1000 };
+        }
+        const missing = natural.needs.includes('date')
+          ? 'ngày'
+          : natural.needs.includes('time')
+            ? 'giờ bắt đầu và giờ kết thúc'
+            : 'tên lịch';
+        response = [`Sora chưa thêm lịch vì còn thiếu ${missing}. Anh gửi tiếp thông tin trong 10 phút nhé; ví dụ: “Sora lên lịch học Toán ngày mai 14:00–16:00 ở thư viện”. Nhắn “hủy” để bỏ.`];
+      } else {
+        state.events.push({
+          id: crypto.randomUUID(),
+          title: natural.title,
+          date: natural.date,
+          start: natural.start,
+          end: natural.end,
+          location: natural.location,
+          color: 'ev-teal',
+          category: 'event',
+          diff: 0,
+          source: 'manual',
+          recur: 'none',
+          interval: 1,
+          until: '',
+          updatedAt: now,
+        });
+        response = [`✅ Đã thêm lịch: ${natural.date} · ${natural.start}–${natural.end} ${natural.title}${natural.location ? ` · ${natural.location}` : ''}`];
+      }
+    } else if (natural.intent === 'today') {
+      response = buildTodayMessages(new Date(now), state, true);
+      if (!response.length) response = ['Hôm nay chưa có lịch hay việc nào để báo anh.'];
+    } else {
+      response = ['Em là Sora đây 💜 Anh có thể nhắn tự nhiên để ghi chú, thêm việc, lên lịch hoặc hỏi “Hôm nay có gì?”. Gửi /help để xem thêm.'];
     }
   } else {
     response = ['Lệnh ghi chú không khả dụng trong chế độ cloud để giữ ghi chú riêng trên máy. Anh có thể quản lý ghi chú trực tiếp trong VeloDesk.'];
@@ -1003,6 +1111,7 @@ export const testUtils = {
   buildEveningDigest,
   buildResourcesMessage,
   buildTodayMessages,
+  handleAuthorizedUpdate,
   cleanEvents,
   cleanSubjects,
   cleanTasks,
@@ -1015,6 +1124,7 @@ export const testUtils = {
   parseEventInput,
   parseEventDate,
   parseEventTime,
+  parseNaturalMessage,
   sanitizeSnapshot,
   helpMessage,
 };
