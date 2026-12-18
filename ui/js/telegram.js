@@ -543,15 +543,62 @@ const TelegramModule = {
     return now < end ? 'đang diễn ra' : 'đã qua';
   },
 
+  buildMidnightDigest(now = new Date()) {
+    const today = fmtDate(now);
+    const yesterdayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    const yesterday = fmtDate(yesterdayDate);
+    const yesterdayEvents = getEventsForDate(yesterday)
+      .sort((a, b) => a.start.localeCompare(b.start));
+    const yesterdayTasks = State.tasks.filter((task) => {
+      const completedAt = Number(task.completedAt);
+      return task.done && Number.isFinite(completedAt) && fmtDate(new Date(completedAt)) === yesterday;
+    });
+    const todayEvents = getEventsForDate(today)
+      .sort((a, b) => a.start.localeCompare(b.start));
+
+    if (!yesterdayEvents.length && !yesterdayTasks.length && !todayEvents.length) return '';
+
+    const persona = globalThis.SoraPersona;
+    const lines = [persona ? persona.midnightIntro() : 'Sora đâyy. Qua 12 giờ đêm rồi, tổng kết lại ngày vừa xong với xem trước lịch ngày mới nha 🌙'];
+    if (yesterdayTasks.length) {
+      lines.push('', `✅ Ngày vừa qua anh đã làm xong ${yesterdayTasks.length} việc:`);
+      yesterdayTasks.slice(0, 12).forEach((task) => lines.push(`• ${task.text}`));
+      if (yesterdayTasks.length > 12) lines.push(`… và ${yesterdayTasks.length - 12} việc khác.`);
+    }
+    if (yesterdayEvents.length) {
+      lines.push('', `📅 Có ${yesterdayEvents.length} lịch đã hoàn thành ngày vừa qua:`);
+      yesterdayEvents.slice(0, 12).forEach((event) => {
+        const location = event.location ? ` · ${event.location}` : '';
+        lines.push(`• ${event.start}–${event.end} ${event.title}${location}`);
+      });
+      if (yesterdayEvents.length > 12) lines.push(`… và ${yesterdayEvents.length - 12} lịch khác.`);
+    }
+    if (todayEvents.length) {
+      lines.push('', `🗓️ Lịch ngày mới (${this.formatVietnameseDate(now)}) — ${todayEvents.length} lịch:`);
+      todayEvents.slice(0, 12).forEach((event) => {
+        const location = event.location ? ` · ${event.location}` : '';
+        lines.push(`• ${event.start}–${event.end} ${event.title}${location}`);
+      });
+      if (todayEvents.length > 12) lines.push(`… và ${todayEvents.length - 12} lịch khác.`);
+    } else {
+      lines.push('', `🗓️ Ngày mới (${this.formatVietnameseDate(now)}) chưa có lịch cố định nào.`);
+    }
+    lines.push('', persona ? persona.midnightClosing(todayEvents.length > 0) : 'Chúc anh ngủ ngon 🌙');
+    return this.limitTelegramMessage(lines);
+  },
+
   findSubjectForEvent(event) {
     const subjects = Array.isArray(State.subjects) ? State.subjects : [];
+    if (globalThis.SoraNaturalLanguage && typeof globalThis.SoraNaturalLanguage.findSubjectForRecord === 'function') {
+      return globalThis.SoraNaturalLanguage.findSubjectForRecord(event, subjects);
+    }
     if (event.subjectId) {
       const byId = subjects.find((subject) => subject.id === event.subjectId);
       if (byId) return byId;
     }
     const code = (event.subjectCode || '').toLowerCase();
     const name = (event.subjectName || '').toLowerCase();
-    const title = (event.title || '').toLowerCase();
+    const title = (event.title || event.text || '').toLowerCase();
     return subjects.find((subject) => {
       const subjectName = (subject.name || '').toLowerCase();
       const subjectCode = (subject.code || '').toLowerCase();
@@ -604,7 +651,7 @@ const TelegramModule = {
     if (tasks.length) {
       tasks.slice(0, 12).forEach((task) => {
         const dueLabel = task.dueDate
-          ? ` — ${task.dueDate < today ? `quá hạn ${task.dueDate}` : `hạn ${task.dueDate}`}`
+          ? ` — ${task.dueDate < today ? `quá hạn ${task.dueDate}` : task.dueDate === today ? 'hạn hôm nay' : `hạn ${task.dueDate}`}`
           : '';
         const subject = (Array.isArray(State.subjects) ? State.subjects : [])
           .find((item) => item.id === task.subjectId);
@@ -620,11 +667,11 @@ const TelegramModule = {
     return this.limitTelegramMessage(lines);
   },
 
-  buildCourseResourcesMessage(events) {
+  buildCourseResourcesMessage(events, tasks = []) {
     const courses = [];
     const seen = new Set();
-    events.forEach((event) => {
-      const subject = this.findSubjectForEvent(event);
+    [...events, ...tasks].forEach((record) => {
+      const subject = this.findSubjectForEvent(record);
       if (!subject) return;
       const key = `subject:${subject.id}`;
       if (seen.has(key)) return;
@@ -666,19 +713,20 @@ const TelegramModule = {
     const today = fmtDate(now);
     const events = getEventsForDate(today).sort((a, b) => a.start.localeCompare(b.start));
     const pending = State.tasks.filter((task) => !task.done);
-    const tasks = includeAllTasks
+    const filteredTasks = includeAllTasks
       ? pending
-      : pending
-          .filter((task) => task.dueDate && task.dueDate <= today)
-          .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-    if (!includeAllTasks && !events.length && !tasks.length) return [];
+      : pending.filter((task) => task.dueDate && task.dueDate <= today);
+    const tasks = globalThis.SoraNaturalLanguage && typeof globalThis.SoraNaturalLanguage.sortPendingTasks === 'function'
+      ? globalThis.SoraNaturalLanguage.sortPendingTasks(filteredTasks, today)
+      : filteredTasks;
+    if (!events.length && !tasks.length) return [];
     const agenda = this.buildAgendaMessage(now, events, tasks);
-    const resources = this.buildCourseResourcesMessage(events);
+    const resources = this.buildCourseResourcesMessage(events, tasks);
     return [agenda, resources].filter(Boolean);
   },
 
   buildMorningDigest(now = new Date()) {
-    return this.buildTodayMessages(now, false);
+    return this.buildTodayMessages(now, true);
   },
 
   async sendScheduledDigest(storageKey, date, message) {
@@ -694,12 +742,11 @@ const TelegramModule = {
     }
     this.dailyDigestInFlight.add(storageKey);
     try {
-      for (const item of messages) {
-        if (!(await this.sendReminder(item))) return;
-      }
-      if (messages.length) {
-        this.dailyDigestSent.add(sentKey);
-        localStorage.setItem(storageKey, date);
+      if (!(await this.sendReminder(messages[0]))) return;
+      this.dailyDigestSent.add(sentKey);
+      localStorage.setItem(storageKey, date);
+      for (const extra of messages.slice(1)) {
+        await this.sendReminder(extra);
       }
     } catch (error) {
       this.setStatus('Không thể lưu trạng thái bản tin Telegram.');
@@ -715,11 +762,11 @@ const TelegramModule = {
 
     const date = fmtDate(now);
     const minuteOfDay = now.getHours() * 60 + now.getMinutes();
-    if (minuteOfDay >= 23 * 60 && minuteOfDay < 24 * 60) {
+    if (minuteOfDay >= 0 && minuteOfDay < 90) {
       await this.sendScheduledDigest(
         `ls_telegram_evening_digest_${config.chatId}`,
         date,
-        this.buildEveningDigest(now)
+        this.buildMidnightDigest(now)
       );
     }
     if (minuteOfDay >= 5 * 60 + 30 && minuteOfDay < 7 * 60 + 30) {

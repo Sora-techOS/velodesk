@@ -185,6 +185,16 @@ globalThis.SoraPersona = (() => {
     return 'Hôm nay anh cố gắng đủ rồi. Tắt máy nghỉ đi nha, đừng thức cố nữa. Chúc anh ngủ ngon 🌙';
   }
 
+  function midnightIntro() {
+    return 'Sora đâyy. Qua 12 giờ đêm rồi, tổng kết lại ngày vừa xong với xem trước lịch ngày mới nha 🌙';
+  }
+
+  function midnightClosing(hasTomorrowEvents) {
+    return hasTomorrowEvents
+      ? 'Hôm nay anh cố gắng đủ rồi. Tắt máy đi ngủ sớm đi nha, mai còn lịch đó. Chúc anh ngủ ngon 🌙'
+      : 'Hôm nay anh cố gắng đủ rồi. Tắt máy nghỉ ngơi đi nha, đừng thức cố nữa. Chúc anh ngủ ngon 🌙';
+  }
+
   function studyLimitReminder(studyEndHour) {
     const hourText = String(studyEndHour).padStart(2, '0');
     return `🌙 Đến ${hourText}:00 rồi đó anh. Hôm nay học tới đây thôi, cất sách đi nghỉ đi, anh mà cố quá mai lại mệt.`;
@@ -264,6 +274,8 @@ globalThis.SoraPersona = (() => {
     emptyCompletedToday,
     eveningClosing,
     eveningIntro,
+    midnightClosing,
+    midnightIntro,
     eventAdded,
     eventReminder,
     formatDisplayDate,

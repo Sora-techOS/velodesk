@@ -479,7 +479,7 @@ function statusPageResponse() {
     <section id="intro" class="hero-section">
       <div class="hero-card">
         <div class="hero-copy" data-reveal>
-          <div class="eyebrow">VeloDesk v2.3.8 · Tauri Rust &amp; Cloud Bot</div>
+          <div class="eyebrow">VeloDesk v2.4.0 · Tauri Rust &amp; Cloud Bot</div>
           <h1>Lịch học của bạn,<br><span>luôn sẵn sàng.</span></h1>
           <p class="hero-intro">Không gian sắp xếp thời khóa biểu UIT, Tủ Môn Học và công việc hàng ngày trên Windows — đồng bộ 24/7 với Telegram Bot ngay cả khi máy tính đã tắt.</p>
           <div class="status">
@@ -489,7 +489,7 @@ function statusPageResponse() {
           <div class="actions">
             <a class="button" href="#download">
               <span class="button-avatar"><img src="/images/sora-honda-main.jpg" alt=""></span>
-              <span class="button-label"><strong>Tải VeloDesk</strong><small>Bản cài đặt Windows · v2.3.8</small></span>
+              <span class="button-label"><strong>Tải VeloDesk</strong><small>Bản cài đặt Windows · v2.4.0</small></span>
               <span class="button-arrow" aria-hidden="true">↓</span>
             </a>
             <a class="button secondary" href="#features">Xem tính năng</a>
@@ -521,7 +521,7 @@ function statusPageResponse() {
           <div class="card-copy">
             <small>01 / Cloud 24/7</small>
             <h3>Sora trực tuyến cả ngày</h3>
-            <p>Bot chạy trên Cloudflare Worker kể cả lúc tắt máy tính; tự gửi lịch đầu ngày lúc 05:30 và tổng kết cuối ngày lúc 23:00.</p>
+            <p>Bot chạy trên Cloudflare Worker kể cả lúc tắt máy tính; tự tổng kết &amp; báo lịch lúc 00:00 đêm và gửi việc + tài nguyên lúc 05:30 sáng.</p>
           </div>
           <span class="feature-tag">Cloudflare Worker · Cron</span>
           <figure class="sticker sticker-cloud"><img src="/images/sora-honda-detail-02.jpg" alt=""></figure>
@@ -586,7 +586,7 @@ function statusPageResponse() {
             <p>Tải bản cài đặt mới nhất cho Windows x64 từ GitHub Releases. Cài trong vài giây, tự động đồng bộ lịch học và công việc với Telegram Bot bất cứ khi nào mở máy.</p>
             <div class="spec-pills">
               <span>Windows 10 / 11 (x64)</span>
-              <span>VeloDesk v2.3.8</span>
+              <span>VeloDesk v2.4.0</span>
               <span>Tauri v2 · Rust</span>
             </div>
             <div class="dl-actions">
@@ -614,7 +614,7 @@ function statusPageResponse() {
     </section>
 
     <footer>
-      <span>VeloDesk Cloud · v2.3.8 · Powered by Cloudflare Workers</span>
+      <span>VeloDesk Cloud · v2.4.0 · Powered by Cloudflare Workers</span>
       <div class="health-controls">
         <button id="health-check-btn" class="ping-btn" type="button">Kiểm tra kết nối</button>
         <span id="health-check-status">API status: <a href="/health?format=json">/health</a></span>
@@ -971,19 +971,23 @@ function eventStatus(event, today, now) {
   return now < end ? 'đang diễn ra' : 'đã qua';
 }
 
+function previousDateKey(todayKey) {
+  const date = new Date(`${todayKey}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10);
+}
+
 function buildAgendaMessage(now, state, includeAllTasks) {
   const parts = localDateParts(now);
   const today = dateKey(parts);
   const events = (state.events || [])
     .filter((event) => isEventOnDate(event, today))
     .sort((a, b) => a.start.localeCompare(b.start));
-  const tasks = (state.tasks || [])
+  const rawTasks = (state.tasks || [])
     .filter((task) => !task.done)
     .filter((task) => includeAllTasks || (task.dueDate && task.dueDate <= today));
-  if (!includeAllTasks) {
-    tasks.sort((a, b) => (a.dueDate || '9999-99-99').localeCompare(b.dueDate || '9999-99-99'));
-  }
-  if (!includeAllTasks && !events.length && !tasks.length) return '';
+  const tasks = globalThis.SoraNaturalLanguage.sortPendingTasks(rawTasks, today);
+  if (!events.length && !tasks.length) return '';
 
   const summary = [
     events.length ? `${events.length} lịch` : '',
@@ -1009,7 +1013,9 @@ function buildAgendaMessage(now, state, includeAllTasks) {
   lines.push('', `📌 Việc cần xử lý (${tasks.length}):`);
   if (tasks.length) {
     tasks.slice(0, 12).forEach((task) => {
-      const due = task.dueDate ? ` — ${task.dueDate < today ? `quá hạn ${task.dueDate}` : `hạn ${task.dueDate}`}` : '';
+      const due = task.dueDate
+        ? ` — ${task.dueDate < today ? `quá hạn ${task.dueDate}` : task.dueDate === today ? 'hạn hôm nay' : `hạn ${task.dueDate}`}`
+        : '';
       lines.push(`• ${task.text}${due}`);
     });
     if (tasks.length > 12) lines.push(`… và ${tasks.length - 12} việc khác.`);
@@ -1020,23 +1026,25 @@ function buildAgendaMessage(now, state, includeAllTasks) {
   return limitMessage(lines);
 }
 
-function findSubject(event, subjects) {
-  return subjects.find((subject) => (
-    (event.subjectId && subject.id === event.subjectId)
-    || (event.subjectCode && subject.code && event.subjectCode.toLowerCase() === subject.code.toLowerCase())
-    || (event.subjectName && subject.name && event.subjectName.toLowerCase() === subject.name.toLowerCase())
-    || (subject.name && event.title.toLowerCase().includes(subject.name.toLowerCase()))
-    || (subject.code && event.title.toLowerCase().includes(subject.code.toLowerCase()))
-  ));
+function findSubject(record, subjects) {
+  return globalThis.SoraNaturalLanguage.findSubjectForRecord(record, subjects || []);
 }
 
-function buildResourcesMessage(state, now) {
+function buildResourcesMessage(state, now, tasksOverride = null) {
   const parts = localDateParts(now);
   const today = dateKey(parts);
+  const subjects = state.subjects || [];
   const courses = new Map();
   for (const event of state.events || []) {
     if (!isEventOnDate(event, today)) continue;
-    const subject = findSubject(event, state.subjects || []);
+    const subject = findSubject(event, subjects);
+    if (subject && !courses.has(subject.id)) courses.set(subject.id, subject);
+  }
+  const tasks = Array.isArray(tasksOverride)
+    ? tasksOverride
+    : (state.tasks || []).filter((task) => !task.done);
+  for (const task of tasks) {
+    const subject = findSubject(task, subjects);
     if (subject && !courses.has(subject.id)) courses.set(subject.id, subject);
   }
   if (!courses.size) return '';
@@ -1064,8 +1072,57 @@ function limitMessage(lines) {
 function buildTodayMessages(now, state, includeAllTasks = true) {
   const agenda = buildAgendaMessage(now, state, includeAllTasks);
   if (!agenda) return [];
-  const resources = buildResourcesMessage(state, now);
+  const parts = localDateParts(now);
+  const today = dateKey(parts);
+  const tasks = (state.tasks || [])
+    .filter((task) => !task.done)
+    .filter((task) => includeAllTasks || (task.dueDate && task.dueDate <= today));
+  const resources = buildResourcesMessage(state, now, tasks);
   return [agenda, resources].filter(Boolean);
+}
+
+function buildMidnightDigest(now, state) {
+  const todayParts = localDateParts(now);
+  const today = dateKey(todayParts);
+  const yesterday = previousDateKey(today);
+  const yesterdayEvents = (state.events || [])
+    .filter((event) => isEventOnDate(event, yesterday))
+    .sort((a, b) => a.start.localeCompare(b.start));
+  const yesterdayTasks = (state.tasks || []).filter((task) => {
+    const completedAt = Number(task.completedAt);
+    return task.done && Number.isFinite(completedAt)
+      && dateKey(localDateParts(new Date(completedAt))) === yesterday;
+  });
+  const todayEvents = (state.events || [])
+    .filter((event) => isEventOnDate(event, today))
+    .sort((a, b) => a.start.localeCompare(b.start));
+
+  if (!yesterdayEvents.length && !yesterdayTasks.length && !todayEvents.length) return '';
+
+  const lines = [globalThis.SoraPersona.midnightIntro()];
+  if (yesterdayTasks.length) {
+    lines.push('', `✅ Ngày vừa qua anh đã làm xong ${yesterdayTasks.length} việc:`);
+    yesterdayTasks.slice(0, 12).forEach((task) => lines.push(`• ${task.text}`));
+    if (yesterdayTasks.length > 12) lines.push(`… và ${yesterdayTasks.length - 12} việc khác.`);
+  }
+  if (yesterdayEvents.length) {
+    lines.push('', `📅 Có ${yesterdayEvents.length} lịch đã hoàn thành ngày vừa qua:`);
+    yesterdayEvents.slice(0, 12).forEach((event) => {
+      lines.push(`• ${event.start}–${event.end} ${event.title}${event.location ? ` · ${event.location}` : ''}`);
+    });
+    if (yesterdayEvents.length > 12) lines.push(`… và ${yesterdayEvents.length - 12} lịch khác.`);
+  }
+  if (todayEvents.length) {
+    lines.push('', `🗓️ Lịch ngày mới (${dateLabel(todayParts)}) — ${todayEvents.length} lịch:`);
+    todayEvents.slice(0, 12).forEach((event) => {
+      lines.push(`• ${event.start}–${event.end} ${event.title}${event.location ? ` · ${event.location}` : ''}`);
+    });
+    if (todayEvents.length > 12) lines.push(`… và ${todayEvents.length - 12} lịch khác.`);
+  } else {
+    lines.push('', `🗓️ Ngày mới (${dateLabel(todayParts)}) chưa có lịch cố định nào.`);
+  }
+  lines.push('', globalThis.SoraPersona.midnightClosing(todayEvents.length > 0));
+  return limitMessage(lines);
 }
 
 function buildEveningDigest(now, state) {
@@ -1624,30 +1681,32 @@ async function sendDigest(env, kind, now) {
   let messages;
   if (kind === 'morning') {
     if (minute < 330 || minute >= 450) return;
-    messages = buildTodayMessages(now, state, false);
+    messages = buildTodayMessages(now, state, true);
   } else {
-    if (minute < 1380 || minute >= 1440) return;
-    const message = buildEveningDigest(now, state);
+    if (minute < 0 || minute >= 90) return;
+    const message = buildMidnightDigest(now, state);
     messages = message ? [message] : [];
   }
   if (!messages.length) return;
-  for (const message of messages) {
-    if (!(await sendMessage(state.botToken, state.chatId, message))) return;
-  }
+  if (!(await sendMessage(state.botToken, state.chatId, messages[0]))) return;
   await env.DB.prepare(`UPDATE bot_state SET ${sentColumn} = ? WHERE id = 1`)
     .bind(today).run();
+  for (const extra of messages.slice(1)) {
+    await sendMessage(state.botToken, state.chatId, extra);
+  }
 }
 
 export async function runScheduled(env, now = new Date()) {
   const parts = localDateParts(now);
   const minute = Number(parts.hour) * 60 + Number(parts.minute);
+  if (minute >= 0 && minute < 90) await sendDigest(env, 'midnight', now);
   if (minute >= 330 && minute < 450) await sendDigest(env, 'morning', now);
-  if (minute >= 1380 && minute < 1440) await sendDigest(env, 'evening', now);
 }
 
 export const testUtils = {
   buildAgendaMessage,
   buildEveningDigest,
+  buildMidnightDigest,
   buildResourcesMessage,
   buildTodayMessages,
   handleAuthorizedUpdate,
@@ -1664,6 +1723,7 @@ export const testUtils = {
   parseEventDate,
   parseEventTime,
   parseNaturalMessage,
+  runScheduled,
   sanitizeSnapshot,
   helpMessage,
 };

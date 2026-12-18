@@ -657,3 +657,172 @@ test('evening report includes completed tasks and finished events with Sora voic
   assert.match(digest, /Có 1 lịch đã hoàn thành hôm nay/);
   assert.match(digest, /Chúc anh ngủ ngon/);
 });
+
+test('midnight digest at 00:00 recaps yesterday and previews the new day schedule', async () => {
+  const originalFetch = globalThis.fetch;
+  const sentMessages = [];
+  globalThis.fetch = async (_url, options) => {
+    sentMessages.push(JSON.parse(options.body).text);
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+  const key = Buffer.alloc(32, 9).toString('base64');
+  const state = {
+    botToken: '123456:example_bot_token',
+    chatId: '123456789',
+    events: [
+      {
+        id: 'y-event',
+        date: '2026-12-15',
+        title: 'Nhập môn lập trình',
+        start: '19:00',
+        end: '23:45',
+        location: 'E3.4',
+      },
+      {
+        id: 't-event',
+        date: '2026-12-16',
+        title: 'Cấu trúc dữ liệu',
+        start: '07:30',
+        end: '09:45',
+        location: 'B3.12',
+      },
+    ],
+    tasks: [
+      {
+        id: 'done-y',
+        text: 'Nộp lab 3',
+        done: true,
+        completedAt: new Date('2026-12-15T22:15:00+07:00').getTime(),
+      },
+    ],
+    subjects: [],
+  };
+  const sealed = await testUtils.encryptPayload(state, { DATA_ENCRYPTION_KEY: key });
+  const storedRow = {
+    id: 1,
+    ciphertext: sealed.ciphertext,
+    nonce: sealed.nonce,
+    morning_sent_date: null,
+    evening_sent_date: null,
+    last_update_id: 0,
+  };
+  const env = {
+    DATA_ENCRYPTION_KEY: key,
+    DB: {
+      prepare: (sql) => ({
+        first: async () => storedRow,
+        bind: (val) => ({
+          run: async () => {
+            if (sql.includes('evening_sent_date')) storedRow.evening_sent_date = val;
+            if (sql.includes('morning_sent_date')) storedRow.morning_sent_date = val;
+          },
+        }),
+      }),
+    },
+  };
+
+  try {
+    // 23:00 should NOT trigger midnight digest anymore
+    await testUtils.runScheduled(env, new Date('2026-12-15T23:05:00+07:00'));
+    assert.equal(sentMessages.length, 0);
+
+    // 00:05 on Dec 16 triggers midnight recap of Dec 15 + preview of Dec 16
+    await testUtils.runScheduled(env, new Date('2026-12-16T00:05:00+07:00'));
+    assert.equal(sentMessages.length, 1);
+    assert.match(sentMessages[0], /Nộp lab 3/);
+    assert.match(sentMessages[0], /Nhập môn lập trình/);
+    assert.match(sentMessages[0], /Lịch ngày mới/);
+    assert.match(sentMessages[0], /07:30–09:45 Cấu trúc dữ liệu · B3\.12/);
+    assert.match(sentMessages[0], /Chúc anh ngủ ngon/);
+    assert.equal(storedRow.evening_sent_date, '2026-12-16');
+
+    // Re-running at 00:10 does not send duplicate
+    await testUtils.runScheduled(env, new Date('2026-12-16T00:10:00+07:00'));
+    assert.equal(sentMessages.length, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('morning 05:30 digest includes all pending tasks prioritized and matches course resources by abbreviation and code', async () => {
+  const originalFetch = globalThis.fetch;
+  const sentMessages = [];
+  globalThis.fetch = async (_url, options) => {
+    sentMessages.push(JSON.parse(options.body).text);
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+  const key = Buffer.alloc(32, 11).toString('base64');
+  const state = {
+    botToken: '123456:example_bot_token',
+    chatId: '123456789',
+    events: [
+      {
+        id: 'ev-1',
+        date: '2026-12-16',
+        title: 'Học IT001 ở tòa E',
+        start: '08:00',
+        end: '10:00',
+        location: 'tòa E',
+      },
+    ],
+    tasks: [
+      { id: 't-undated', text: 'CTDL ôn cây nhị phân', done: false, dueDate: '', diff: 3 },
+      { id: 't-overdue', text: 'Nộp báo cáo', done: false, dueDate: '2026-12-15', diff: 2 },
+      { id: 't-today', text: 'Làm bài tập NMLT', done: false, dueDate: '2026-12-16', diff: 4 },
+    ],
+    subjects: [
+      {
+        id: 'sub-nmlt',
+        name: 'Nhập môn lập trình',
+        code: 'IT001.O11',
+        links: [{ label: 'Courses UIT', url: 'https://courses.uit.edu.vn/course/search.php?q=IT001' }],
+      },
+      {
+        id: 'sub-ctdl',
+        name: 'Cấu trúc dữ liệu',
+        code: 'IT003.O12',
+        links: [{ label: 'NotebookLM', url: 'https://notebooklm.google.com' }],
+      },
+    ],
+  };
+  const sealed = await testUtils.encryptPayload(state, { DATA_ENCRYPTION_KEY: key });
+  const storedRow = {
+    id: 1,
+    ciphertext: sealed.ciphertext,
+    nonce: sealed.nonce,
+    morning_sent_date: null,
+    evening_sent_date: null,
+    last_update_id: 0,
+  };
+  const env = {
+    DATA_ENCRYPTION_KEY: key,
+    DB: {
+      prepare: (sql) => ({
+        first: async () => storedRow,
+        bind: (val) => ({
+          run: async () => {
+            if (sql.includes('morning_sent_date')) storedRow.morning_sent_date = val;
+          },
+        }),
+      }),
+    },
+  };
+
+  try {
+    await testUtils.runScheduled(env, new Date('2026-12-16T05:30:00+07:00'));
+    assert.equal(sentMessages.length, 2);
+    // All 3 pending tasks included and ordered: overdue -> today -> undated
+    const idxOverdue = sentMessages[0].indexOf('Nộp báo cáo');
+    const idxToday = sentMessages[0].indexOf('Làm bài tập NMLT');
+    const idxUndated = sentMessages[0].indexOf('CTDL ôn cây nhị phân');
+    assert.ok(idxOverdue > 0 && idxToday > idxOverdue && idxUndated > idxToday);
+    // Both subjects matched (IT001 base code + CTDL acronym from undated task!)
+    assert.match(sentMessages[1], /Nhập môn lập trình/);
+    assert.match(sentMessages[1], /Cấu trúc dữ liệu/);
+    assert.match(sentMessages[1], /courses\.uit\.edu\.vn/);
+    assert.match(sentMessages[1], /notebooklm\.google\.com/);
+    assert.equal(storedRow.morning_sent_date, '2026-12-16');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

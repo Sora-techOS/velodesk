@@ -375,5 +375,77 @@ globalThis.SoraNaturalLanguage = (() => {
     return { intent: 'fallback' };
   }
 
-  return { parseNaturalMessage };
+  function subjectTokens(subject) {
+    const name = fold(subject?.name || '').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    const rawCode = fold(subject?.code || '').trim();
+    const baseCode = rawCode.split(/[.\s_-]/)[0] || '';
+    const words = name ? name.split(' ').filter(Boolean) : [];
+    const acronym = words.length >= 3 ? words.map((w) => w[0]).join('') : '';
+    return { name, rawCode, baseCode, acronym };
+  }
+
+  function matchesSubjectText(text, subject) {
+    if (!text || !subject) return false;
+    const folded = fold(text);
+    const { name, rawCode, baseCode, acronym } = subjectTokens(subject);
+    if (name && folded.includes(name)) return true;
+    if (rawCode && folded.includes(rawCode)) return true;
+    if (baseCode && baseCode.length >= 4 && new RegExp(`(?:^|[^a-z0-9])${baseCode}(?=$|[^a-z0-9])`).test(folded)) {
+      return true;
+    }
+    if (acronym && acronym.length >= 3 && new RegExp(`(?:^|[^a-z0-9])${acronym}(?=$|[^a-z0-9])`).test(folded)) {
+      return true;
+    }
+    return false;
+  }
+
+  function findSubjectForRecord(record, subjects) {
+    if (!record || !Array.isArray(subjects) || !subjects.length) return null;
+    if (record.subjectId) {
+      const byId = subjects.find((subject) => subject && subject.id === record.subjectId);
+      if (byId) return byId;
+    }
+    const recCode = fold(record.subjectCode || '').trim();
+    const recBaseCode = recCode.split(/[.\s_-]/)[0] || '';
+    const recName = fold(record.subjectName || '').trim();
+    const text = record.title || record.text || '';
+
+    return subjects.find((subject) => {
+      if (!subject) return false;
+      const { name, rawCode, baseCode } = subjectTokens(subject);
+      if (recCode && rawCode && (recCode === rawCode || (recBaseCode && baseCode && recBaseCode === baseCode))) {
+        return true;
+      }
+      if (recName && name && recName === name) return true;
+      return matchesSubjectText(text, subject);
+    }) || null;
+  }
+
+  function sortPendingTasks(tasks, today) {
+    const priorityGroup = (task) => {
+      if (task.dueDate && task.dueDate < today) return 0; // overdue
+      if (task.dueDate && task.dueDate === today) return 1; // due today
+      if (task.dueDate) return 2; // upcoming
+      return 3; // undated
+    };
+    return [...tasks].sort((a, b) => {
+      const ga = priorityGroup(a);
+      const gb = priorityGroup(b);
+      if (ga !== gb) return ga - gb;
+      if (a.dueDate && b.dueDate && a.dueDate !== b.dueDate) {
+        return a.dueDate.localeCompare(b.dueDate);
+      }
+      const da = Number(a.diff) || 0;
+      const db = Number(b.diff) || 0;
+      if (da !== db) return db - da;
+      return (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0);
+    });
+  }
+
+  return {
+    parseNaturalMessage,
+    findSubjectForRecord,
+    matchesSubjectText,
+    sortPendingTasks,
+  };
 })();
