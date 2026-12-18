@@ -1,7 +1,7 @@
 
 # VeloDesk
 
-**VeloDesk v2.3.7 — Rust Edition** is a lightweight desktop planner built with Tauri v2 and Rust. It brings your timetable, study tasks, quick notes, and focus tools together in one app.
+**VeloDesk v2.3.8 — Rust Edition** is a lightweight desktop planner built with Tauri v2 and Rust. It brings your timetable, study tasks, quick notes, and focus tools together in one app.
 
 ## Features
 
@@ -42,7 +42,7 @@ Get the Windows x64 installer from the [latest VeloDesk release](https://github.
    - `/eventfromnote <number> <date> <start> <end> <location> [| course]` — convert a note into a calendar event.
    - `/done <number>` — complete an unfinished task by its number in the current task list.
 
-You can also message Sora in natural Vietnamese without a slash command. For example, “Sora ghi chú mua sữa”, “Sora nhắc mình nộp bài thứ Sáu”, “ngày mai học NMLT tại phòng buổi chiều từ 14h00 đến 16h00 nha”, “Sora lên lịch học Toán ngày mai 14:00–16:00 ở thư viện”, or “Hôm nay có gì?”. Sora asks for missing details instead of guessing; reply within 10 minutes to complete the request, or send “hủy” to cancel. In cloud mode, only an unfinished task or event request is temporarily kept encrypted for follow-up; quick notes and general chat history stay off the Worker.
+You can also message Sora in natural Vietnamese without a slash command. For example, “Sora ghi chú mua sữa”, “Sora nhắc mình nộp bài thứ Sáu”, “ngày mai học NMLT tại phòng buổi chiều từ 14h00 đến 16h00 nha”, “Sora thêm lời nhắc học NMLT vào 2g chiều đến 3g chiều mỗi ngày từ mai đến Chủ nhật”, “Hôm nay có những việc gì?”, or “Hôm nay đã làm gì?”. Sora asks for missing details instead of guessing; reply within 10 minutes to complete the request, or send “hủy” to cancel. In cloud mode, only an unfinished task or event request is temporarily kept encrypted for follow-up; quick notes and general chat history stay off the Worker.
 
 The bot only handles messages from the configured private Chat ID. The token is stored locally in the app’s WebView storage and is not included in VeloDesk JSON backups. Keep it private and revoke it with BotFather if it is exposed.
 
@@ -57,7 +57,7 @@ The Worker syncs only calendar events, tasks, course names, and HTTP(S) course l
 
 The first deployment may require registering an available account-level `workers.dev` subdomain. Confirm the Worker URL responds over HTTPS before entering the BotFather token or enabling the webhook; never send bot credentials over HTTP.
 
-The deployed Worker root URL (`https://velodesk-bot.velodesk-sora.workers.dev/`) serves a public status page with a featured Sora Honda image and decorative manga stickers that can be pinned in Telegram. `/health` remains a no-store JSON health check for monitoring clients.
+The deployed Worker root URL (`https://velodesk-bot.velodesk-sora.workers.dev/`) serves a multi-section landing & status page with scroll-reveal transitions, Sora Honda artwork, a feature overview, and the latest Windows installer link. `/health` remains a no-store JSON health check for monitoring clients.
 
 1. Install dependencies and sign in to Cloudflare:
 

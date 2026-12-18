@@ -1,4 +1,5 @@
 import '../../ui/js/natural-language.js';
+import '../../ui/js/sora-persona.js';
 
 const MAX_REQUEST_BYTES = 256 * 1024;
 const MAX_EVENTS = 5000;
@@ -25,128 +26,610 @@ function statusPageResponse() {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#faf7ff">
+  <meta name="theme-color" content="#faf7fb">
   <link rel="icon" type="image/jpeg" href="/images/sora-honda-favicon.jpg">
-  <meta name="description" content="Trạng thái VeloDesk Cloud và Telegram Bot — hoạt động trên Cloudflare Worker.">
-  <meta property="og:title" content="VeloDesk Cloud — Sora Honda">
-  <meta property="og:description" content="Xem trạng thái dịch vụ VeloDesk Cloud cùng bộ ảnh Sora Honda.">
+  <meta name="description" content="VeloDesk — Ứng dụng lập lịch học tập siêu nhẹ viết bằng Tauri Rust, kết hợp trợ lý Telegram Sora Honda trực tuyến 24/7.">
+  <meta property="og:title" content="VeloDesk — Sora Honda · Cloud 24/7">
+  <meta property="og:description" content="Lịch học UIT, Tủ Môn Học, Mini-Mode và trợ lý Telegram Sora Honda chạy 24/7.">
   <meta property="og:type" content="website">
-  <title>VeloDesk Cloud</title>
+  <title>VeloDesk — Sora Honda</title>
   <style>
-    :root{color-scheme:light;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:#f8f5fb;color:#393347}
+    :root{
+      color-scheme:light;
+      --bg:#faf7fb;
+      --surface:#ffffff;
+      --surface-soft:#fff9fc;
+      --ink:#241e33;
+      --muted:#675f78;
+      --line:#ece3f3;
+      --accent:#8b5cd6;
+      --accent-soft:#f3ebff;
+      --sky:#67b2e0;
+      --peach:#f3a89b;
+      --mint:#39a86b;
+      --hero-shift:0px;
+      font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+    }
     *{box-sizing:border-box}
-    body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 12% 0%,#fbf2f8 0,transparent 42%),radial-gradient(ellipse at 100% 72%,#dff4ef 0,transparent 37%),#f8f5fb}
-    main{width:min(920px,calc(100% - 32px));margin:0 auto;padding:36px 0 24px}
-    header{display:flex;align-items:center;gap:11px;color:#766e82;font-size:14px;letter-spacing:.04em}
-    .mark{display:grid;place-items:center;width:34px;height:34px;border:1px solid #e8dcef;border-radius:11px;background:#fff;color:#a06bd5;font-size:18px;font-weight:800;box-shadow:0 4px 12px #71518e12}
-    .hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(230px,.8fr);align-items:center;gap:14px;overflow:hidden;margin-top:24px;padding:clamp(28px,6vw,58px);border:1px solid #eee5f2;border-radius:26px;background:linear-gradient(135deg,#fffefd,#fff9fc);box-shadow:0 24px 70px #58476b18}
-    .hero-copy{position:relative;z-index:1}
-    .eyebrow{color:#9e69ce;font-size:11px;font-weight:750;letter-spacing:.18em;text-transform:uppercase}
-    h1{max-width:680px;margin:17px 0 14px;font-size:clamp(38px,7vw,68px);line-height:1.04;letter-spacing:-.055em}
-    h1 span{color:#9b63d2}
-    .intro{max-width:600px;color:#716b7b;font-size:16px;line-height:1.7}
-    .status{display:inline-flex;align-items:center;gap:10px;margin-top:24px;padding:7px 14px 7px 8px;border:1px solid #d7ecdf;border-radius:999px;background:#f1fbf4;color:#386b4d;font-size:13px;font-weight:650}
-    .status-avatar{position:relative;display:block;width:38px;height:38px;flex:0 0 auto;overflow:hidden;border:2px solid #fff;border-radius:50%;box-shadow:0 2px 8px #466c4e20}
-    .status-avatar img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 25%}
-    .status-avatar .dot{position:absolute;right:-1px;bottom:-1px;width:12px;height:12px;border:2px solid #fff;box-shadow:none}
-    .status-copy{display:grid;gap:2px}
-    .status-copy small{color:#6e8d76;font-size:10px;font-weight:550}
-    .dot{width:8px;height:8px;border-radius:50%;background:#48b879;box-shadow:0 0 10px #48b87966}
-    .status-avatar .dot{animation:pulse 2.4s ease-in-out infinite}
-    @keyframes pulse{0%,100%{box-shadow:0 0 0 0 #48b87955;opacity:1}50%{box-shadow:0 0 0 5px #48b87900;opacity:.72}}
-    .actions{display:flex;flex-wrap:wrap;align-items:center;gap:11px;margin-top:24px}
+    html{scroll-behavior:smooth;background:var(--bg);color:var(--ink)}
+    body{
+      margin:0;
+      min-height:100vh;
+      overflow-x:hidden;
+      background:
+        radial-gradient(ellipse 60% 40% at 8% 0%,#e4f3fc 0,transparent 65%),
+        radial-gradient(ellipse 55% 42% at 95% 18%,#fceae6 0,transparent 62%),
+        radial-gradient(ellipse 65% 45% at 50% 62%,#f1e7fb 0,transparent 70%),
+        var(--bg);
+      color:var(--ink);
+      line-height:1.55;
+    }
     a{color:inherit;text-decoration:none}
-    .button{display:inline-flex;align-items:center;justify-content:flex-start;gap:10px;min-height:58px;padding:7px 13px 7px 8px;border:1px solid #111827;border-radius:15px;background:#111827;color:#fff;font-size:13px;font-weight:750;box-shadow:0 8px 20px #11182724;transition:transform .3s ease,box-shadow .3s ease}
-    .button:hover{transform:translateY(-2px);box-shadow:0 11px 24px #11182732}
-    .button:not(.secondary):hover{transform:translateY(-4px);box-shadow:0 14px 28px #11182735}
-    .button-avatar{width:42px;height:42px;flex:0 0 auto;overflow:hidden;border:2px solid #fff;border-radius:12px;box-shadow:0 2px 8px #6b527522}
-    .button-avatar img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 25%}
-    .button-label{display:grid;gap:3px}
-    .button-label small{color:#cbd5e1;font-size:10px;font-weight:550}
-    .button-arrow{margin-left:3px;color:#f0d9fa;font-size:17px}
-    .button.secondary{min-height:52px;padding:0 15px;border-color:#e8e0ec;background:#fff;color:#665d70;box-shadow:0 5px 14px #6b527511}
-    .refresh-icon{display:grid;place-items:center;width:27px;height:27px;border:1px solid #e9deef;border-radius:9px;background:#faf6fc;color:#9472ad;font-size:17px}
-    .visual{position:relative;display:grid;place-items:center;min-height:340px;perspective:900px}
-    .visual:before{position:absolute;width:78%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#edc9e74d 0,#bcebe244 48%,transparent 72%);content:""}
-    .photo-stage{position:relative;display:grid;place-items:center;width:min(100%,360px);height:330px}
-    .photo{position:relative;overflow:hidden;margin:0;border:6px solid #fff;border-radius:28px;background:#e8e2ed;box-shadow:0 0 0 1px #0000000d,0 24px 48px #8f60422b,0 0 72px 10px #f4c4a255}
-    .photo img{display:block;width:100%;height:100%;object-fit:cover}
-    .photo-main{isolation:isolate;width:100%;height:100%;aspect-ratio:auto;border:1px solid #0000000d;background:linear-gradient(145deg,#fff1e8,#ffe3ec);animation:slow-float 6s ease-in-out infinite}
-    .photo-main img{width:100%;height:100%;object-fit:contain;object-position:center;mix-blend-mode:multiply}
-    @keyframes slow-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
-    .visual-note{position:absolute;z-index:3;right:50%;bottom:26px;display:flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #ffffffc9;border-radius:999px;background:#fffdf9b8;color:#5e526b;font-size:11px;white-space:nowrap;box-shadow:0 10px 24px #51425c22;backdrop-filter:blur(12px);transform:translateX(50%)}
-    .visual-note .dot{width:7px;height:7px}
-    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
-    article{position:relative;min-height:138px;padding:20px;border:1px solid #ece5f0;border-radius:18px;background:#fffdfd;box-shadow:0 8px 24px #58476b0b;transition:transform .3s ease,box-shadow .3s ease}
-    article:hover{transform:translateY(-4px);box-shadow:0 14px 32px #58476b1c}
-    .card-copy{max-width:calc(100% - 42px)}
-    article small{color:#9177a8;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
-    article h2{margin:13px 0 6px;color:#42394d;font-size:16px}
-    article p{margin:0;color:#756f7e;font-size:12px;line-height:1.6}
-    .sticker{position:absolute;z-index:2;display:block;width:48px;height:48px;margin:0;padding:3px;overflow:hidden;border:1px solid #fff;border-radius:15px;background:#fff;box-shadow:0 8px 18px #3e354522;opacity:.82;transition:transform .3s ease,opacity .3s ease}
-    .sticker img{display:block;width:100%;height:100%;border-radius:11px;object-fit:cover}
-    .sticker-cloud{--sticker-angle:8deg;top:-10px;right:8px;width:53px;height:53px;transform:rotate(var(--sticker-angle))}
-    .sticker-sync{--sticker-angle:-7deg;top:10px;right:10px;transform:rotate(var(--sticker-angle))}
-    .sticker-privacy{--sticker-angle:7deg;top:10px;right:10px;transform:rotate(var(--sticker-angle))}
-    article:hover .sticker{opacity:1;animation:sticker-wiggle .7s ease-in-out}
-    @keyframes sticker-wiggle{0%,100%{transform:rotate(var(--sticker-angle))}25%{transform:translateY(-2px) rotate(calc(var(--sticker-angle) + 4deg))}50%{transform:rotate(calc(var(--sticker-angle) - 3deg))}75%{transform:translateY(-1px) rotate(calc(var(--sticker-angle) + 2deg))}}
-    footer{display:flex;justify-content:space-between;gap:12px;margin-top:22px;color:#898391;font-size:11px}
-    footer a{color:#8564ae}
-    @media(max-width:700px){main{padding-top:20px}.hero{grid-template-columns:1fr;gap:0;border-radius:20px}.visual{grid-row:1;min-height:300px}.hero-copy{grid-row:2}.photo-stage{width:min(100%,320px);height:290px}.visual-note{bottom:24px}.grid{grid-template-columns:1fr}article{min-height:auto}footer{flex-direction:column}}
-    @media(prefers-reduced-motion:reduce){.button,article,.photo-main,.sticker,.status-avatar .dot{transition:none;animation:none}.button:hover,article:hover{transform:none}}
+    img{display:block;max-width:100%}
+
+    /* Top scroll progress + sticky glass nav */
+    .progress-track{position:fixed;top:0;left:0;right:0;z-index:60;height:3px;background:transparent;pointer-events:none}
+    #scroll-progress{height:100%;width:100%;transform:scaleX(0);transform-origin:left center;background:linear-gradient(90deg,var(--sky),var(--accent),var(--peach));transition:transform .08s linear}
+    .topbar{
+      position:sticky;top:0;z-index:50;
+      backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+      background:rgba(250,247,251,.78);
+      border-bottom:1px solid rgba(236,227,243,.85);
+    }
+    .topbar-inner{
+      width:min(1120px,calc(100% - 32px));
+      margin:0 auto;
+      height:64px;
+      display:flex;align-items:center;justify-content:space-between;gap:16px;
+    }
+    .brand{display:inline-flex;align-items:center;gap:10px;font-size:15px;letter-spacing:-.01em}
+    .mark{
+      display:grid;place-items:center;width:34px;height:34px;
+      border:1px solid #e5d8f2;border-radius:11px;
+      background:linear-gradient(145deg,#ffffff,#f7f0ff);
+      color:var(--accent);font-size:17px;font-weight:850;
+      box-shadow:0 4px 12px rgba(113,81,142,.12);
+    }
+    .brand span{color:var(--muted);font-weight:500}
+    .nav-links{display:flex;align-items:center;gap:6px}
+    .nav-links a{
+      padding:7px 13px;border-radius:999px;
+      color:var(--muted);font-size:13px;font-weight:600;
+      transition:color .2s ease,background .2s ease;
+    }
+    .nav-links a:hover,.nav-links a.active{color:var(--ink);background:rgba(139,92,214,.1)}
+    .nav-cta{display:flex;align-items:center;gap:10px}
+    .live-chip{
+      display:inline-flex;align-items:center;gap:7px;
+      padding:6px 12px;border:1px solid #d5ecdf;border-radius:999px;
+      background:#f1fbf5;color:#2f6848;font-size:12px;font-weight:650;
+    }
+    .dot{width:8px;height:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 10px rgba(57,168,107,.5);flex:0 0 auto}
+    .dot.pulse{animation:pulse 2.4s ease-in-out infinite}
+    @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(57,168,107,.45);opacity:1}50%{box-shadow:0 0 0 6px rgba(57,168,107,0);opacity:.75}}
+    .nav-download{
+      display:inline-flex;align-items:center;gap:6px;
+      padding:8px 15px;border-radius:11px;
+      background:var(--ink);color:#fff;font-size:13px;font-weight:700;
+      box-shadow:0 6px 16px rgba(36,30,51,.18);
+      transition:transform .25s ease,box-shadow .25s ease;
+    }
+    .nav-download:hover{transform:translateY(-2px);box-shadow:0 10px 22px rgba(36,30,51,.25)}
+
+    /* Layout & Scroll Reveal */
+    .container{width:min(1120px,calc(100% - 32px));margin:0 auto}
+    section{scroll-margin-top:78px}
+    .js-reveal [data-reveal]{
+      opacity:0;
+      transform:translateY(34px) scale(.985);
+      filter:blur(4px);
+      transition:opacity .75s cubic-bezier(.22,1,.36,1) var(--d,0ms),
+                 transform .75s cubic-bezier(.22,1,.36,1) var(--d,0ms),
+                 filter .7s ease var(--d,0ms);
+      will-change:opacity,transform;
+    }
+    .js-reveal [data-reveal].in-view{
+      opacity:1;
+      transform:none;
+      filter:none;
+    }
+
+    /* Section 1: Hero */
+    .hero-section{
+      padding:clamp(34px,6vh,68px) 0 clamp(44px,7vh,76px);
+      min-height:calc(100vh - 64px);
+      display:flex;flex-direction:column;justify-content:center;
+    }
+    .hero-card{
+      position:relative;
+      display:grid;
+      grid-template-columns:minmax(0,1.08fr) minmax(300px,.92fr);
+      align-items:center;
+      gap:clamp(24px,4vw,52px);
+      padding:clamp(28px,5vw,56px);
+      border:1px solid #ede4f4;
+      border-radius:32px;
+      background:linear-gradient(135deg,rgba(255,255,255,.92),rgba(255,248,252,.88));
+      box-shadow:0 28px 80px rgba(79,59,106,.12);
+      overflow:hidden;
+    }
+    .hero-card::before{
+      content:"";position:absolute;inset:auto -120px -140px auto;width:420px;height:420px;
+      border-radius:50%;
+      background:radial-gradient(circle,rgba(103,178,224,.18),rgba(243,168,155,.12) 48%,transparent 72%);
+      pointer-events:none;
+    }
+    .eyebrow{
+      display:inline-flex;align-items:center;gap:8px;
+      padding:6px 12px;border-radius:999px;
+      background:var(--accent-soft);color:#7547bd;
+      font-size:11px;font-weight:750;letter-spacing:.14em;text-transform:uppercase;
+    }
+    h1{
+      margin:18px 0 16px;
+      font-size:clamp(36px,5.4vw,62px);
+      line-height:1.06;
+      letter-spacing:-.045em;
+      font-weight:850;
+    }
+    h1 span{
+      background:linear-gradient(110deg,#7c4fd0,#4a97cf 65%,#d87686);
+      -webkit-background-clip:text;background-clip:text;color:transparent;
+    }
+    .hero-intro{
+      max-width:540px;margin:0;
+      color:var(--muted);font-size:16px;line-height:1.72;
+    }
+    .status{
+      display:inline-flex;align-items:center;gap:11px;
+      margin-top:24px;padding:7px 15px 7px 8px;
+      border:1px solid #d7ecdf;border-radius:999px;
+      background:#f2fbf5;color:#2f6848;font-size:13px;font-weight:650;
+    }
+    .status-avatar{
+      position:relative;display:block;width:38px;height:38px;flex:0 0 auto;
+      overflow:hidden;border:2px solid #fff;border-radius:50%;
+      box-shadow:0 3px 10px rgba(47,104,72,.18);
+    }
+    .status-avatar img{width:100%;height:100%;object-fit:cover;object-position:center 24%}
+    .status-avatar .dot{position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border:2px solid #fff}
+    .status-copy{display:grid;gap:1px}
+    .status-copy small{color:#5e876d;font-size:11px;font-weight:550}
+    .actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:26px}
+    .button{
+      display:inline-flex;align-items:center;gap:11px;
+      min-height:58px;padding:7px 16px 7px 8px;
+      border:1px solid var(--ink);border-radius:16px;
+      background:var(--ink);color:#fff;font-size:14px;font-weight:750;
+      box-shadow:0 12px 26px rgba(36,30,51,.22);
+      transition:transform .3s ease,box-shadow .3s ease;
+    }
+    .button:hover{transform:translateY(-4px);box-shadow:0 16px 32px rgba(36,30,51,.28)}
+    .button-avatar{width:42px;height:42px;flex:0 0 auto;overflow:hidden;border:2px solid rgba(255,255,255,.92);border-radius:12px}
+    .button-avatar img{width:100%;height:100%;object-fit:cover;object-position:center 22%}
+    .button-label{display:grid;gap:2px;text-align:left}
+    .button-label small{color:#cbd5e1;font-size:11px;font-weight:550}
+    .button-arrow{margin-left:2px;color:#e9d5ff;font-size:18px}
+    .button.secondary{
+      min-height:54px;padding:0 18px;
+      border-color:#e5dceb;background:#fff;color:#4f4660;
+      box-shadow:0 6px 16px rgba(88,71,107,.08);
+    }
+    .button.secondary:hover{transform:translateY(-2px);box-shadow:0 10px 22px rgba(88,71,107,.14)}
+
+    /* Layered Manga Hero Stage */
+    .visual{position:relative;display:grid;place-items:center;min-height:410px}
+    .visual::before{
+      content:"";position:absolute;width:86%;aspect-ratio:1;border-radius:50%;
+      background:radial-gradient(circle,rgba(181,226,250,.55),rgba(247,210,224,.36) 50%,transparent 74%);
+    }
+    .photo-stage{position:relative;width:min(100%,410px);height:390px}
+    .photo{
+      position:relative;margin:0;overflow:hidden;
+      border:6px solid #fff;border-radius:28px;
+      background:#f4eef8;
+      box-shadow:0 0 0 1px rgba(36,30,51,.05),0 26px 52px rgba(72,53,94,.18);
+    }
+    .photo img{width:100%;height:100%;object-fit:cover}
+    .photo-main{
+      position:absolute;inset:14px 26px 34px 10px;z-index:2;
+      isolation:isolate;
+      border:1px solid rgba(36,30,51,.06);
+      background:linear-gradient(145deg,#fff3eb,#ffe6ef);
+      animation:slow-float 6.5s ease-in-out infinite;
+    }
+    .photo-main img{width:100%;height:100%;object-fit:cover;object-position:center 22%;mix-blend-mode:multiply}
+    .photo-accent{
+      position:absolute;right:0;top:0;z-index:3;
+      width:128px;height:156px;
+      border-width:4px;border-radius:20px;
+      background:#dcf4fa;
+      transform:rotate(6deg) translateY(calc(var(--hero-shift) * -0.45));
+      transition:transform .35s ease;
+    }
+    .photo-accent img{object-position:center top}
+    .photo-mini{
+      position:absolute;left:-6px;bottom:28px;z-index:3;
+      width:96px;height:96px;
+      border-width:4px;border-radius:18px;
+      transform:rotate(-7deg) translateY(calc(var(--hero-shift) * 0.35));
+      transition:transform .35s ease;
+    }
+    .photo-stage:hover .photo-accent{transform:rotate(9deg) translateY(-6px)}
+    .photo-stage:hover .photo-mini{transform:rotate(-10deg) translateY(4px)}
+    @keyframes slow-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+    .visual-note{
+      position:absolute;z-index:4;left:50%;bottom:8px;transform:translateX(-50%);
+      display:inline-flex;align-items:center;gap:8px;
+      padding:9px 15px;border:1px solid rgba(255,255,255,.92);border-radius:999px;
+      background:rgba(255,253,250,.84);backdrop-filter:blur(12px);
+      color:#4c415c;font-size:12px;font-weight:650;white-space:nowrap;
+      box-shadow:0 12px 24px rgba(68,52,88,.14);
+    }
+    .scroll-cue{
+      margin:24px auto 0;
+      display:inline-flex;align-items:center;gap:8px;
+      color:var(--muted);font-size:13px;font-weight:600;
+      opacity:.82;transition:opacity .2s ease,transform .2s ease;
+    }
+    .scroll-cue:hover{opacity:1;transform:translateY(3px)}
+
+    /* Section Headings */
+    .section-block{padding:clamp(56px,8vw,104px) 0}
+    .section-head{max-width:660px;margin-bottom:clamp(28px,4vw,44px)}
+    .section-kicker{
+      color:var(--accent);font-size:12px;font-weight:750;
+      letter-spacing:.16em;text-transform:uppercase;
+    }
+    .section-head h2{
+      margin:10px 0 12px;
+      font-size:clamp(28px,4vw,42px);
+      line-height:1.12;letter-spacing:-.035em;font-weight:820;
+    }
+    .section-head p{margin:0;color:var(--muted);font-size:16px;line-height:1.68}
+
+    /* Section 2: Features Bento Grid */
+    .bento-grid{
+      display:grid;
+      grid-template-columns:repeat(3,minmax(0,1fr));
+      gap:16px;
+    }
+    .feature-card{
+      position:relative;
+      min-height:190px;
+      padding:24px;
+      border:1px solid var(--line);
+      border-radius:22px;
+      background:rgba(255,255,255,.88);
+      box-shadow:0 10px 30px rgba(72,53,94,.06);
+      display:flex;flex-direction:column;justify-content:space-between;
+      transition:transform .32s cubic-bezier(.22,1,.36,1),box-shadow .32s ease,border-color .32s ease;
+    }
+    .feature-card:hover{
+      transform:translateY(-6px);
+      border-color:#d8c6ec;
+      box-shadow:0 20px 44px rgba(72,53,94,.13);
+    }
+    .card-copy{max-width:calc(100% - 58px)}
+    .feature-card small{color:#8a68b3;font-size:11px;font-weight:750;letter-spacing:.12em;text-transform:uppercase}
+    .feature-card h3{margin:12px 0 8px;font-size:18px;letter-spacing:-.02em;color:var(--ink)}
+    .feature-card p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.65}
+    .feature-tag{
+      margin-top:16px;display:inline-flex;align-items:center;gap:6px;width:fit-content;
+      padding:5px 10px;border-radius:999px;
+      background:#f6f1fc;color:#6c4ca6;font-size:11.5px;font-weight:650;
+    }
+    .sticker{
+      position:absolute;z-index:2;right:14px;top:14px;
+      width:54px;height:54px;margin:0;padding:3px;overflow:hidden;
+      border:1px solid #fff;border-radius:16px;background:#fff;
+      box-shadow:0 8px 20px rgba(62,53,69,.16);
+      transform:rotate(var(--sticker-angle,6deg));
+      transition:transform .35s ease,opacity .35s ease;
+      opacity:.88;
+    }
+    .sticker img{width:100%;height:100%;border-radius:12px;object-fit:cover}
+    .sticker-cloud{--sticker-angle:7deg}
+    .sticker-sync{--sticker-angle:-6deg}
+    .sticker-privacy{--sticker-angle:6deg}
+    .sticker-cal{--sticker-angle:-5deg}
+    .feature-card:hover .sticker{opacity:1;animation:sticker-wiggle .7s ease-in-out}
+    @keyframes sticker-wiggle{
+      0%,100%{transform:rotate(var(--sticker-angle))}
+      25%{transform:translateY(-3px) rotate(calc(var(--sticker-angle) + 4deg))}
+      50%{transform:rotate(calc(var(--sticker-angle) - 3deg))}
+      75%{transform:translateY(-1px) rotate(calc(var(--sticker-angle) + 2deg))}
+    }
+
+    /* Section 3: Download Section */
+    .download-band{
+      position:relative;
+      overflow:hidden;
+      padding:clamp(32px,5.5vw,58px);
+      border-radius:32px;
+      background:
+        radial-gradient(ellipse 65% 80% at 88% 20%,rgba(124,186,232,.28),transparent 62%),
+        radial-gradient(ellipse 55% 70% at 14% 92%,rgba(167,114,226,.32),transparent 60%),
+        linear-gradient(140deg,#1c1729,#28203c 55%,#1f263c);
+      color:#f8f6fc;
+      box-shadow:0 30px 80px rgba(28,23,41,.28);
+    }
+    .download-grid{
+      position:relative;z-index:2;
+      display:grid;
+      grid-template-columns:minmax(0,1.2fr) minmax(240px,.8fr);
+      gap:32px;align-items:center;
+    }
+    .download-band .eyebrow{background:rgba(255,255,255,.12);color:#e4d2ff}
+    .download-band h2{
+      margin:16px 0 12px;
+      font-size:clamp(28px,4.2vw,44px);
+      line-height:1.1;letter-spacing:-.035em;color:#fff;
+    }
+    .download-band p{margin:0;color:#cec6dc;font-size:15.5px;line-height:1.68;max-width:540px}
+    .spec-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+    .spec-pills span{
+      padding:6px 12px;border:1px solid rgba(255,255,255,.16);border-radius:999px;
+      background:rgba(255,255,255,.07);color:#ebe5f7;font-size:12px;font-weight:600;
+    }
+    .dl-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:26px}
+    .dl-primary{
+      display:inline-flex;align-items:center;gap:12px;
+      min-height:60px;padding:8px 20px 8px 10px;
+      border-radius:16px;background:#ffffff;color:#1d172b;
+      font-size:14.5px;font-weight:800;
+      box-shadow:0 14px 32px rgba(0,0,0,.28);
+      transition:transform .28s ease,box-shadow .28s ease;
+    }
+    .dl-primary:hover{transform:translateY(-4px);box-shadow:0 20px 40px rgba(0,0,0,.36)}
+    .dl-primary img{width:42px;height:42px;border-radius:11px;object-fit:cover;object-position:center top}
+    .dl-primary small{display:block;color:#5c5370;font-size:11.5px;font-weight:600}
+    .dl-secondary{
+      display:inline-flex;align-items:center;gap:8px;
+      min-height:54px;padding:0 18px;
+      border:1px solid rgba(255,255,255,.22);border-radius:15px;
+      background:rgba(255,255,255,.08);color:#fff;
+      font-size:13.5px;font-weight:650;
+      transition:background .25s ease,transform .25s ease;
+    }
+    .dl-secondary:hover{background:rgba(255,255,255,.15);transform:translateY(-2px)}
+    .steps-strip{
+      display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;
+      margin-top:28px;padding-top:22px;
+      border-top:1px solid rgba(255,255,255,.12);
+    }
+    .step-item strong{display:block;font-size:13px;color:#fff;margin-bottom:3px}
+    .step-item span{font-size:12px;color:#beb5d0}
+    .download-art{
+      position:relative;display:grid;place-items:center;
+    }
+    .download-frame{
+      width:min(100%,280px);aspect-ratio:4/5;margin:0;overflow:hidden;
+      border:4px solid rgba(255,255,255,.24);border-radius:26px;
+      background:rgba(255,255,255,.08);
+      box-shadow:0 24px 52px rgba(0,0,0,.36);
+      transform:rotate(2.5deg);
+      transition:transform .4s ease;
+    }
+    .download-band:hover .download-frame{transform:rotate(0deg) translateY(-6px)}
+    .download-frame img{width:100%;height:100%;object-fit:cover;object-position:center top}
+
+    /* Footer */
+    footer{
+      padding:30px 0 42px;
+      display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;
+      color:#7c748b;font-size:12.5px;
+    }
+    footer a{color:#7751b5;font-weight:600}
+    .health-controls{display:inline-flex;align-items:center;gap:10px}
+    .ping-btn{
+      padding:6px 12px;border:1px solid #dfd3ec;border-radius:10px;
+      background:#fff;color:#4f4366;font-size:12px;font-weight:650;cursor:pointer;
+      transition:background .2s ease,transform .2s ease;
+    }
+    .ping-btn:hover{background:#f7f1fd;transform:translateY(-1px)}
+    .ping-btn:disabled{opacity:.6;cursor:wait}
+
+    /* Responsive */
+    @media(max-width:960px){
+      .hero-card,.download-grid{grid-template-columns:1fr}
+      .visual{min-height:350px;order:-1}
+      .bento-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .nav-links{display:none}
+      .download-art{order:-1}
+      .download-frame{max-width:220px}
+    }
+    @media(max-width:640px){
+      .topbar-inner{height:58px}
+      .live-chip{display:none}
+      .hero-section{min-height:auto;padding-top:20px}
+      .bento-grid,.steps-strip{grid-template-columns:1fr}
+      .photo-stage{height:330px}
+      .photo-accent{width:102px;height:126px}
+      .photo-mini{width:78px;height:78px}
+      footer{flex-direction:column;align-items:flex-start}
+    }
+    @media(prefers-reduced-motion:reduce){
+      html{scroll-behavior:auto}
+      .js-reveal [data-reveal]{opacity:1;transform:none;filter:none;transition:none}
+      .button,.dl-primary,.feature-card,.photo-main,.sticker,.dot.pulse,.download-frame{animation:none;transition:none}
+      .button:hover,.feature-card:hover,.dl-primary:hover{transform:none}
+    }
   </style>
 </head>
 <body>
-  <main>
-    <header><span class="mark">V</span><strong>VeloDesk</strong><span>/ Cloud</span></header>
-    <section class="hero">
-      <div class="hero-copy">
-        <div class="eyebrow">Study, in sync</div>
-        <h1>Lịch học của bạn,<br><span>luôn sẵn sàng.</span></h1>
-        <p class="intro">VeloDesk Cloud kết nối Telegram Bot với lịch học và công việc của bạn — kể cả khi máy tính đang tắt.</p>
-        <div class="status">
-          <span class="status-avatar"><img src="/images/sora-honda-detail-01.jpg" alt=""><span class="dot"></span></span>
-          <span class="status-copy"><strong>Sora đang hoạt động</strong><small>Cloud bot · trực tuyến 24/7</small></span>
+  <div class="progress-track" aria-hidden="true"><div id="scroll-progress"></div></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#intro"><span class="mark">V</span><strong>VeloDesk</strong><span>/ Cloud</span></a>
+      <nav class="nav-links" aria-label="Điều hướng chính">
+        <a href="#intro" class="active">Giới thiệu</a>
+        <a href="#features">Tính năng</a>
+        <a href="#download">Tải xuống</a>
+      </nav>
+      <div class="nav-cta">
+        <span class="live-chip"><span class="dot pulse"></span>Sora 24/7</span>
+        <a class="nav-download" href="#download">Tải .exe</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="intro" class="hero-section">
+      <div class="hero-card">
+        <div class="hero-copy" data-reveal>
+          <div class="eyebrow">VeloDesk v2.3.8 · Tauri Rust &amp; Cloud Bot</div>
+          <h1>Lịch học của bạn,<br><span>luôn sẵn sàng.</span></h1>
+          <p class="hero-intro">Không gian sắp xếp thời khóa biểu UIT, Tủ Môn Học và công việc hàng ngày trên Windows — đồng bộ 24/7 với Telegram Bot ngay cả khi máy tính đã tắt.</p>
+          <div class="status">
+            <span class="status-avatar"><img src="/images/sora-honda-detail-01.jpg" alt=""><span class="dot pulse"></span></span>
+            <span class="status-copy"><strong>Sora đang hoạt động</strong><small>Cloud bot · trực tuyến 24/7 trên Cloudflare</small></span>
+          </div>
+          <div class="actions">
+            <a class="button" href="#download">
+              <span class="button-avatar"><img src="/images/sora-honda-main.jpg" alt=""></span>
+              <span class="button-label"><strong>Tải VeloDesk</strong><small>Bản cài đặt Windows · v2.3.8</small></span>
+              <span class="button-arrow" aria-hidden="true">↓</span>
+            </a>
+            <a class="button secondary" href="#features">Xem tính năng</a>
+          </div>
         </div>
-        <div class="actions">
-          <a class="button" href="https://github.com/Sora-techOS/velodesk/releases/latest">
-            <span class="button-avatar"><img src="/images/sora-honda-main.jpg" alt=""></span>
-            <span class="button-label"><strong>Tải VeloDesk</strong><small>Bản mới nhất · Windows</small></span>
-            <span class="button-arrow" aria-hidden="true">↗</span>
-          </a>
-          <a class="button secondary" href="/"><span class="refresh-icon" aria-hidden="true">↻</span>Làm mới trạng thái</a>
+
+        <div class="visual" data-reveal style="--d:120ms">
+          <div class="photo-stage" role="group" aria-label="Bộ ảnh Sora Honda">
+            <figure class="photo photo-main"><img src="/images/sora-honda-main.jpg" alt="Chân dung màu Sora Honda" fetchpriority="high"></figure>
+            <figure class="photo photo-accent"><img src="/images/sora-honda-portrait.png" alt="Ảnh chân dung Sora Honda"></figure>
+            <figure class="photo photo-mini"><img src="/images/sora-honda-detail-04.jpg" alt="Khung truyện Sora Honda"></figure>
+            <div class="visual-note"><span class="dot"></span>Sora Honda · Cloud 24/7</div>
+          </div>
         </div>
       </div>
-      <div class="visual">
-        <div class="photo-stage" role="group" aria-label="Ảnh Sora Honda">
-          <figure class="photo photo-main"><img src="/images/sora-honda-main.jpg" alt="Chân dung Sora Honda" fetchpriority="high"></figure>
-          <div class="visual-note"><span class="dot"></span>Sora Honda · Cloud 24/7</div>
+
+      <a class="scroll-cue" href="#features">Cuộn xuống để xem tính năng &amp; tải ứng dụng ↓</a>
+    </section>
+
+    <section id="features" class="section-block">
+      <div class="section-head" data-reveal>
+        <div class="section-kicker">01 / Tính năng cốt lõi</div>
+        <h2>Gọn nhẹ trên máy tính,<br>luôn sẵn sàng trên điện thoại.</h2>
+        <p>Tất cả lịch học, deadline, tài liệu môn và lời nhắc đều gói gọn trong một ứng dụng Tauri Rust nhẹ tênh, đồng bộ mượt với Sora qua Telegram.</p>
+      </div>
+
+      <div class="bento-grid" aria-label="Tóm gọn tính năng VeloDesk">
+        <article class="feature-card cloud-card" data-reveal style="--d:0ms">
+          <div class="card-copy">
+            <small>01 / Cloud 24/7</small>
+            <h3>Sora trực tuyến cả ngày</h3>
+            <p>Bot chạy trên Cloudflare Worker kể cả lúc tắt máy tính; tự gửi lịch đầu ngày lúc 05:30 và tổng kết cuối ngày lúc 23:00.</p>
+          </div>
+          <span class="feature-tag">Cloudflare Worker · Cron</span>
+          <figure class="sticker sticker-cloud"><img src="/images/sora-honda-detail-02.jpg" alt=""></figure>
+        </article>
+
+        <article class="feature-card" data-reveal style="--d:70ms">
+          <div class="card-copy">
+            <small>02 / Timetable</small>
+            <h3>Nhập lịch UIT (.ics) &amp; Tự học</h3>
+            <p>Đọc trực tiếp file lịch xuất từ cổng đào tạo UIT, hiển thị Tuần/Ngày/Tháng và tự quét khoảng trống để gợi ý khung giờ tự học.</p>
+          </div>
+          <span class="feature-tag">Hỗ trợ lặp tuần &amp; phòng học</span>
+          <figure class="sticker sticker-cal"><img src="/images/sora-honda-detail-03.jpg" alt=""></figure>
+        </article>
+
+        <article class="feature-card" data-reveal style="--d:140ms">
+          <div class="card-copy">
+            <small>03 / Sync</small>
+            <h3>Đồng bộ lịch &amp; việc làm</h3>
+            <p>Lịch học, task cần làm, tên môn và liên kết tài liệu HTTPS được đồng bộ hai chiều mỗi 10 giây giữa VeloDesk và Telegram.</p>
+          </div>
+          <span class="feature-tag">Cập nhật tự động 10 giây</span>
+          <figure class="sticker sticker-sync"><img src="/images/sora-honda-detail-04.jpg" alt=""></figure>
+        </article>
+
+        <article class="feature-card" data-reveal style="--d:210ms">
+          <div class="card-copy">
+            <small>04 / Study Locker</small>
+            <h3>Tủ Môn Học &amp; Mini-Mode</h3>
+            <p>Lưu sẵn link Courses UIT, NotebookLM và ghi chú giảng viên; bấm một nút để mở toàn bộ tài liệu và thu gọn app thành thanh nổi.</p>
+          </div>
+          <span class="feature-tag">Thanh nổi always-on-top</span>
+        </article>
+
+        <article class="feature-card" data-reveal style="--d:280ms">
+          <div class="card-copy">
+            <small>05 / Rust Engine</small>
+            <h3>Siêu nhẹ với Tauri v2</h3>
+            <p>Viết lõi hệ thống bằng Rust giúp mở app tức thì, tiết kiệm RAM, tự khởi động cùng Windows và ẩn gọn xuống System Tray.</p>
+          </div>
+          <span class="feature-tag">Thông báo Windows gốc</span>
+        </article>
+
+        <article class="feature-card" data-reveal style="--d:350ms">
+          <div class="card-copy">
+            <small>06 / Privacy</small>
+            <h3>Mã hóa &amp; Giữ riêng ghi chú</h3>
+            <p>Dữ liệu đồng bộ được mã hóa AES-GCM trong D1. Ghi chú cá nhân và lịch sử trò chuyện được giữ kín hoàn toàn trên máy tính.</p>
+          </div>
+          <span class="feature-tag">AES-GCM · Zero Chat Logs</span>
+          <figure class="sticker sticker-privacy"><img src="/images/sora-honda-detail-01.jpg" alt=""></figure>
+        </article>
+      </div>
+    </section>
+
+    <section id="download" class="section-block">
+      <div class="download-band" data-reveal>
+        <div class="download-grid">
+          <div>
+            <div class="eyebrow">02 / Tải xuống</div>
+            <h2>Cài VeloDesk về máy,<br>gọn nhẹ và đồng bộ tức thì.</h2>
+            <p>Tải bản cài đặt mới nhất cho Windows x64 từ GitHub Releases. Cài trong vài giây, tự động đồng bộ lịch học và công việc với Telegram Bot bất cứ khi nào mở máy.</p>
+            <div class="spec-pills">
+              <span>Windows 10 / 11 (x64)</span>
+              <span>VeloDesk v2.3.8</span>
+              <span>Tauri v2 · Rust</span>
+            </div>
+            <div class="dl-actions">
+              <a class="dl-primary" href="https://github.com/Sora-techOS/velodesk/releases/latest">
+                <img src="/images/sora-honda-main.jpg" alt="">
+                <span>Tải VeloDesk (.exe)<small>Bản phát hành mới nhất · Miễn phí</small></span>
+                <span aria-hidden="true">↗</span>
+              </a>
+              <a class="dl-secondary" href="https://github.com/Sora-techOS/velodesk">Xem mã nguồn GitHub</a>
+            </div>
+            <div class="steps-strip">
+              <div class="step-item"><strong>1. Cài đặt .exe</strong><span>Mở bộ cài NSIS gọn nhẹ cho Windows.</span></div>
+              <div class="step-item"><strong>2. Nhập lịch .ics</strong><span>Đổ toàn bộ thời khóa biểu vào lịch &amp; Tủ Môn Học.</span></div>
+              <div class="step-item"><strong>3. Nối bot Sora</strong><span>Đồng bộ 24/7 để nhắn lịch từ điện thoại.</span></div>
+            </div>
+          </div>
+
+          <div class="download-art">
+            <figure class="download-frame">
+              <img src="/images/sora-honda-portrait.png" alt="Sora Honda" loading="lazy">
+            </figure>
+          </div>
         </div>
       </div>
     </section>
-    <section class="grid" aria-label="Thông tin dịch vụ">
-      <article class="cloud-card">
-        <div class="card-copy"><small>01 / Cloud</small><h2>Chạy 24/7</h2><p>Bot được xử lý trên Cloudflare Worker, không cần giữ ứng dụng desktop mở.</p></div>
-        <figure class="sticker sticker-cloud"><img src="/images/sora-honda-detail-02.jpg" alt=""></figure>
-      </article>
-      <article>
-        <div class="card-copy"><small>02 / Sync</small><h2>Lịch và task</h2><p>Lịch học, task, tên môn và liên kết HTTPS được đồng bộ để bot trả lời.</p></div>
-        <figure class="sticker sticker-sync"><img src="/images/sora-honda-detail-03.jpg" alt=""></figure>
-      </article>
-      <article>
-        <div class="card-copy"><small>03 / Privacy</small><h2>Ghi chú ở riêng</h2><p>Ghi chú cá nhân và lịch sử chat không được tải lên Worker.</p></div>
-        <figure class="sticker sticker-privacy"><img src="/images/sora-honda-detail-04.jpg" alt=""></figure>
-      </article>
-    </section>
-    <footer><span>VeloDesk Cloud · v2.3.7</span><span>API status: <a href="/health?format=json">/health</a></span></footer>
+
+    <footer>
+      <span>VeloDesk Cloud · v2.3.8 · Powered by Cloudflare Workers</span>
+      <div class="health-controls">
+        <button id="health-check-btn" class="ping-btn" type="button">Kiểm tra kết nối</button>
+        <span id="health-check-status">API status: <a href="/health?format=json">/health</a></span>
+      </div>
+    </footer>
   </main>
+
+  <script src="/assets/landing.js" defer></script>
 </body>
 </html>`;
   return new Response(html, {
     headers: {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
-      'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'no-referrer',
     },
@@ -507,8 +990,7 @@ function buildAgendaMessage(now, state, includeAllTasks) {
     tasks.length ? `${tasks.length} việc cần làm` : '',
   ].filter(Boolean).join(' và ');
   const lines = [
-    `Sora đâyy, hôm nay là ${dateLabel(parts)}.`,
-    summary ? `Hôm nay anh có ${summary}.` : 'Hôm nay chưa có lịch hay việc cần làm.',
+    ...globalThis.SoraPersona.agendaIntro(dateLabel(parts), summary),
     '',
     `📅 Lịch trong ngày (${events.length}):`,
   ];
@@ -521,7 +1003,7 @@ function buildAgendaMessage(now, state, includeAllTasks) {
     });
     if (events.length > 12) lines.push(`… và ${events.length - 12} lịch khác.`);
   } else {
-    lines.push('• Không có lịch trong ngày.');
+    lines.push('• Hôm nay không có lịch nào cả.');
   }
 
   lines.push('', `📌 Việc cần xử lý (${tasks.length}):`);
@@ -532,8 +1014,9 @@ function buildAgendaMessage(now, state, includeAllTasks) {
     });
     if (tasks.length > 12) lines.push(`… và ${tasks.length - 12} việc khác.`);
   } else {
-    lines.push('• Không có task cần xử lý.');
+    lines.push('• Chưa có việc nào cần xử lý.');
   }
+  lines.push('', globalThis.SoraPersona.agendaClosing(Boolean(events.length || tasks.length)));
   return limitMessage(lines);
 }
 
@@ -557,7 +1040,7 @@ function buildResourcesMessage(state, now) {
     if (subject && !courses.has(subject.id)) courses.set(subject.id, subject);
   }
   if (!courses.size) return '';
-  const lines = ['Đây là những tài nguyên có thể sử dụng trong ngày hôm nay:', ''];
+  const lines = [globalThis.SoraPersona.resourcesIntro(), ''];
   [...courses.values()].slice(0, 10).forEach((subject) => {
     lines.push(`• ${subject.name}${subject.code ? ` (${subject.code})` : ''}`);
     const links = (subject.links || []).filter((link) => /^https?:\/\//i.test(link.url));
@@ -598,7 +1081,7 @@ function buildEveningDigest(now, state) {
       && dateKey(localDateParts(new Date(completedAt))) === today;
   });
   if (!events.length && !tasks.length) return '';
-  const lines = ['Sora đâyy, tổng kết hôm nay nè 🌙'];
+  const lines = [globalThis.SoraPersona.eveningIntro()];
   if (tasks.length) {
     lines.push('', `✅ Hôm nay anh đã làm xong ${tasks.length} việc:`);
     tasks.slice(0, 12).forEach((task) => lines.push(`• ${task.text}`));
@@ -611,7 +1094,7 @@ function buildEveningDigest(now, state) {
     });
     if (events.length > 12) lines.push(`… và ${events.length - 12} lịch khác.`);
   }
-  lines.push('', 'Chúc anh ngủ ngon 🌙');
+  lines.push('', globalThis.SoraPersona.eveningClosing());
   return limitMessage(lines);
 }
 
@@ -683,16 +1166,32 @@ function parseNaturalMessage(text, now = new Date()) {
 }
 
 function helpMessage() {
-  return [
-    'Em là Sora, đây là những lệnh cần thiết <3.',
-    'Anh có thể nhắn tự nhiên, ví dụ: “Sora nhắc mình nộp bài thứ Sáu”, “Sora lên lịch học Toán ngày mai 14:00–16:00 ở thư viện”, hoặc “Hôm nay có gì?”.',
-    '/today — Xem lịch, việc và tài liệu theo môn hôm nay',
-    '/task <tên task> — Thêm việc cần làm',
-    '/done <số thứ tự> — Hoàn thành một việc chưa xong',
-    '/event <ngày> <giờ bắt đầu> <giờ kết thúc> <tên> | <địa điểm>',
-    '/add, /notes và chuyển ghi chú không khả dụng trong chế độ cloud để giữ ghi chú riêng trên máy.',
-    '🌙 Sora gửi bản tin đầu ngày lúc 05:30 và tổng kết cuối ngày lúc 23:00.',
-  ].join('\n');
+  return globalThis.SoraPersona.greeting({ cloudMode: true });
+}
+
+function foldForMatch(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+}
+
+function matchPendingTasks(pending, query) {
+  const needle = foldForMatch(query);
+  if (!needle) return [];
+  const indexed = pending.map((task, index) => ({ task, ordinal: index + 1, folded: foldForMatch(task.text) }));
+  const exact = indexed.filter((item) => item.folded === needle);
+  if (exact.length) return exact;
+  return indexed.filter((item) => item.folded.includes(needle) || (item.folded.length >= 3 && needle.includes(item.folded)));
+}
+
+function shouldMergePending(followUp) {
+  return followUp.intent === 'fallback'
+    || followUp.intent === 'help'
+    || (followUp.intent === 'event' && Array.isArray(followUp.needs) && followUp.needs.length > 0);
 }
 
 async function sendMessage(token, chatId, text) {
@@ -726,6 +1225,7 @@ async function handleAuthorizedUpdate(update, row, state, env) {
   if (!parsed) return;
 
   let response = [];
+  const persona = globalThis.SoraPersona;
   const now = Date.now();
   let messageText = parsed.argument;
   let cancelledPendingRequest = false;
@@ -741,7 +1241,7 @@ async function handleAuthorizedUpdate(update, row, state, env) {
     ) {
       if (/^(?:hủy|huy|thôi|thoi|bỏ qua|bo qua)[.! ]*$/i.test(messageText)) {
         cancelledPendingRequest = true;
-      } else if (parseNaturalMessage(messageText, new Date(now)).intent === 'help') {
+      } else if (shouldMergePending(parseNaturalMessage(messageText, new Date(now)))) {
         messageText = `${pending.text} ${messageText}`.trim();
       }
     }
@@ -750,11 +1250,13 @@ async function handleAuthorizedUpdate(update, row, state, env) {
     response = [helpMessage()];
   } else if (parsed.command === '/today') {
     response = buildTodayMessages(new Date(), state, true);
-    if (!response.length) response = ['Hôm nay chưa có lịch hay việc nào để báo anh.'];
+    if (!response.length) response = [persona.emptyAgenda()];
   } else if (parsed.command === '/task') {
     const text = parsed.argument.trim();
-    if (!text || text.length > 250) {
-      response = ['Cú pháp: /task <tên task> (tối đa 250 ký tự).'];
+    if (!text) {
+      response = [persona.validationError('taskUsage')];
+    } else if (text.length > 250) {
+      response = [persona.validationError('taskLength')];
     } else {
       const task = {
         id: crypto.randomUUID(),
@@ -767,35 +1269,35 @@ async function handleAuthorizedUpdate(update, row, state, env) {
         updatedAt: now,
       };
       state.tasks.push(task);
-      response = [`✅ Đã thêm task: ${text}`];
+      response = [persona.taskAdded(task, update.update_id)];
     }
   } else if (parsed.command === '/done') {
     const pending = state.tasks.filter((task) => !task.done);
     const ordinal = /^\d+$/.test(parsed.argument.trim()) ? Number(parsed.argument.trim()) : 0;
     const task = ordinal > 0 ? pending[ordinal - 1] : null;
     if (!task) {
-      response = ['Không tìm thấy việc đó. Dùng /today để xem số thứ tự, rồi /done <số>.'];
+      response = [persona.validationError('taskNotFound')];
     } else {
       task.done = true;
       task.completedAt = now;
       task.updatedAt = now;
-      response = [`✅ Đã hoàn thành: ${task.text}`];
+      response = [persona.taskDone(task, update.update_id)];
     }
   } else if (parsed.command === '/event') {
     const event = parseEventInput(parsed.argument);
     if (event.error) {
-      const errors = {
-        format: 'Cú pháp: /event <ngày> <giờ bắt đầu> <giờ kết thúc> <tên> | <địa điểm>.',
-        date: 'Ngày không hợp lệ. Dùng DD/MM, DD/MM/YYYY hoặc YYYY-MM-DD.',
-        time: 'Giờ không hợp lệ. Dùng 22g30, 22h30 hoặc 22:30.',
-        order: 'Giờ bắt đầu phải trước giờ kết thúc.',
-        title: 'Cần nhập tên sự kiện.',
-        location: 'Cần nhập địa điểm sau dấu |.',
-        length: 'Tên sự kiện tối đa 250 ký tự, địa điểm tối đa 100 ký tự.',
-      };
-      response = [errors[event.error]];
+      const errorKey = {
+        format: 'eventUsage',
+        date: 'date',
+        time: 'time',
+        order: 'order',
+        title: 'title',
+        location: 'location',
+        length: 'eventLength',
+      }[event.error] || 'eventUsage';
+      response = [persona.validationError(errorKey)];
     } else {
-      state.events.push({
+      const newEvent = {
         ...event,
         id: crypto.randomUUID(),
         color: 'ev-teal',
@@ -806,29 +1308,30 @@ async function handleAuthorizedUpdate(update, row, state, env) {
         interval: 1,
         until: '',
         updatedAt: now,
-      });
-      response = [`✅ Đã thêm lịch: ${event.date} · ${event.start}–${event.end} ${event.title} · ${event.location}`];
+      };
+      state.events.push(newEvent);
+      response = [persona.eventAdded(newEvent, update.update_id)];
     }
   } else if (parsed.command === 'message') {
     const natural = cancelledPendingRequest
       ? { intent: 'cancel' }
       : parseNaturalMessage(messageText, new Date(now));
     if (natural.intent === 'cancel') {
-      response = ['Đã hủy yêu cầu đang chờ nhé.'];
+      response = [persona.cancelled()];
     } else if (natural.intent === 'note') {
-      response = ['Ghi chú cá nhân không khả dụng trong chế độ cloud để giữ riêng tư. Anh có thể ghi chú trực tiếp trong VeloDesk.'];
+      response = [persona.cloudNoteUnavailable()];
     } else if (natural.intent === 'task') {
       if (natural.error === 'date') {
-        response = ['Ngày hạn chưa hợp lệ. Hãy dùng ngày như 18/12 hoặc 2026-12-18.'];
+        response = [persona.validationError('dueDate')];
       } else if (natural.error === 'length') {
-        response = ['Tên việc tối đa 250 ký tự.'];
+        response = [persona.validationError('taskLength')];
       } else if (!natural.text) {
         if (messageText.length <= 1000) {
           state.pendingNaturalRequest = { text: messageText, expiresAt: now + 10 * 60 * 1000 };
         }
-        response = ['Anh muốn Sora nhắc việc gì? Anh gửi tiếp nội dung trong 10 phút nhé (hoặc nhắn “hủy”).'];
+        response = [persona.missingTaskText()];
       } else {
-        state.tasks.push({
+        const task = {
           id: crypto.randomUUID(),
           text: natural.text,
           done: false,
@@ -837,18 +1340,45 @@ async function handleAuthorizedUpdate(update, row, state, env) {
           subjectId: '',
           createdAt: now,
           updatedAt: now,
-        });
-        response = [`✅ Đã thêm việc: ${natural.text}${natural.dueDate ? ` · hạn ${natural.dueDate}` : ''}`];
+        };
+        state.tasks.push(task);
+        response = [persona.taskAdded(task, update.update_id)];
+      }
+    } else if (natural.intent === 'done') {
+      const pending = state.tasks.filter((task) => !task.done);
+      if (natural.ordinal > 0) {
+        const task = pending[natural.ordinal - 1];
+        if (!task) {
+          response = [persona.validationError('taskNotFound')];
+        } else {
+          task.done = true;
+          task.completedAt = now;
+          task.updatedAt = now;
+          response = [persona.taskDone(task, update.update_id)];
+        }
+      } else {
+        const matches = matchPendingTasks(pending, natural.query);
+        if (matches.length === 1) {
+          const { task } = matches[0];
+          task.done = true;
+          task.completedAt = now;
+          task.updatedAt = now;
+          response = [persona.taskDone(task, update.update_id)];
+        } else if (matches.length > 1) {
+          response = [persona.ambiguousTasks(matches)];
+        } else {
+          response = [persona.validationError('taskNotFound')];
+        }
       }
     } else if (natural.intent === 'event') {
       if (natural.error === 'date') {
-        response = ['Ngày chưa hợp lệ. Hãy dùng ngày như 18/12 hoặc 2026-12-18.'];
+        response = [persona.validationError('date')];
       } else if (natural.error === 'time') {
-        response = ['Giờ chưa rõ. Hãy dùng dạng 14:00–16:00 hoặc 14g–16g.'];
+        response = [persona.validationError('time')];
       } else if (natural.error === 'order') {
-        response = ['Giờ kết thúc phải sau giờ bắt đầu.'];
+        response = [persona.validationError('order')];
       } else if (natural.error === 'length') {
-        response = ['Tên lịch tối đa 250 ký tự và địa điểm tối đa 100 ký tự.'];
+        response = [persona.validationError('eventLength')];
       } else if (natural.needs.length) {
         if (messageText.length <= 1000) {
           state.pendingNaturalRequest = { text: messageText, expiresAt: now + 10 * 60 * 1000 };
@@ -857,10 +1387,12 @@ async function handleAuthorizedUpdate(update, row, state, env) {
           ? 'ngày'
           : natural.needs.includes('time')
             ? 'giờ bắt đầu và giờ kết thúc'
-            : 'tên lịch';
-        response = [`Sora chưa thêm lịch vì còn thiếu ${missing}. Anh gửi tiếp thông tin trong 10 phút nhé; ví dụ: “Sora lên lịch học Toán ngày mai 14:00–16:00 ở thư viện”. Nhắn “hủy” để bỏ.`];
+            : natural.needs.includes('endTime')
+              ? 'giờ kết thúc'
+              : 'tên lịch';
+        response = [persona.missingEventDetail(missing)];
       } else {
-        state.events.push({
+        const newEvent = {
           id: crypto.randomUUID(),
           title: natural.title,
           date: natural.date,
@@ -871,21 +1403,28 @@ async function handleAuthorizedUpdate(update, row, state, env) {
           category: 'event',
           diff: 0,
           source: 'manual',
-          recur: 'none',
-          interval: 1,
-          until: '',
+          recur: natural.recur,
+          interval: natural.interval,
+          until: natural.until,
           updatedAt: now,
-        });
-        response = [`✅ Đã thêm lịch: ${natural.date} · ${natural.start}–${natural.end} ${natural.title}${natural.location ? ` · ${natural.location}` : ''}`];
+        };
+        state.events.push(newEvent);
+        response = [persona.eventAdded(newEvent, update.update_id)];
       }
     } else if (natural.intent === 'today') {
       response = buildTodayMessages(new Date(now), state, true);
-      if (!response.length) response = ['Hôm nay chưa có lịch hay việc nào để báo anh.'];
+      if (!response.length) response = [persona.emptyAgenda()];
+    } else if (natural.intent === 'completedToday') {
+      response = [buildEveningDigest(new Date(now), state) || persona.emptyCompletedToday()];
+    } else if (natural.intent === 'help') {
+      response = [helpMessage()];
+    } else if (natural.intent === 'chat') {
+      response = [persona.chatReply(natural.topic, update.update_id)];
     } else {
-      response = ['Em là Sora đây 💜 Anh có thể nhắn tự nhiên để ghi chú, thêm việc, lên lịch hoặc hỏi “Hôm nay có gì?”. Gửi /help để xem thêm.'];
+      response = [persona.chatReply('fallback', update.update_id)];
     }
   } else {
-    response = ['Lệnh ghi chú không khả dụng trong chế độ cloud để giữ ghi chú riêng trên máy. Anh có thể quản lý ghi chú trực tiếp trong VeloDesk.'];
+    response = [persona.cloudNoteUnavailable()];
   }
 
   await saveWebhookUpdate(env, state, update.update_id);
@@ -1046,7 +1585,7 @@ async function handleApi(request, env, cors) {
 
 async function handleRequest(request, env) {
   const url = new URL(request.url);
-  if (url.pathname.startsWith('/images/') && env.ASSETS) {
+  if ((url.pathname.startsWith('/images/') || url.pathname.startsWith('/assets/')) && env.ASSETS) {
     return env.ASSETS.fetch(request);
   }
   if (request.method === 'OPTIONS' && url.pathname.startsWith('/api/')) {

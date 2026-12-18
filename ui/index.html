@@ -1327,6 +1327,7 @@ body.mini-mode #mini-widget {
 
 <script src="./js/tauri-bridge.js"></script>
 <script src="./js/natural-language.js"></script>
+<script src="./js/sora-persona.js"></script>
 <script src="./js/telegram.js"></script>
 <script src="./js/storage.js"></script>
 <script src="./js/subjects.js"></script>
@@ -1489,28 +1490,33 @@ function playLofiPattern(bpm, rootHz) {
 
 function togglePlay() {
   Music.playing = !Music.playing;
+  const playBtn = document.getElementById('play-btn');
+  const vinyl = document.getElementById('vinyl');
+  const trackName = document.getElementById('track-name');
   if (Music.playing) {
     const t = TRACKS[Music.trackIndex];
     playLofiPattern(t.bpm, t.key);
-    document.getElementById('play-btn').textContent = '⏸';
-    document.getElementById('vinyl').classList.remove('paused');
-    document.getElementById('track-name').textContent = t.name;
+    if (playBtn) playBtn.textContent = '⏸';
+    if (vinyl) vinyl.classList.remove('paused');
+    if (trackName) trackName.textContent = t.name;
   } else {
     stopAllMusicNodes();
-    document.getElementById('play-btn').textContent = '▶';
-    document.getElementById('vinyl').classList.add('paused');
+    if (playBtn) playBtn.textContent = '▶';
+    if (vinyl) vinyl.classList.add('paused');
   }
 }
 
 function nextTrack() {
   Music.trackIndex = (Music.trackIndex + 1) % TRACKS.length;
   if (Music.playing) { const t=TRACKS[Music.trackIndex]; playLofiPattern(t.bpm,t.key); }
-  document.getElementById('track-name').textContent = TRACKS[Music.trackIndex].name;
+  const trackName = document.getElementById('track-name');
+  if (trackName) trackName.textContent = TRACKS[Music.trackIndex].name;
 }
 function prevTrack() {
   Music.trackIndex = (Music.trackIndex - 1 + TRACKS.length) % TRACKS.length;
   if (Music.playing) { const t=TRACKS[Music.trackIndex]; playLofiPattern(t.bpm,t.key); }
-  document.getElementById('track-name').textContent = TRACKS[Music.trackIndex].name;
+  const trackName = document.getElementById('track-name');
+  if (trackName) trackName.textContent = TRACKS[Music.trackIndex].name;
 }
 function setVolume(v) {
   if (Music.masterGain) Music.masterGain.gain.value = v / 100;
@@ -1742,7 +1748,9 @@ function checkStudyLimit(now) {
   }
 
   triggeredEvents.add(reminderKey);
-  const message = `🌙 Đã đến ${String(studyEndHour).padStart(2, '0')}:00 — giới hạn học đã đặt. Hãy nghỉ ngơi để mai tiếp tục nhé!`;
+  const message = globalThis.SoraPersona
+    ? globalThis.SoraPersona.studyLimitReminder(studyEndHour)
+    : `🌙 Anh ơi, đến ${String(studyEndHour).padStart(2, '0')}:00 rồi nè! Cất sách nghỉ ngơi để mai học tiếp nha 💜`;
   showToast('🌙', 'Đến giờ nghỉ học', message, 'warn', { notify: true });
   TelegramModule.sendReminder(message);
 }
@@ -1775,7 +1783,11 @@ function checkTriggers() {
           actionUrl: 'https://courses.uit.edu.vn',
           actionLabel: 'Mở Courses UIT',
         });
-        TelegramModule.sendReminder(`⏰ ${ev.start} có tiết ${ev.title}${loc}${noteLine}`);
+        TelegramModule.sendReminder(
+          globalThis.SoraPersona
+            ? globalThis.SoraPersona.classReminder(ev, minsLeft)
+            : `⏰ Anh ơi, còn ${minsLeft} phút nữa (${ev.start}) là tới tiết ${ev.title}${loc}${noteLine} rồi đó! Chuẩn bị đi học kẻo trễ nha 🌸`
+        );
       }
     } else if (isGeneralEvent) {
       const key30 = `${ev.id}_${dateStr}_event30`;
@@ -1785,7 +1797,11 @@ function checkTriggers() {
         const loc = ev.location ? ` • ${ev.location}` : '';
         const body = `Sắp đến lịch: ${ev.title} (${minsLeft} phút nữa • ${ev.start})${loc}`;
         showToast('📅', 'Sắp đến lịch', body, 'warn', { notify: true });
-        TelegramModule.sendReminder(`⏰ ${minsLeft} phút nữa: ${ev.title} lúc ${ev.start}${loc}`);
+        TelegramModule.sendReminder(
+          globalThis.SoraPersona
+            ? globalThis.SoraPersona.eventReminder(ev, minsLeft)
+            : `⏰ Nhắc nhẹ nè anh ơi! Còn ${minsLeft} phút nữa (${ev.start}) là tới lịch ${ev.title}${loc} rồi đó, đừng quên nha ✨`
+        );
       }
     } else {
       // Self-study / Deadline / Exam: remind right at start time
@@ -2675,6 +2691,7 @@ function applyModeMenuState(collapsed) {
 
 function toggleModeMenu() {
   const items = document.getElementById('mode-menu-items');
+  if (!items) return;
   const collapsed = !items.classList.contains('collapsed');
   applyModeMenuState(collapsed);
   try { localStorage.setItem('ls_mode_menu_collapsed', collapsed ? '1' : '0'); } catch(e) {}

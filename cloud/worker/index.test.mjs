@@ -126,6 +126,9 @@ test('natural messages create notes, dated tasks, and complete events without gu
     start: '14:00',
     end: '16:00',
     location: 'thư viện',
+    recur: 'none',
+    interval: 1,
+    until: '',
     needs: [],
     error: '',
   });
@@ -139,6 +142,9 @@ test('natural messages create notes, dated tasks, and complete events without gu
     start: '14:00',
     end: '16:00',
     location: 'phòng',
+    recur: 'none',
+    interval: 1,
+    until: '',
     needs: [],
     error: '',
   });
@@ -205,8 +211,94 @@ test('cloud bot carries an incomplete event request through a private follow-up'
     assert.equal(state.events[0].title, 'học Toán');
     assert.equal(state.events[0].date, '2026-12-16');
     assert.equal(state.events[0].location, 'thư viện');
+    assert.equal(state.events[0].recur, 'none');
     assert.equal('pendingNaturalRequest' in state, false);
     assert.equal(dbWrites.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('natural daily schedule asks for an end time and completes as a recurrence', async () => {
+  const now = new Date('2026-12-15T00:00:00+07:00');
+  const request = 'Sora thêm lời nhắc học NMLT vào 2g chiều mỗi ngày từ mai đến chủ nhật nhé';
+  const incomplete = testUtils.parseNaturalMessage(request, now);
+  assert.deepEqual(incomplete, {
+    intent: 'event',
+    title: 'học NMLT',
+    date: '2026-12-16',
+    start: '14:00',
+    end: '',
+    location: '',
+    recur: 'daily',
+    interval: 1,
+    until: '2026-12-20',
+    needs: ['endTime'],
+    error: '',
+  });
+
+  const completed = testUtils.parseNaturalMessage(`${request} 3g chiều`, now);
+  assert.equal(completed.intent, 'event');
+  assert.equal(completed.end, '15:00');
+  assert.equal(completed.recur, 'daily');
+  assert.equal(completed.until, '2026-12-20');
+  assert.deepEqual(completed.needs, []);
+
+  const complete = testUtils.parseNaturalMessage(
+    'Sora thêm lời nhắc học NMLT vào 2g chiều đến 3g chiều mỗi ngày từ mai đến Chủ nhật',
+    now
+  );
+  assert.equal(complete.title, 'học NMLT');
+  assert.equal(complete.start, '14:00');
+  assert.equal(complete.end, '15:00');
+  assert.equal(complete.recur, 'daily');
+  assert.equal(complete.until, '2026-12-20');
+  assert.deepEqual(complete.needs, []);
+});
+
+test('cloud bot asks for a recurring event end time before saving it', async () => {
+  const originalFetch = globalThis.fetch;
+  const sentMessages = [];
+  globalThis.fetch = async (_url, options) => {
+    sentMessages.push(JSON.parse(options.body).text);
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+  const env = {
+    DATA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+    DB: { prepare: () => ({ bind: () => ({ run: async () => {} }) }) },
+  };
+  const state = {
+    botToken: '123456:example_bot_token',
+    chatId: '123456789',
+    events: [],
+    tasks: [],
+    subjects: [],
+    tombstones: [],
+  };
+  const row = { last_update_id: 0 };
+  const update = (update_id, text) => ({
+    update_id,
+    message: { chat: { type: 'private', id: 123456789 }, text },
+  });
+
+  try {
+    await testUtils.handleAuthorizedUpdate(
+      update(1, 'Sora thêm lời nhắc học NMLT vào 2g chiều mỗi ngày từ 16/12/2026 đến chủ nhật nhé'),
+      row,
+      state,
+      env
+    );
+    assert.equal(state.events.length, 0);
+    assert.match(sentMessages[0], /giờ kết thúc/);
+
+    await testUtils.handleAuthorizedUpdate(update(2, '3g chiều'), row, state, env);
+    assert.equal(state.events.length, 1);
+    assert.equal(state.events[0].title, 'học NMLT');
+    assert.equal(state.events[0].start, '14:00');
+    assert.equal(state.events[0].end, '15:00');
+    assert.equal(state.events[0].recur, 'daily');
+    assert.equal(state.events[0].until, '2026-12-20');
+    assert.equal('pendingNaturalRequest' in state, false);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -215,7 +307,151 @@ test('cloud bot carries an incomplete event request through a private follow-up'
 test('natural today questions and plain conversation are classified safely', () => {
   const now = new Date('2026-12-15T00:00:00+07:00');
   assert.deepEqual(testUtils.parseNaturalMessage('Hôm nay có gì vậy?', now), { intent: 'today' });
-  assert.deepEqual(testUtils.parseNaturalMessage('Alo Sora', now), { intent: 'help' });
+  assert.deepEqual(
+    testUtils.parseNaturalMessage('Hôm nay có những việc gì zz', now),
+    { intent: 'today' }
+  );
+  assert.deepEqual(
+    testUtils.parseNaturalMessage('hôm nay có việc gì đã làm á', now),
+    { intent: 'completedToday' }
+  );
+  assert.deepEqual(testUtils.parseNaturalMessage('Alo Sora', now), {
+    intent: 'chat',
+    topic: 'greeting',
+  });
+  assert.deepEqual(testUtils.parseNaturalMessage('Bây giờ tao đi ngủ đây', now), {
+    intent: 'chat',
+    topic: 'goodnight',
+  });
+  assert.deepEqual(testUtils.parseNaturalMessage('Hôm nay anh mệt quá', now), {
+    intent: 'chat',
+    topic: 'tired',
+  });
+  assert.deepEqual(testUtils.parseNaturalMessage('Cảm ơn Sora nhiều nha', now), {
+    intent: 'chat',
+    topic: 'thanks',
+  });
+  assert.deepEqual(testUtils.parseNaturalMessage('Nhớ em quá trời', now), {
+    intent: 'chat',
+    topic: 'affection',
+  });
+  assert.deepEqual(testUtils.parseNaturalMessage('Sora làm được gì vậy?', now), {
+    intent: 'help',
+  });
+});
+
+test('natural Vietnamese supports buildings, flexible time ranges, notes, and clean word boundaries', () => {
+  const now = new Date('2026-12-15T00:00:00+07:00');
+  assert.deepEqual(
+    testUtils.parseNaturalMessage('Sora thêm lịch học NMLT ở tòa E ngày mai 8h đến 10h', now),
+    {
+      intent: 'event',
+      title: 'học NMLT',
+      date: '2026-12-16',
+      start: '08:00',
+      end: '10:00',
+      location: 'tòa E',
+      recur: 'none',
+      interval: 1,
+      until: '',
+      needs: [],
+      error: '',
+    }
+  );
+  assert.deepEqual(
+    testUtils.parseNaturalMessage('chiều mai 2h-4h học CTDL tại phòng B3.12 nha', now),
+    {
+      intent: 'event',
+      title: 'học CTDL',
+      date: '2026-12-16',
+      start: '14:00',
+      end: '16:00',
+      location: 'phòng B3.12',
+      recur: 'none',
+      interval: 1,
+      until: '',
+      needs: [],
+      error: '',
+    }
+  );
+  assert.deepEqual(
+    testUtils.parseNaturalMessage('Sora lên lịch học online thứ 6 19h-21h', now),
+    {
+      intent: 'event',
+      title: 'học online',
+      date: '2026-12-18',
+      start: '19:00',
+      end: '21:00',
+      location: '',
+      recur: 'none',
+      interval: 1,
+      until: '',
+      needs: [],
+      error: '',
+    }
+  );
+  assert.deepEqual(
+    testUtils.parseNaturalMessage('note lại cho tao cái này: học lại vòng lặp', now),
+    { intent: 'note', text: 'học lại vòng lặp' }
+  );
+  assert.deepEqual(
+    testUtils.parseNaturalMessage('Sora nhắc mình làm bài tập thứ 6', now),
+    { intent: 'task', text: 'làm bài tập', dueDate: '2026-12-18' }
+  );
+  assert.deepEqual(
+    testUtils.parseNaturalMessage('anh làm xong Nộp bài rồi nha', now),
+    { intent: 'done', ordinal: 0, query: 'Nộp bài' }
+  );
+});
+
+test('cloud bot answers agenda and completed-work questions in natural Vietnamese', async () => {
+  const originalFetch = globalThis.fetch;
+  const sentMessages = [];
+  globalThis.fetch = async (_url, options) => {
+    sentMessages.push(JSON.parse(options.body).text);
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+  const env = {
+    DATA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+    DB: { prepare: () => ({ bind: () => ({ run: async () => {} }) }) },
+  };
+  const state = {
+    botToken: '123456:example_bot_token',
+    chatId: '123456789',
+    events: [],
+    tasks: [
+      { id: 'todo', text: 'Nộp bài', done: false, dueDate: '' },
+      { id: 'done', text: 'Ôn bài', done: true, completedAt: Date.now() },
+    ],
+    subjects: [],
+    tombstones: [],
+  };
+  const row = { last_update_id: 0 };
+  const update = (update_id, text) => ({
+    update_id,
+    message: { chat: { type: 'private', id: 123456789 }, text },
+  });
+
+  try {
+    await testUtils.handleAuthorizedUpdate(
+      update(1, 'Hôm nay có những việc gì zz'),
+      row,
+      state,
+      env
+    );
+    await testUtils.handleAuthorizedUpdate(
+      update(2, 'hôm nay có việc gì đã làm á'),
+      row,
+      state,
+      env
+    );
+
+    assert.match(sentMessages[0], /Nộp bài/);
+    assert.match(sentMessages[1], /Hôm nay anh đã làm xong 1 việc/);
+    assert.match(sentMessages[1], /Ôn bài/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test('today messages greet in Vietnamese and only list matched course resources', () => {
@@ -256,9 +492,69 @@ test('today messages greet in Vietnamese and only list matched course resources'
   assert.doesNotMatch(messages[1], /Đi ngủ/);
 });
 
-test('cloud help explains private-note commands are unavailable in cloud mode', () => {
-  assert.match(testUtils.helpMessage(), /\/task <tên task>/);
-  assert.match(testUtils.helpMessage(), /không khả dụng trong chế độ cloud/);
+test('cloud greeting is warm, command-free, and explains private notes stay on desktop', () => {
+  const greeting = testUtils.helpMessage();
+  assert.match(greeting, /Sora đâyy/);
+  assert.match(greeting, /để yên trên máy/);
+  assert.doesNotMatch(greeting, /\/(?:today|task|done|event|add|notes)\b/);
+  assert.doesNotMatch(greeting, /câu lệnh|chế độ cloud|Hế lô/i);
+});
+
+test('cloud bot replies in warm Sora Honda voice for chat, scheduling, and natural completion', async () => {
+  const originalFetch = globalThis.fetch;
+  const sentMessages = [];
+  globalThis.fetch = async (_url, options) => {
+    sentMessages.push(JSON.parse(options.body).text);
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+  const env = {
+    DATA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+    DB: { prepare: () => ({ bind: () => ({ run: async () => {} }) }) },
+  };
+  const state = {
+    botToken: '123456:example_bot_token',
+    chatId: '123456789',
+    events: [],
+    tasks: [{ id: 'task-1', text: 'Nộp bài', done: false, dueDate: '' }],
+    subjects: [],
+    tombstones: [],
+  };
+  const row = { last_update_id: 0 };
+  const update = (update_id, text) => ({
+    update_id,
+    message: { chat: { type: 'private', id: 123456789 }, text },
+  });
+
+  try {
+    await testUtils.handleAuthorizedUpdate(
+      update(1, 'Sora thêm lịch học NMLT ở tòa E ngày 16/12/2026 8h đến 10h'),
+      row,
+      state,
+      env
+    );
+    await testUtils.handleAuthorizedUpdate(update(2, 'anh làm xong Nộp bài rồi nha'), row, state, env);
+    await testUtils.handleAuthorizedUpdate(update(3, 'Bây giờ tao đi ngủ đây'), row, state, env);
+    await testUtils.handleAuthorizedUpdate(update(4, 'note lại cho tao mua vở'), row, state, env);
+
+    assert.equal(state.events.length, 1);
+    assert.equal(state.events[0].location, 'tòa E');
+    assert.match(sentMessages[0], /học NMLT/);
+    assert.match(sentMessages[0], /tòa E/);
+    assert.match(sentMessages[0], /08:00–10:00/);
+    assert.doesNotMatch(sentMessages[0], /^✅ Đã thêm lịch:/);
+
+    assert.equal(state.tasks[0].done, true);
+    assert.match(sentMessages[1], /Nộp bài/);
+    assert.doesNotMatch(sentMessages[1], /^✅ Đã hoàn thành:/);
+
+    assert.match(sentMessages[2], /ngủ/i);
+    assert.doesNotMatch(sentMessages[2], /\/help/);
+
+    assert.match(sentMessages[3], /để yên trên máy/);
+    assert.doesNotMatch(sentMessages[3], /\/add/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test('health responses cannot be cached', async () => {
@@ -268,34 +564,30 @@ test('health responses cannot be cached', async () => {
   assert.equal(response.headers.get('cache-control'), 'no-store');
 });
 
-test('browser health requests show the landing page while API checks stay JSON', async () => {
+test('browser health requests show the multi-section landing page while API checks stay JSON', async () => {
   const { default: worker } = await import('./index.mjs');
   const rootResponse = await worker.fetch(new Request('https://worker.example/'), {});
   const rootHtml = await rootResponse.text();
   assert.equal(rootResponse.status, 200);
   assert.match(rootResponse.headers.get('content-security-policy'), /img-src 'self'/);
+  assert.match(rootResponse.headers.get('content-security-policy'), /script-src 'self'/);
   assert.match(rootHtml, /<link rel="icon" type="image\/jpeg" href="\/images\/sora-honda-favicon\.jpg">/);
+  assert.match(rootHtml, /id="intro"/);
+  assert.match(rootHtml, /id="features"/);
+  assert.match(rootHtml, /id="download"/);
+  assert.doesNotMatch(rootHtml, /chat-window|Hôm nay anh mệt quá/);
+  assert.match(rootHtml, /id="scroll-progress"/);
+  assert.match(rootHtml, /<script src="\/assets\/landing\.js" defer><\/script>/);
+  assert.match(rootHtml, /data-reveal/);
   assert.match(rootHtml, /Sora Honda · Cloud 24\/7/);
   assert.match(rootHtml, /Sora đang hoạt động/);
   assert.match(rootHtml, /\/images\/sora-honda-main\.jpg/);
+  assert.match(rootHtml, /\/images\/sora-honda-portrait\.png/);
   assert.match(rootHtml, /\/images\/sora-honda-detail-01\.jpg/);
   assert.match(rootHtml, /\/images\/sora-honda-detail-02\.jpg/);
   assert.match(rootHtml, /\/images\/sora-honda-detail-03\.jpg/);
   assert.match(rootHtml, /\/images\/sora-honda-detail-04\.jpg/);
-  assert.match(rootHtml, /class="status-avatar"/);
-  assert.match(rootHtml, /class="button-avatar"/);
-  assert.match(rootHtml, /class="sticker sticker-cloud"/);
-  assert.match(rootHtml, /class="sticker sticker-sync"/);
-  assert.match(rootHtml, /class="sticker sticker-privacy"/);
-  assert.equal((rootHtml.match(/class="photo photo-main"/g) || []).length, 1);
-  assert.match(rootHtml, /photo-main\{isolation:isolate;width:100%;height:100%;aspect-ratio:auto/);
-  assert.match(rootHtml, /photo-main img\{width:100%;height:100%;object-fit:contain/);
-  assert.match(rootHtml, /photo-main\{isolation:isolate;width:100%;height:100%;aspect-ratio:auto;border:1px solid #0000000d;background:linear-gradient\(145deg,#fff1e8,#ffe3ec\)/);
-  assert.match(rootHtml, /photo-main img\{width:100%;height:100%;object-fit:contain;object-position:center;mix-blend-mode:multiply\}/);
-  assert.match(rootHtml, /sticker-sync\{--sticker-angle:-7deg;top:10px;right:10px/);
-  assert.match(rootHtml, /animation:slow-float 6s ease-in-out infinite/);
-  assert.match(rootHtml, /@keyframes sticker-wiggle/);
-  assert.match(rootHtml, /translateY\(-4px\)/);
+  assert.match(rootHtml, /https:\/\/github\.com\/Sora-techOS\/velodesk\/releases\/latest/);
   assert.match(rootHtml, /prefers-reduced-motion:reduce/);
 
   const browserResponse = await worker.fetch(new Request('https://worker.example/health', {
@@ -315,10 +607,10 @@ test('browser health requests show the landing page while API checks stay JSON',
   assert.deepEqual(await apiResponse.json(), { ok: true });
 });
 
-test('image requests are served by the Worker static assets binding', async () => {
+test('image and asset requests are served by the Worker static assets binding', async () => {
   const { default: worker } = await import('./index.mjs');
   const imageRequest = new Request('https://worker.example/images/sora-honda-main.jpg');
-  const response = await worker.fetch(imageRequest, {
+  const imageResponse = await worker.fetch(imageRequest, {
     ASSETS: {
       fetch: async (request) => {
         assert.equal(request.url, imageRequest.url);
@@ -327,9 +619,22 @@ test('image requests are served by the Worker static assets binding', async () =
     },
   });
 
-  assert.equal(response.status, 200);
-  assert.equal(response.headers.get('content-type'), 'image/jpeg');
-  assert.equal(await response.text(), 'image data');
+  assert.equal(imageResponse.status, 200);
+  assert.equal(imageResponse.headers.get('content-type'), 'image/jpeg');
+  assert.equal(await imageResponse.text(), 'image data');
+
+  const scriptRequest = new Request('https://worker.example/assets/landing.js');
+  const scriptResponse = await worker.fetch(scriptRequest, {
+    ASSETS: {
+      fetch: async (request) => {
+        assert.equal(request.url, scriptRequest.url);
+        return new Response('console.log("ok")', { headers: { 'content-type': 'application/javascript' } });
+      },
+    },
+  });
+
+  assert.equal(scriptResponse.status, 200);
+  assert.equal(scriptResponse.headers.get('content-type'), 'application/javascript');
 });
 
 test('evening report includes completed tasks and finished events with Sora voice', () => {

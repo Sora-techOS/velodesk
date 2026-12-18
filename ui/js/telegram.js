@@ -91,18 +91,17 @@ const TelegramModule = {
     if (config.cloudUrl) {
       try {
         await window.electronAPI.configureTelegram('', '');
+      } catch (error) {
+        this.setStatus(error.message || 'Không thể tắt polling cục bộ khi dùng Worker.');
+      }
+      this.startCloudRefresh();
+      try {
         await this.syncCloudState(false);
-        if (!this.cloudRefreshTimer) {
-          this.cloudRefreshTimer = setInterval(
-            () => this.syncCloudState(false),
-            CLOUD_REFRESH_INTERVAL_MS
-          );
-        }
         this.setStatus(this.cloudSettingsPersistenceWarning
           ? `Sora đang chạy 24/7 trên Worker. ${this.cloudSettingsPersistenceWarning}`
           : 'Sora đang chạy 24/7 trên Worker và dữ liệu đã đồng bộ.');
       } catch (error) {
-        this.setStatus(error.message || 'Không thể kết nối Worker đồng bộ.');
+        this.setStatus(error.message || 'Không thể kết nối Worker đồng bộ; sẽ tự thử lại sau 10 giây.');
       }
       return;
     }
@@ -505,7 +504,8 @@ const TelegramModule = {
     });
     if (!events.length && !completedTasks.length) return '';
 
-    const lines = ['Sora đâyy, tổng kết hôm nay nè 🌙'];
+    const persona = globalThis.SoraPersona;
+    const lines = [persona ? persona.eveningIntro() : 'Sora đâyy, mình tổng kết một ngày của anh nè 🌙'];
     if (completedTasks.length) {
       lines.push('', `✅ Hôm nay anh đã làm xong ${completedTasks.length} việc:`);
       completedTasks.slice(0, 12).forEach((task) => lines.push(`• ${task.text}`));
@@ -519,7 +519,7 @@ const TelegramModule = {
       });
       if (events.length > 12) lines.push(`… và ${events.length - 12} lịch khác.`);
     }
-    lines.push('', 'Chúc anh ngủ ngon 🌙');
+    lines.push('', persona ? persona.eveningClosing() : 'Hôm nay anh vất vả rồi! Tắt máy nghỉ ngơi sớm thôi nha. Chúc anh ngủ ngon 🌙💜');
     const message = lines.join('\n');
     return message.length > 3800 ? `${message.slice(0, 3780)}\n… Nội dung đã được rút gọn.` : message;
   },
@@ -571,13 +571,19 @@ const TelegramModule = {
 
   buildAgendaMessage(now, events, tasks) {
     const today = fmtDate(now);
+    const persona = globalThis.SoraPersona;
     const summary = [
       events.length ? `${events.length} lịch` : '',
       tasks.length ? `${tasks.length} việc cần làm` : '',
     ].filter(Boolean).join(' và ');
+    const intro = persona
+      ? persona.agendaIntro(this.formatVietnameseDate(now), summary)
+      : [
+          `Sora đâyy, hôm nay là ${this.formatVietnameseDate(now)} nè 🌸`,
+          summary ? `Hôm nay anh có ${summary} đó, nhớ sắp xếp thời gian nha!` : 'Hôm nay anh rảnh rang luôn, chưa có lịch hay việc nào gấp hết á ✨',
+        ];
     const lines = [
-      `Sora đâyy, hôm nay là ${this.formatVietnameseDate(now)}.`,
-      summary ? `Hôm nay anh có ${summary}.` : 'Hôm nay chưa có lịch hay việc cần làm.',
+      ...intro,
       '',
       `📅 Lịch trong ngày (${events.length}):`,
     ];
@@ -591,7 +597,7 @@ const TelegramModule = {
       });
       if (events.length > 12) lines.push(`… và ${events.length - 12} lịch khác.`);
     } else {
-      lines.push('• Không có lịch trong ngày.');
+      lines.push('• Hôm nay không có lịch nào cả.');
     }
 
     lines.push('', `📌 Việc cần xử lý (${tasks.length}):`);
@@ -608,8 +614,9 @@ const TelegramModule = {
       });
       if (tasks.length > 12) lines.push(`… và ${tasks.length - 12} việc khác.`);
     } else {
-      lines.push('• Không có task cần xử lý.');
+      lines.push('• Chưa có việc nào cần xử lý.');
     }
+    lines.push('', persona ? persona.agendaClosing(Boolean(events.length || tasks.length)) : 'Cố lên nha anh 💜');
     return this.limitTelegramMessage(lines);
   },
 
@@ -626,7 +633,8 @@ const TelegramModule = {
     });
     if (!courses.length) return '';
 
-    const lines = ['Đây là những tài nguyên có thể sử dụng trong ngày hôm nay:', ''];
+    const persona = globalThis.SoraPersona;
+    const lines = [persona ? persona.resourcesIntro() : 'Đây là những tài nguyên có thể sử dụng trong ngày hôm nay nè 📚', ''];
     courses.slice(0, 10).forEach((subject) => {
       const code = subject.code ? ` (${subject.code})` : '';
       lines.push(`• ${subject.name}${code}`);
@@ -748,22 +756,22 @@ const TelegramModule = {
   },
 
   notesMessage(pageArgument = '') {
+    const persona = globalThis.SoraPersona;
     const notes = this.getPendingNotes();
-    if (!notes.length) return 'Không có ghi chú nào đang chờ xử lý.';
+    if (!notes.length) return persona.validationError('notesEmpty');
     const pageText = (pageArgument || '').trim();
-    if (pageText && !/^\d+$/.test(pageText)) return 'Cú pháp: /notes [trang].';
+    if (pageText && !/^\d+$/.test(pageText)) return persona.validationError('notesUsage');
     const page = pageText ? Number(pageText) : 1;
-    if (!Number.isSafeInteger(page) || page < 1) return 'Cú pháp: /notes [trang].';
+    if (!Number.isSafeInteger(page) || page < 1) return persona.validationError('notesUsage');
     const start = (page - 1) * 10;
     const visibleNotes = notes.slice(start, start + 10);
-    if (!visibleNotes.length) return 'Không tìm thấy trang ghi chú đó.';
-    const lines = [`📝 Ghi chú chưa xử lý (${notes.length}) · Trang ${page}:`];
+    if (!visibleNotes.length) return persona.validationError('notesPageMissing');
+    const lines = [`📝 Ghi chú em đang giữ cho anh (${notes.length}) · Trang ${page}:`];
     visibleNotes.forEach((note, index) => {
       const text = note.text.replace(/\s+/g, ' ').trim();
       lines.push(`${start + index + 1}. ${text.length > 180 ? `${text.slice(0, 177)}…` : text}`);
     });
-    if (start + 10 < notes.length) lines.push(`… xem tiếp bằng /notes ${page + 1}.`);
-    lines.push('', '/taskfromnote <số> [hạn] [| môn]', '/eventfromnote <số> <ngày> <bắt đầu> <kết thúc> <địa điểm> [| môn]');
+    if (start + 10 < notes.length) lines.push(`… còn nữa ở trang ${page + 1} nha anh!`);
     return lines.join('\n');
   },
 
@@ -862,11 +870,40 @@ const TelegramModule = {
   },
 
   parseNaturalMessage(text) {
-    return window.SoraNaturalLanguage.parseNaturalMessage(text, {
+    return globalThis.SoraNaturalLanguage.parseNaturalMessage(text, {
       today: fmtDate(new Date()),
       parseDate: (value) => this.parseEventDate(value),
       parseTime: (value) => this.parseEventTime(value),
     });
+  },
+
+  foldForMatch(value) {
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase()
+      .trim();
+  },
+
+  matchPendingTasks(pending, query) {
+    const needle = this.foldForMatch(query);
+    if (!needle) return [];
+    const indexed = pending.map((task, index) => ({
+      task,
+      ordinal: index + 1,
+      folded: this.foldForMatch(task.text),
+    }));
+    const exact = indexed.filter((item) => item.folded === needle);
+    if (exact.length) return exact;
+    return indexed.filter((item) => item.folded.includes(needle) || (item.folded.length >= 3 && needle.includes(item.folded)));
+  },
+
+  shouldMergePending(followUp) {
+    return followUp.intent === 'fallback'
+      || followUp.intent === 'help'
+      || (followUp.intent === 'event' && Array.isArray(followUp.needs) && followUp.needs.length > 0);
   },
 
   async handleCommand(payload) {
@@ -874,6 +911,7 @@ const TelegramModule = {
     const lastUpdateId = Number(localStorage.getItem(this.updateIdKey) || '-1');
     if (payload.updateId <= lastUpdateId) return;
 
+    const persona = globalThis.SoraPersona;
     let messageText = (payload.argument || '').trim();
     let cancelledPendingRequest = false;
     if (payload.command !== 'message') {
@@ -884,7 +922,7 @@ const TelegramModule = {
       if (pending.expiresAt > Date.now()) {
         if (/^(?:hủy|huy|thôi|thoi|bỏ qua|bo qua)[.! ]*$/i.test(messageText)) {
           cancelledPendingRequest = true;
-        } else if (this.parseNaturalMessage(messageText).intent === 'help') {
+        } else if (this.shouldMergePending(this.parseNaturalMessage(messageText))) {
           messageText = `${pending.text} ${messageText}`.trim();
         }
       }
@@ -892,28 +930,19 @@ const TelegramModule = {
 
     let response;
     if (payload.command === 'help') {
-      response = [
-        'Em là Sora, đây là những lệnh cần thiết <3.',
-        'Anh có thể nhắn tự nhiên, ví dụ: “Sora ghi chú mua sữa”, “Sora nhắc mình nộp bài thứ Sáu”, “Sora lên lịch học Toán ngày mai 14:00–16:00 ở thư viện”, hoặc “Hôm nay có gì?”.',
-        '/today — Xem lịch, việc và tài liệu theo môn hôm nay',
-        '/add <ghi chú> — Ghi nhanh vào khung Ghi chú',
-        '/notes [trang] — Xem ghi chú chưa xử lý',
-        '/task <tên task> — Thêm việc cần làm',
-        '/taskfromnote <số> [hạn] [| môn] — Chuyển ghi chú thành task',
-        '/event <ngày> <giờ bắt đầu> <giờ kết thúc> <tên> | <địa điểm>',
-        '/eventfromnote <số> <ngày> <bắt đầu> <kết thúc> <địa điểm> [| môn]',
-        '/done <số thứ tự> — Hoàn thành một việc chưa xong',
-        '🌙 Sora gửi bản tin đầu ngày lúc 05:30 và tổng kết cuối ngày lúc 23:00 khi có thông tin.',
-      ].join('\n');
+      response = persona.greeting({ cloudMode: false });
     } else if (payload.command === 'today') {
       response = this.todayMessage();
+      if (!response || !response.length) response = persona.emptyAgenda();
     } else if (payload.command === 'add') {
       const text = (payload.argument || '').trim();
-      if (!text || text.length > 1000) {
-        response = 'Cú pháp: /add <ghi chú> (tối đa 1000 ký tự).';
+      if (!text) {
+        response = persona.validationError('addUsage');
+      } else if (text.length > 1000) {
+        response = persona.validationError('noteLength');
       } else {
         addNote(text);
-        response = `📝 Đã lưu ghi chú: ${text}\nDùng /notes để chuyển ghi chú thành task hoặc event.`;
+        response = persona.noteSaved(text, payload.updateId);
       }
     } else if (payload.command === 'notes') {
       response = this.notesMessage(payload.argument);
@@ -921,15 +950,15 @@ const TelegramModule = {
       const parsed = this.parseTaskFromNoteInput(payload.argument);
       if (parsed.error) {
         response = parsed.error === 'date'
-          ? 'Hạn không hợp lệ. Dùng DD/MM, DD/MM/YYYY hoặc YYYY-MM-DD.'
-          : 'Cú pháp: /taskfromnote <số> [hạn] [| môn].';
+          ? persona.validationError('dueDate')
+          : persona.validationError('taskFromNoteUsage');
       } else {
         const note = this.getPendingNotes()[parsed.noteNumber - 1];
         const subject = parsed.subjectName ? this.findSubject(parsed.subjectName) : null;
         if (!note) {
-          response = 'Không tìm thấy ghi chú đó. Dùng /notes để xem số thứ tự.';
+          response = persona.validationError('noteNotFound');
         } else if (parsed.subjectName && !subject) {
-          response = 'Không tìm thấy môn học đó trong Tủ Môn Học.';
+          response = persona.validationError('subjectNotFound');
         } else {
           State.tasks.push({
             id: uid(),
@@ -944,41 +973,44 @@ const TelegramModule = {
           markNoteProcessed(note.id, 'task');
           saveToStorage();
           renderTasks();
-          response = `✅ Đã chuyển ghi chú thành task: ${note.text}`;
+          response = persona.noteToTask(note.text);
         }
       }
     } else if (payload.command === 'task') {
       const text = (payload.argument || '').trim();
-      if (!text || text.length > 250) {
-        response = 'Cú pháp: /task <tên task> (tối đa 250 ký tự).';
+      if (!text) {
+        response = persona.validationError('taskUsage');
+      } else if (text.length > 250) {
+        response = persona.validationError('taskLength');
       } else {
-        State.tasks.push({ id: uid(), text, done: false, diff: 0, dueDate: '', subjectId: '', createdAt: Date.now() });
+        const task = { id: uid(), text, done: false, diff: 0, dueDate: '', subjectId: '', createdAt: Date.now() };
+        State.tasks.push(task);
         saveToStorage();
         renderTasks();
-        response = `✅ Đã thêm việc: ${text}`;
+        response = persona.taskAdded(task, payload.updateId);
       }
     } else if (payload.command === 'eventfromnote') {
       const parsed = this.parseEventFromNoteInput(payload.argument);
-      const errors = {
-        format: 'Cú pháp: /eventfromnote <số> <ngày> <bắt đầu> <kết thúc> <địa điểm> [| môn].',
-        date: 'Ngày không hợp lệ. Dùng DD/MM, DD/MM/YYYY hoặc YYYY-MM-DD.',
-        time: 'Giờ không hợp lệ. Dùng 22g30, 22h30 hoặc 22:30.',
-        order: 'Giờ kết thúc phải sau giờ bắt đầu.',
-        location: 'Địa điểm không hợp lệ hoặc dài hơn 100 ký tự.',
-      };
       if (parsed.error) {
-        response = errors[parsed.error] || errors.format;
+        const errorKey = {
+          format: 'eventFromNoteUsage',
+          date: 'date',
+          time: 'time',
+          order: 'order',
+          location: 'location',
+        }[parsed.error] || 'eventFromNoteUsage';
+        response = persona.validationError(errorKey);
       } else {
         const note = this.getPendingNotes()[parsed.noteNumber - 1];
         const subject = parsed.subjectName ? this.findSubject(parsed.subjectName) : null;
         if (!note) {
-          response = 'Không tìm thấy ghi chú đó. Dùng /notes để xem số thứ tự.';
+          response = persona.validationError('noteNotFound');
         } else if (note.text.length > 250) {
-          response = 'Ghi chú dài hơn giới hạn tiêu đề sự kiện 250 ký tự; hãy rút gọn ghi chú trong ứng dụng trước.';
+          response = persona.validationError('noteTitleLength');
         } else if (parsed.subjectName && !subject) {
-          response = 'Không tìm thấy môn học đó trong Tủ Môn Học.';
+          response = persona.validationError('subjectNotFound');
         } else {
-          State.events.push({
+          const newEvent = {
             id: uid(),
             title: note.text,
             date: parsed.date,
@@ -997,7 +1029,8 @@ const TelegramModule = {
             subjectName: subject ? subject.name : '',
             subjectCode: subject ? (subject.code || '') : '',
             sourceNoteId: note.id,
-          });
+          };
+          State.events.push(newEvent);
           State.viewDate = new Date(`${parsed.date}T00:00:00`);
           State.miniCalDate = new Date(State.viewDate);
           markNoteProcessed(note.id, 'event');
@@ -1006,25 +1039,24 @@ const TelegramModule = {
           renderMiniCal();
           updateWorkload();
           updateUpcoming();
-          const subjectLabel = subject ? ` · ${subject.name}` : '';
-          response = `✅ Đã chuyển ghi chú thành lịch: ${parsed.date} · ${parsed.start}–${parsed.end} ${note.text} · ${parsed.location}${subjectLabel}`;
+          response = persona.noteToEvent(newEvent, subject ? subject.name : '');
         }
       }
     } else if (payload.command === 'event') {
       const event = this.parseEventInput(payload.argument);
       if (event.error) {
-        const errors = {
-          format: 'Cú pháp: /event <ngày> <giờ bắt đầu> <giờ kết thúc> <tên> | <địa điểm>.',
-          date: 'Ngày không hợp lệ. Dùng DD/MM, DD/MM/YYYY hoặc YYYY-MM-DD.',
-          time: 'Giờ không hợp lệ. Dùng 22g30, 22h30 hoặc 22:30.',
-          order: 'Giờ kết thúc phải sau giờ bắt đầu.',
-          title: 'Bạn cần nhập tên sự kiện.',
-          location: 'Bạn cần thêm địa điểm sau dấu |, ví dụ | E34.',
-          length: 'Tên sự kiện tối đa 250 ký tự; địa điểm tối đa 100 ký tự.',
-        };
-        response = errors[event.error] || errors.format;
+        const errorKey = {
+          format: 'eventUsage',
+          date: 'date',
+          time: 'time',
+          order: 'order',
+          title: 'title',
+          location: 'location',
+          length: 'eventLength',
+        }[event.error] || 'eventUsage';
+        response = persona.validationError(errorKey);
       } else {
-        State.events.push({
+        const newEvent = {
           id: uid(),
           title: event.title,
           date: event.date,
@@ -1039,7 +1071,8 @@ const TelegramModule = {
           diff: 2,
           note: '',
           source: 'manual',
-        });
+        };
+        State.events.push(newEvent);
         State.viewDate = new Date(`${event.date}T00:00:00`);
         State.miniCalDate = new Date(State.viewDate);
         saveToStorage();
@@ -1047,8 +1080,7 @@ const TelegramModule = {
         renderMiniCal();
         updateWorkload();
         updateUpcoming();
-        const location = event.location ? ` · ${event.location}` : '';
-        response = `✅ Đã thêm lịch: ${event.date} · ${event.start}–${event.end} ${event.title}${location}`;
+        response = persona.eventAdded(newEvent, payload.updateId);
       }
     } else if (payload.command === 'done') {
       const ordinalText = (payload.argument || '').trim();
@@ -1056,43 +1088,43 @@ const TelegramModule = {
       const ordinal = /^\d+$/.test(ordinalText) ? Number(ordinalText) : 0;
       const task = ordinal > 0 ? pending[ordinal - 1] : null;
       if (!task) {
-        response = 'Không tìm thấy việc đó. Dùng /today để xem số thứ tự, rồi /done <số>.';
+        response = persona.validationError('taskNotFound');
       } else {
         setTaskCompletion(task, true);
         saveToStorage();
         renderTasks();
-        response = `✅ Đã hoàn thành: ${task.text}`;
+        response = persona.taskDone(task, payload.updateId);
       }
     } else if (payload.command === 'message') {
       const natural = cancelledPendingRequest
         ? { intent: 'cancel' }
         : this.parseNaturalMessage(messageText);
       if (natural.intent === 'cancel') {
-        response = 'Đã hủy yêu cầu đang chờ nhé.';
+        response = persona.cancelled();
       } else if (natural.intent === 'note') {
         if (!natural.text) {
           if (messageText.length <= 1000) {
             this.pendingNaturalRequest = { text: messageText, expiresAt: Date.now() + 10 * 60 * 1000 };
           }
-          response = 'Anh muốn Sora ghi chú nội dung gì? Anh gửi tiếp nội dung trong 10 phút nhé (hoặc nhắn “hủy”).';
+          response = persona.missingNoteText();
         } else if (natural.text.length > 1000) {
-          response = 'Ghi chú tối đa 1000 ký tự.';
+          response = persona.validationError('noteLength');
         } else {
           addNote(natural.text);
-          response = `📝 Sora đã ghi chú: ${natural.text}\nDùng /notes để xem hoặc chuyển ghi chú thành task/lịch.`;
+          response = persona.noteSaved(natural.text, payload.updateId);
         }
       } else if (natural.intent === 'task') {
         if (natural.error === 'date') {
-          response = 'Ngày hạn chưa hợp lệ. Hãy dùng ngày như 18/12 hoặc 2026-12-18.';
+          response = persona.validationError('dueDate');
         } else if (natural.error === 'length') {
-          response = 'Tên việc tối đa 250 ký tự.';
+          response = persona.validationError('taskLength');
         } else if (!natural.text) {
           if (messageText.length <= 1000) {
             this.pendingNaturalRequest = { text: messageText, expiresAt: Date.now() + 10 * 60 * 1000 };
           }
-          response = 'Anh muốn Sora nhắc việc gì? Anh gửi tiếp nội dung trong 10 phút nhé (hoặc nhắn “hủy”).';
+          response = persona.missingTaskText();
         } else {
-          State.tasks.push({
+          const task = {
             id: uid(),
             text: natural.text,
             done: false,
@@ -1100,20 +1132,46 @@ const TelegramModule = {
             dueDate: natural.dueDate,
             subjectId: '',
             createdAt: Date.now(),
-          });
+          };
+          State.tasks.push(task);
           saveToStorage();
           renderTasks();
-          response = `✅ Đã thêm việc: ${natural.text}${natural.dueDate ? ` · hạn ${natural.dueDate}` : ''}`;
+          response = persona.taskAdded(task, payload.updateId);
+        }
+      } else if (natural.intent === 'done') {
+        const pending = State.tasks.filter((task) => !task.done);
+        if (natural.ordinal > 0) {
+          const task = pending[natural.ordinal - 1];
+          if (!task) {
+            response = persona.validationError('taskNotFound');
+          } else {
+            setTaskCompletion(task, true);
+            saveToStorage();
+            renderTasks();
+            response = persona.taskDone(task, payload.updateId);
+          }
+        } else {
+          const matches = this.matchPendingTasks(pending, natural.query);
+          if (matches.length === 1) {
+            setTaskCompletion(matches[0].task, true);
+            saveToStorage();
+            renderTasks();
+            response = persona.taskDone(matches[0].task, payload.updateId);
+          } else if (matches.length > 1) {
+            response = persona.ambiguousTasks(matches);
+          } else {
+            response = persona.validationError('taskNotFound');
+          }
         }
       } else if (natural.intent === 'event') {
         if (natural.error === 'date') {
-          response = 'Ngày chưa hợp lệ. Hãy dùng ngày như 18/12 hoặc 2026-12-18.';
+          response = persona.validationError('date');
         } else if (natural.error === 'time') {
-          response = 'Giờ chưa rõ. Hãy dùng dạng 14:00–16:00 hoặc 14g–16g.';
+          response = persona.validationError('time');
         } else if (natural.error === 'order') {
-          response = 'Giờ kết thúc phải sau giờ bắt đầu.';
+          response = persona.validationError('order');
         } else if (natural.error === 'length') {
-          response = 'Tên lịch tối đa 250 ký tự và địa điểm tối đa 100 ký tự.';
+          response = persona.validationError('eventLength');
         } else if (natural.needs.length) {
           if (messageText.length <= 1000) {
             this.pendingNaturalRequest = { text: messageText, expiresAt: Date.now() + 10 * 60 * 1000 };
@@ -1122,10 +1180,12 @@ const TelegramModule = {
             ? 'ngày'
             : natural.needs.includes('time')
               ? 'giờ bắt đầu và giờ kết thúc'
-              : 'tên lịch';
-          response = `Sora chưa thêm lịch vì còn thiếu ${missing}. Anh gửi tiếp thông tin trong 10 phút nhé; ví dụ: “Sora lên lịch học Toán ngày mai 14:00–16:00 ở thư viện”. Nhắn “hủy” để bỏ.`;
+              : natural.needs.includes('endTime')
+                ? 'giờ kết thúc'
+                : 'tên lịch';
+          response = persona.missingEventDetail(missing);
         } else {
-          State.events.push({
+          const newEvent = {
             id: uid(),
             title: natural.title,
             date: natural.date,
@@ -1133,14 +1193,15 @@ const TelegramModule = {
             end: natural.end,
             color: 'ev-teal',
             category: 'event',
-            recur: 'none',
-            interval: 1,
-            until: '',
+            recur: natural.recur,
+            interval: natural.interval,
+            until: natural.until,
             location: natural.location,
             diff: 2,
             note: '',
             source: 'manual',
-          });
+          };
+          State.events.push(newEvent);
           State.viewDate = new Date(`${natural.date}T00:00:00`);
           State.miniCalDate = new Date(State.viewDate);
           saveToStorage();
@@ -1148,16 +1209,23 @@ const TelegramModule = {
           renderMiniCal();
           updateWorkload();
           updateUpcoming();
-          response = `✅ Đã thêm lịch: ${natural.date} · ${natural.start}–${natural.end} ${natural.title}${natural.location ? ` · ${natural.location}` : ''}`;
+          response = persona.eventAdded(newEvent, payload.updateId);
         }
       } else if (natural.intent === 'today') {
         response = this.todayMessage();
-        if (!response) response = 'Hôm nay chưa có lịch hay việc nào để báo anh.';
+        if (!response || !response.length) response = persona.emptyAgenda();
+      } else if (natural.intent === 'completedToday') {
+        response = this.buildEveningDigest();
+        if (!response) response = persona.emptyCompletedToday();
+      } else if (natural.intent === 'help') {
+        response = persona.greeting({ cloudMode: false });
+      } else if (natural.intent === 'chat') {
+        response = persona.chatReply(natural.topic, payload.updateId);
       } else {
-        response = 'Em là Sora đây 💜 Anh có thể nhắn tự nhiên để ghi chú, thêm việc, lên lịch hoặc hỏi “Hôm nay có gì?”. Gửi /help để xem thêm.';
+        response = persona.chatReply('fallback', payload.updateId);
       }
     } else {
-      response = 'Không nhận diện được lệnh. Gửi /help để xem hướng dẫn.';
+      response = persona.validationError('unknownCommand');
     }
 
     const responses = Array.isArray(response) ? response : [response];
@@ -1167,3 +1235,5 @@ const TelegramModule = {
     localStorage.setItem(this.updateIdKey, String(payload.updateId));
   },
 };
+
+globalThis.TelegramModule = TelegramModule;

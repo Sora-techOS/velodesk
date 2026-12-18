@@ -79,7 +79,8 @@ function stampCloudChanges(key, items, type, now) {
 function saveToStorage() {
   try {
     const cloudEnabled = Boolean(localStorage.getItem('ls_telegram_cloud_url'));
-    const cloudSyncSuppressed = window.TelegramModule && window.TelegramModule.suppressCloudSync;
+    const telegramModule = globalThis.TelegramModule;
+    const cloudSyncSuppressed = Boolean(telegramModule && telegramModule.suppressCloudSync);
     if (cloudEnabled && !cloudSyncSuppressed) {
       const now = Date.now();
       stampCloudChanges('ls_events', State.events, 'events', now);
@@ -91,8 +92,8 @@ function saveToStorage() {
     localStorage.setItem('ls_tasks', JSON.stringify(State.tasks));
     localStorage.setItem('ls_notes', JSON.stringify(State.notes));
     localStorage.setItem('ls_subjects', JSON.stringify(State.subjects));
-    if (cloudEnabled && !cloudSyncSuppressed && window.TelegramModule) {
-      window.TelegramModule.scheduleCloudSync();
+    if (cloudEnabled && !cloudSyncSuppressed && telegramModule && typeof telegramModule.scheduleCloudSync === 'function') {
+      telegramModule.scheduleCloudSync();
     }
   } catch (e) {}
 }
@@ -151,7 +152,7 @@ const StorageBackup = {
   exportJson() {
     const payload = {
       app: 'VeloDesk',
-      version: '2.0.0',
+      version: '2.3.8',
       exportedAt: new Date().toISOString(),
       events: State.events,
       tasks: State.tasks,
