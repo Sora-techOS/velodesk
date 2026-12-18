@@ -1,7 +1,7 @@
 
 # VeloDesk
 
-**VeloDesk v2.4.0 — Rust Edition** is a lightweight desktop planner built with Tauri v2 and Rust with dual **Dark Glass** and **Sora Pastel** themes. It brings your timetable, study tasks, quick notes, and focus tools together in one app.
+**VeloDesk v2.5.0 — Rust Edition (Sora Honda Edition)** is a lightweight desktop planner built with Tauri v2 and Rust with **Sora Night (Tanabata Glass)** and **Sora Day (Blush Pastel)** themes plus 4 switchable Sora Honda wallpapers (`Tanabata`, `Blush`, `Mùa đông`, `Bàn học`). It brings your timetable, study tasks, quick notes, and focus tools together in one app.
 
 ## Features
 
