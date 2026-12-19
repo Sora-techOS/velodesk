@@ -3,14 +3,36 @@
 /* =====================================================
    STATE & STORAGE MODULE (js/storage.js)
    ===================================================== */
+function createEmptyExerciseBank() {
+  return { chapters: [], items: [], customSubjects: [] };
+}
+
+function normalizeExerciseBank(raw) {
+  const empty = createEmptyExerciseBank();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return empty;
+  return {
+    chapters: Array.isArray(raw.chapters)
+      ? raw.chapters.filter((ch) => ch && typeof ch.id === 'string' && typeof ch.name === 'string')
+      : [],
+    items: Array.isArray(raw.items)
+      ? raw.items.filter((ex) => ex && typeof ex.id === 'string' && typeof ex.title === 'string')
+      : [],
+    customSubjects: Array.isArray(raw.customSubjects)
+      ? raw.customSubjects.filter((s) => s && typeof s.id === 'string' && typeof s.name === 'string')
+      : [],
+  };
+}
+
 const State = {
   now: new Date(),
   viewDate: new Date(),
   view: 'week',
+  mainView: 'calendar',
   events: [],
   tasks: [],
   notes: [],
   subjects: [],
+  exercises: createEmptyExerciseBank(),
   editingEventId: null,
   selectedColor: 'ev-purple',
   selectedCategory: 'event',
@@ -92,6 +114,7 @@ function saveToStorage() {
     localStorage.setItem('ls_tasks', JSON.stringify(State.tasks));
     localStorage.setItem('ls_notes', JSON.stringify(State.notes));
     localStorage.setItem('ls_subjects', JSON.stringify(State.subjects));
+    localStorage.setItem('ls_exercises', JSON.stringify(normalizeExerciseBank(State.exercises)));
     if (cloudEnabled && !cloudSyncSuppressed && telegramModule && typeof telegramModule.scheduleCloudSync === 'function') {
       telegramModule.scheduleCloudSync();
     }
@@ -107,11 +130,13 @@ function loadFromStorage() {
       ? notes.filter((note) => note && typeof note.id === 'string' && typeof note.text === 'string')
       : [];
     State.subjects = JSON.parse(localStorage.getItem('ls_subjects') || '[]');
+    State.exercises = normalizeExerciseBank(JSON.parse(localStorage.getItem('ls_exercises') || 'null'));
   } catch (e) {
     State.events = [];
     State.tasks = [];
     State.notes = [];
     State.subjects = [];
+    State.exercises = createEmptyExerciseBank();
   }
 }
 
@@ -152,12 +177,13 @@ const StorageBackup = {
   exportJson() {
     const payload = {
       app: 'VeloDesk',
-      version: '2.6.0',
+      version: '2.7.0',
       exportedAt: new Date().toISOString(),
       events: State.events,
       tasks: State.tasks,
       notes: State.notes,
       subjects: State.subjects,
+      exercises: normalizeExerciseBank(State.exercises),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -181,7 +207,8 @@ const StorageBackup = {
           !Array.isArray(data.events) &&
           !Array.isArray(data.tasks) &&
           !Array.isArray(data.notes) &&
-          !Array.isArray(data.subjects)
+          !Array.isArray(data.subjects) &&
+          !(data.exercises && typeof data.exercises === 'object')
         ) {
           showToast('⚠️', 'File không hợp lệ', 'Không đúng định dạng sao lưu .json.', 'warn');
           return;
@@ -194,15 +221,19 @@ const StorageBackup = {
           );
         }
         if (Array.isArray(data.subjects)) State.subjects = data.subjects;
+        if (data.exercises && typeof data.exercises === 'object') {
+          State.exercises = normalizeExerciseBank(data.exercises);
+        }
         saveToStorage();
         renderCalendar();
         renderMiniCal();
         renderTasks();
         renderNotes();
         SubjectsModule.render();
+        if (typeof ExerciseBank !== 'undefined') ExerciseBank.render();
         updateWorkload();
         updateUpcoming();
-        showToast('📥', 'Đã khôi phục dữ liệu', 'Lịch, Tasks và Tủ Môn Học đã được nhập.', 'success');
+        showToast('📥', 'Đã khôi phục dữ liệu', 'Lịch, Tasks, Tủ Môn Học và Kho bài tập đã được nhập.', 'success');
       } catch (err) {
         showToast('⚠️', 'Lỗi đọc file', 'File .json bị lỗi cú pháp.', 'warn');
       }

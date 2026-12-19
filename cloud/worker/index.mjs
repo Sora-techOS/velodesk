@@ -485,7 +485,7 @@ function statusPageResponse() {
     <section id="intro" class="hero-section">
       <div class="hero-card">
         <div class="hero-copy" data-reveal>
-          <div class="eyebrow">VeloDesk v2.4.0 · Tauri Rust &amp; Cloud Bot</div>
+          <div class="eyebrow">VeloDesk v2.7.0 · Tauri Rust &amp; Cloud Bot</div>
           <h1>Lịch học của bạn,<br><span>luôn sẵn sàng.</span></h1>
           <p class="hero-intro">Không gian sắp xếp thời khóa biểu UIT, Tủ Môn Học và công việc hàng ngày trên Windows — đồng bộ 24/7 với Telegram Bot ngay cả khi máy tính đã tắt.</p>
           <div class="status">
@@ -556,8 +556,8 @@ function statusPageResponse() {
         <article class="feature-card" data-reveal style="--d:210ms">
           <div class="card-copy">
             <small>04 / Study Locker</small>
-            <h3>Tủ Môn Học &amp; Mini-Mode</h3>
-            <p>Lưu sẵn link Courses UIT, NotebookLM và ghi chú giảng viên; bấm một nút để mở toàn bộ tài liệu và thu gọn app thành thanh nổi.</p>
+            <h3>Tủ Môn Học &amp; Kho bài tập KaTeX</h3>
+            <p>Lưu sẵn link Courses UIT, NotebookLM, ghi chú giảng viên và Kho bài tập KaTeX 3 tầng (Môn → Chương → Bài tập) kèm thanh nổi Mini-Mode.</p>
           </div>
           <span class="feature-tag">Thanh nổi always-on-top</span>
         </article>
@@ -592,7 +592,7 @@ function statusPageResponse() {
             <p>Tải bản cài đặt mới nhất cho Windows x64 từ GitHub Releases. Cài trong vài giây, tự động đồng bộ lịch học và công việc với Telegram Bot bất cứ khi nào mở máy.</p>
             <div class="spec-pills">
               <span>Windows 10 / 11 (x64)</span>
-              <span>VeloDesk v2.4.0</span>
+              <span>VeloDesk v2.7.0</span>
               <span>Tauri v2 · Rust</span>
             </div>
             <div class="dl-actions">
@@ -1179,6 +1179,132 @@ function normalizeExtractedExams(rawPayload, { now = new Date(), subjects = [], 
   return { added, skipped, conflicts };
 }
 
+function queuePendingNote(state, text, nowMs = Date.now()) {
+  if (!Array.isArray(state.pendingNotes)) state.pendingNotes = [];
+  const note = {
+    id: crypto.randomUUID(),
+    text: cleanString(String(text || '').trim(), 1000),
+    createdAt: nowMs,
+  };
+  if (!note.text) return null;
+  state.pendingNotes.push(note);
+  if (state.pendingNotes.length > 100) {
+    state.pendingNotes = state.pendingNotes.slice(-100);
+  }
+  return note;
+}
+
+function normalizeExtractedStudyPhoto(
+  rawPayload,
+  {
+    now = new Date(),
+    subjects = [],
+    existingEvents = [],
+    existingTasks = [],
+    existingPendingNotes = [],
+    caption = '',
+    nowMs = Date.now(),
+  } = {}
+) {
+  const captionFold = foldForMatch(caption);
+  const preferNote = /(?:^|\s)(?:note|ghi chu|luu lai|ghi lai)(?=$|\s)/.test(captionFold);
+  const preferTask = /(?:^|\s)(?:task|viec|bai tap|btvn|nhac|deadline)(?=$|\s)/.test(captionFold);
+
+  const examResult = normalizeExtractedExams(rawPayload, {
+    now,
+    subjects,
+    existingEvents,
+    nowMs,
+  });
+
+  const rawTasks = rawPayload && Array.isArray(rawPayload.tasks) ? rawPayload.tasks : [];
+  const rawNotes = rawPayload && Array.isArray(rawPayload.notes) ? rawPayload.notes : [];
+
+  const addedTasks = [];
+  const addedNotes = [];
+  let skipped = examResult.skipped;
+
+  const isDupTask = (text, dueDate, pool) => {
+    const f = foldForMatch(text);
+    return pool.some((t) => {
+      if (!t || t.done) return false;
+      const tf = foldForMatch(t.text || '');
+      return tf === f && (!dueDate || !t.dueDate || t.dueDate === dueDate);
+    });
+  };
+  const isDupNote = (text, pool) => {
+    const f = foldForMatch(text);
+    return pool.some((n) => n && foldForMatch(n.text || '') === f);
+  };
+
+  const pushTaskItem = (item) => {
+    const rawText = cleanString(String(typeof item === 'string' ? item : (item.text || item.title || '')).replace(/\s+/g, ' ').trim(), 250);
+    if (!rawText) return;
+    const rawCode = typeof item === 'object' ? cleanString(String(item.subjectCode || item.code || '').trim(), 64) : '';
+    const matchedSubject = findSubject({ title: rawText, subjectCode: rawCode }, subjects);
+    const dueDate = typeof item === 'object' && item.dueDate
+      ? (parseExamDateWithRollover(String(item.dueDate), now) || '')
+      : '';
+    const diffNum = typeof item === 'object' && Number.isFinite(Number(item.diff))
+      ? Math.max(0, Math.min(5, Math.round(Number(item.diff))))
+      : 3;
+
+    let text = rawText;
+    if (matchedSubject && !globalThis.SoraNaturalLanguage.matchesSubjectText(text, matchedSubject)) {
+      const tag = matchedSubject.code ? matchedSubject.code.split(/[.\s_-]/)[0] : matchedSubject.name;
+      text = cleanString(`${tag}: ${text}`, 250);
+    }
+    if (isDupTask(text, dueDate, existingTasks) || isDupTask(text, dueDate, addedTasks)) {
+      skipped += 1;
+      return;
+    }
+    addedTasks.push({
+      id: crypto.randomUUID(),
+      text,
+      done: false,
+      diff: diffNum,
+      dueDate,
+      subjectId: matchedSubject ? matchedSubject.id : '',
+      createdAt: nowMs,
+      updatedAt: nowMs,
+    });
+  };
+
+  const pushNoteItem = (item) => {
+    const rawText = cleanString(String(typeof item === 'string' ? item : (item.text || item.content || item.title || '')).trim(), 950);
+    if (!rawText) return;
+    if (isDupNote(rawText, existingPendingNotes) || isDupNote(rawText, addedNotes)) {
+      skipped += 1;
+      return;
+    }
+    addedNotes.push({
+      id: crypto.randomUUID(),
+      text: rawText,
+      createdAt: nowMs,
+    });
+  };
+
+  if (preferNote && !rawNotes.length && rawTasks.length) {
+    rawTasks.slice(0, 10).forEach((item) => {
+      const text = typeof item === 'string' ? item : `${item.text || item.title || ''}${item.dueDate ? ` (hạn ${item.dueDate})` : ''}`;
+      pushNoteItem(text);
+    });
+  } else if (preferTask && !rawTasks.length && rawNotes.length) {
+    rawNotes.slice(0, 10).forEach((item) => pushTaskItem(item));
+  } else {
+    rawTasks.slice(0, 15).forEach(pushTaskItem);
+    rawNotes.slice(0, 5).forEach(pushNoteItem);
+  }
+
+  return {
+    addedEvents: examResult.added,
+    addedTasks,
+    addedNotes,
+    skipped,
+    conflicts: examResult.conflicts,
+  };
+}
+
 async function extractExamsFromImage(image, caption, env, now = new Date(), subjects = []) {
   const parts = localDateParts(now);
   const today = dateKey(parts);
@@ -1191,19 +1317,20 @@ async function extractExamsFromImage(image, caption, env, now = new Date(), subj
     : '';
   const prompt = [
     `Hôm nay là ${today} (năm ${parts.year}, múi giờ UTC+7).`,
-    'Đọc toàn bộ lịch thi, lịch kiểm tra, lịch học hoặc lịch hẹn xuất hiện trong ảnh này (thường là ảnh chụp bảng lịch thi/lịch học đại học UIT hoặc thông báo bằng tiếng Việt).',
-    caption ? `Ghi chú kèm theo của người dùng: "${caption}".` : '',
+    'Phân tích ảnh học tập này (có thể là bảng lịch thi/lịch học UIT, ảnh chụp bài tập/đề lab/slide BTVN/deadline, hoặc ảnh bảng trắng/slide ghi chú công thức/quy định môn học).',
+    caption ? `Ghi chú kèm theo của người dùng (ưu tiên làm theo ý định này): "${caption}".` : '',
     subjectHints,
     'Chỉ trả về DUY NHẤT một JSON object hợp lệ theo cấu trúc:',
-    '{"exams":[{"kind":"exam hoặc event","title":"Tên môn / sự kiện đúng chính tả tiếng Việt","subjectCode":"Mã môn/mã lớp chính xác nếu có (VD IT001.R11.VMTN)","date":"YYYY-MM-DD","start":"HH:MM","end":"HH:MM","location":"Phòng/Tòa/Địa điểm nếu có","shift":"Ca 1..4 nếu có"}]}',
+    '{"exams":[{"kind":"exam hoặc event","title":"Tên môn / sự kiện đúng chính tả tiếng Việt","subjectCode":"Mã môn/mã lớp nếu có","date":"YYYY-MM-DD","start":"HH:MM","end":"HH:MM","location":"Phòng/Tòa nếu có","shift":"Ca 1..4 nếu có"}],"tasks":[{"text":"Tóm tắt ngắn gọn yêu cầu bài tập / việc cần làm","subjectCode":"Mã môn nếu có","dueDate":"YYYY-MM-DD hoặc rỗng","diff":3}],"notes":[{"text":"Tóm tắt gọn các ý chính/công thức/quy định cần nhớ trong ảnh"}]}',
     'Quy tắc QUAN TRỌNG:',
-    '- Chỉ trích xuất những lịch có thật trong ảnh, tuyệt đối không bịa thêm.',
-    '- ĐỌC KỸ NGÀY THI (DD/MM/YYYY) ở dòng dưới, TUYỆT ĐỐI KHÔNG nhầm con số thứ trong tuần (VD "Thứ 2, 04/01/2027" là ngày 2027-01-04 chứ KHÔNG phải 2027-01-02; "Thứ 6, 08/01/2027" là ngày 2027-01-08 chứ KHÔNG phải 2027-01-06). Tự kiểm tra lại thứ trong tuần khớp với ngày!',
-    '- ĐỌC KỸ GIỜ BẮT ĐẦU VÀ GIỜ KẾT THÚC ĐƯỢC IN TRONG ẢNH (chú ý dòng giờ chữ nhỏ/mờ ngay dưới chữ Ca 1/2/3/4, ví dụ "09:30 - 11:30" thì PHẢI ghi start="09:30", end="11:30", tuyệt đối không rút gọn thành 11:00).',
-    '- Chỉ dùng giờ mặc định theo Ca (Ca 1: 07:30-09:30, Ca 2: 09:30-11:30, Ca 3: 13:30-15:30, Ca 4: 15:30-17:30) khi trong ảnh KHÔNG in bất kỳ con số giờ nào.',
-    '- Đặt kind="exam" nếu là lịch thi, kiểm tra, cuối kỳ, giữa kỳ, midterm, final, vấn đáp; đặt kind="event" nếu là lịch học bù, lịch họp hay sự kiện thường.',
+    '- Chỉ trích xuất nội dung có thật trong ảnh, tuyệt đối không bịa thêm.',
+    '- Mục "exams": dành cho lịch thi, kiểm tra, lịch học bù, lịch họp, thuyết trình CÓ ngày và giờ/ca cụ thể. Đặt kind="exam" cho thi/kiểm tra/midterm/final/vấn đáp; kind="event" cho lịch thường.',
+    '- ĐỌC KỸ NGÀY THI (DD/MM/YYYY) ở dòng dưới, TUYỆT ĐỐI KHÔNG nhầm con số thứ trong tuần (VD "Thứ 2, 04/01/2027" là 2027-01-04; "Thứ 6, 08/01/2027" là 2027-01-08).',
+    '- ĐỌC KỸ GIỜ BẮT ĐẦU VÀ GIỜ KẾT THÚC ĐƯỢC IN TRONG ẢNH (chú ý dòng giờ nhỏ/mờ ngay dưới chữ Ca 1/2/3/4, ví dụ "09:30 - 11:30" thì PHẢI ghi start="09:30", end="11:30"). Chỉ dùng mặc định Ca 1: 07:30-09:30, Ca 2: 09:30-11:30, Ca 3: 13:30-15:30, Ca 4: 15:30-17:30 khi ảnh KHÔNG in giờ.',
+    '- Mục "tasks": dành cho bài tập về nhà (BTVN), đề lab, bài cần nộp, yêu cầu làm bài, deadline KHÔNG có khung giờ ngồi phòng thi. Viết súc tích, rõ bài nào/chương nào, kèm dueDate nếu thấy hạn nộp và ước lượng độ khó diff từ 1 đến 5.',
+    '- Mục "notes": dành cho slide kiến thức, công thức, đề bài tập chi tiết cần lưu lại, quy định giảng viên, dàn ý cần ghi chú (hoặc khi người dùng ghi chú thích "note"/"ghi chú"). Nếu ảnh có công thức toán học (phân số, tích phân, giới hạn, ma trận, mũ/chỉ số...), hãy viết bằng LaTeX chuẩn trong $...$ hoặc $$...$$ (escape \\\\ hợp lệ trong JSON) để hiển thị đẹp bằng KaTeX. Không lặp lại nội dung đã đưa vào exams hoặc tasks.',
     '- Nếu ảnh chỉ ghi ngày/tháng (VD 28/12 hoặc 05/01), tự điền năm gần nhất sắp tới dựa trên hôm nay.',
-    '- Nếu ảnh không chứa ngày giờ lịch rõ ràng, trả về {"exams":[]}.',
+    '- Nếu ảnh mờ hoặc không có thông tin học tập/lịch/việc/ghi chú nào, trả về {"exams":[],"tasks":[],"notes":[]}.',
   ].filter(Boolean).join('\n');
 
   let hasProvider = false;
@@ -1215,7 +1342,7 @@ async function extractExamsFromImage(image, caption, env, now = new Date(), subj
           messages: [
             {
               role: 'system',
-              content: 'You are an accurate Vietnamese academic exam schedule OCR extractor. Always respond with strict JSON only, no markdown commentary.',
+              content: 'You are an accurate Vietnamese university study assistant and OCR extractor. Always respond with strict JSON only, no markdown commentary.',
             },
             {
               role: 'user',
@@ -1225,14 +1352,14 @@ async function extractExamsFromImage(image, caption, env, now = new Date(), subj
               ],
             },
           ],
-          max_tokens: 1200,
+          max_tokens: 1400,
           temperature: 0.1,
         });
         const content = typeof result === 'string'
           ? result
           : (result?.response ?? result?.choices?.[0]?.message?.content ?? result);
         const parsed = extractJsonPayload(content);
-        if (parsed && (Array.isArray(parsed) || Array.isArray(parsed.exams))) {
+        if (parsed && (Array.isArray(parsed) || Array.isArray(parsed.exams) || Array.isArray(parsed.tasks) || Array.isArray(parsed.notes))) {
           return { ok: true, payload: parsed };
         }
       } catch {
@@ -1267,7 +1394,7 @@ async function extractExamsFromImage(image, caption, env, now = new Date(), subj
         const data = await geminiRes.json();
         const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
         const parsed = extractJsonPayload(text);
-        if (parsed && (Array.isArray(parsed) || Array.isArray(parsed.exams))) {
+        if (parsed && (Array.isArray(parsed) || Array.isArray(parsed.exams) || Array.isArray(parsed.tasks) || Array.isArray(parsed.notes))) {
           return { ok: true, payload: parsed };
         }
       }
@@ -2067,24 +2194,54 @@ async function handleAuthorizedUpdate(update, row, state, env) {
           photoReply = extracted.unavailable ? persona.photoAiUnavailable() : persona.photoReadFailed();
         } else {
           const today = dateKey(localDateParts(new Date(now)));
-          const { added, skipped, conflicts } = normalizeExtractedExams(extracted.payload, {
+          const {
+            addedEvents,
+            addedTasks,
+            addedNotes,
+            skipped,
+            conflicts,
+          } = normalizeExtractedStudyPhoto(extracted.payload, {
             now: new Date(now),
             subjects: state.subjects || [],
             existingEvents: state.events || [],
+            existingTasks: state.tasks || [],
+            existingPendingNotes: state.pendingNotes || [],
+            caption: imageDescriptor.caption,
             nowMs: now,
           });
-          if (!added.length && !skipped) {
+          if (!addedEvents.length && !addedTasks.length && !addedNotes.length && !skipped) {
             photoReply = persona.photoNoExamsFound();
           } else {
-            if (added.length) {
+            if (addedEvents.length) {
               if (!Array.isArray(state.events)) state.events = [];
-              state.events.push(...added);
+              state.events.push(...addedEvents);
+            }
+            if (addedTasks.length) {
+              if (!Array.isArray(state.tasks)) state.tasks = [];
+              state.tasks.push(...addedTasks);
+            }
+            if (addedNotes.length) {
+              if (!Array.isArray(state.pendingNotes)) state.pendingNotes = [];
+              state.pendingNotes.push(...addedNotes);
+              if (state.pendingNotes.length > 100) state.pendingNotes = state.pendingNotes.slice(-100);
+            }
+            if (addedEvents.length || addedTasks.length || addedNotes.length) {
               state.lastPhotoBatch = {
-                ids: added.map((ev) => ev.id),
+                ids: addedEvents.map((ev) => ev.id),
+                eventIds: addedEvents.map((ev) => ev.id),
+                taskIds: addedTasks.map((t) => t.id),
+                noteIds: addedNotes.map((n) => n.id),
                 expiresAt: now + 10 * 60 * 1000,
               };
             }
-            photoReply = persona.examsAddedFromPhoto({ added, skipped, conflicts, today });
+            photoReply = persona.photoStudySummary({
+              addedEvents,
+              addedTasks,
+              addedNotes,
+              skipped,
+              conflicts,
+              today,
+            });
           }
         }
       }
@@ -2103,6 +2260,7 @@ async function handleAuthorizedUpdate(update, row, state, env) {
   let messageText = parsed.argument;
   let cancelledPendingRequest = false;
   let undoPhotoCount = 0;
+  let undoPhotoLabel = 'mục';
   let photoCorrection = null;
   if (parsed.command !== 'message') {
     delete state.pendingNaturalRequest;
@@ -2123,17 +2281,35 @@ async function handleAuthorizedUpdate(update, row, state, env) {
     } else if (
       isCancelPhrase
       && state.lastPhotoBatch
-      && Array.isArray(state.lastPhotoBatch.ids)
       && Number(state.lastPhotoBatch.expiresAt) > now
     ) {
-      const idSet = new Set(state.lastPhotoBatch.ids);
-      const before = (state.events || []).length;
-      state.events = (state.events || []).filter((ev) => !idSet.has(ev.id));
-      undoPhotoCount = before - state.events.length;
-      if (undoPhotoCount > 0) {
-        if (!Array.isArray(state.tombstones)) state.tombstones = [];
-        idSet.forEach((id) => state.tombstones.push({ type: 'events', id, updatedAt: now }));
+      const evIds = new Set(state.lastPhotoBatch.eventIds || state.lastPhotoBatch.ids || []);
+      const taskIds = new Set(state.lastPhotoBatch.taskIds || []);
+      const noteIds = new Set(state.lastPhotoBatch.noteIds || []);
+      if (!Array.isArray(state.tombstones)) state.tombstones = [];
+
+      let removedEv = 0;
+      let removedTask = 0;
+      let removedNote = 0;
+      if (evIds.size) {
+        const before = (state.events || []).length;
+        state.events = (state.events || []).filter((ev) => !evIds.has(ev.id));
+        removedEv = before - state.events.length;
+        if (removedEv > 0) evIds.forEach((id) => state.tombstones.push({ type: 'events', id, updatedAt: now }));
       }
+      if (taskIds.size) {
+        const before = (state.tasks || []).length;
+        state.tasks = (state.tasks || []).filter((t) => !taskIds.has(t.id));
+        removedTask = before - state.tasks.length;
+        if (removedTask > 0) taskIds.forEach((id) => state.tombstones.push({ type: 'tasks', id, updatedAt: now }));
+      }
+      if (noteIds.size) {
+        const before = (state.pendingNotes || []).length;
+        state.pendingNotes = (state.pendingNotes || []).filter((n) => !noteIds.has(n.id));
+        removedNote = before - state.pendingNotes.length;
+      }
+      undoPhotoCount = removedEv + removedTask + removedNote;
+      undoPhotoLabel = removedEv && !removedTask && !removedNote ? 'exam' : 'mục';
       delete state.lastPhotoBatch;
     } else if (!isCancelPhrase) {
       const quickParsed = parseNaturalMessage(messageText, new Date(now));
@@ -2221,11 +2397,21 @@ async function handleAuthorizedUpdate(update, row, state, env) {
     if (natural.intent === 'photoCorrection') {
       response = [persona.photoBatchUpdated(natural.correction)];
     } else if (natural.intent === 'undoPhoto') {
-      response = [persona.photoUndoDone(natural.count)];
+      response = [persona.photoUndoDone(natural.count, undoPhotoLabel)];
     } else if (natural.intent === 'cancel') {
       response = [persona.cancelled()];
     } else if (natural.intent === 'note') {
-      response = [persona.cloudNoteUnavailable()];
+      if (!natural.text) {
+        if (messageText.length <= 1000) {
+          state.pendingNaturalRequest = { text: messageText, expiresAt: now + 10 * 60 * 1000 };
+        }
+        response = [persona.missingNoteText()];
+      } else if (natural.text.length > 1000) {
+        response = [persona.validationError('noteLength')];
+      } else {
+        queuePendingNote(state, natural.text, now);
+        response = [persona.cloudNoteQueued(natural.text)];
+      }
     } else if (natural.intent === 'task') {
       if (natural.error === 'date') {
         response = [persona.validationError('dueDate')];
@@ -2460,7 +2646,10 @@ async function handleApi(request, env, cors) {
       const { row, state } = await loadState(env);
       if (!row || !state) return jsonResponse({ error: 'Cloud bot is not configured.' }, 409, cors);
       const merged = await saveSnapshot(env, snapshot, state);
-      return jsonResponse({ ok: true, snapshot: merged }, 200, cors);
+      return jsonResponse({
+        ok: true,
+        snapshot: { ...merged, pendingNotes: state.pendingNotes || [] },
+      }, 200, cors);
     } catch {
       return jsonResponse({ error: 'Could not sync data.' }, 400, cors);
     }
@@ -2474,7 +2663,34 @@ async function handleApi(request, env, cors) {
       tasks: state.tasks || [],
       subjects: state.subjects || [],
       tombstones: state.tombstones || [],
+      pendingNotes: state.pendingNotes || [],
     }, 200, cors);
+  }
+
+  if (path === '/api/notes/ack' && request.method === 'POST') {
+    let input;
+    try {
+      input = await readJson(request);
+    } catch {
+      return jsonResponse({ error: 'Invalid request.' }, 400, cors);
+    }
+    const ids = Array.isArray(input?.ids)
+      ? input.ids.map((id) => cleanId(id)).filter(Boolean).slice(0, 200)
+      : [];
+    const { row, state } = await loadState(env);
+    if (!row || !state) return jsonResponse({ error: 'Cloud bot is not configured.' }, 409, cors);
+    if (ids.length && Array.isArray(state.pendingNotes) && state.pendingNotes.length) {
+      const ackSet = new Set(ids);
+      const before = state.pendingNotes.length;
+      state.pendingNotes = state.pendingNotes.filter((n) => n && !ackSet.has(n.id));
+      if (state.pendingNotes.length !== before) {
+        const sealed = await encryptPayload(state, env);
+        await env.DB.prepare(
+          'UPDATE bot_state SET ciphertext = ?, nonce = ?, updated_at = ? WHERE id = 1'
+        ).bind(sealed.ciphertext, sealed.nonce, Date.now()).run();
+      }
+    }
+    return jsonResponse({ ok: true, remaining: (state.pendingNotes || []).length }, 200, cors);
   }
 
   if (path === '/api/send' && request.method === 'POST') {
@@ -2647,6 +2863,7 @@ export const testUtils = {
   localDateParts,
   mergeSnapshots,
   normalizeExtractedExams,
+  normalizeExtractedStudyPhoto,
   parseCommand,
   parseEventInput,
   parseEventDate,

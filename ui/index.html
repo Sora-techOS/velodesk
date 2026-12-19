@@ -19,6 +19,7 @@ try {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./vendor/katex/katex.min.css">
 
 <style>
 /* ==================== ROOT VARIABLES — SORA NIGHT (TANABATA GLASS) ==================== */
@@ -919,12 +920,6 @@ html, body {
 .exam-radar-meta { font-size: 0.67rem; color: var(--text-muted); margin-top: 3px; font-variant-numeric: tabular-nums; }
 .exam-radar-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 6px; }
 .exam-radar-tasks { font-size: 0.62rem; color: var(--text-soft); }
-.exam-study-btn {
-  background: rgba(52, 211, 153, 0.14); border: 1px solid rgba(52, 211, 153, 0.32);
-  color: var(--accent3); border-radius: 7px; padding: 2px 8px; cursor: pointer;
-  font-size: 0.62rem; font-family: inherit; font-weight: 700; transition: all 0.15s;
-}
-.exam-study-btn:hover { background: var(--accent3); color: #0f172a; }
 .exam-radar-empty {
   font-size: 0.69rem; color: var(--text-muted); line-height: 1.45;
   padding: 6px 2px 2px;
@@ -981,12 +976,6 @@ html, body {
 .subj-warn-pill { font-size: 0.6rem; padding: 2px 6px; border-radius: 99px; background: rgba(244, 63, 94, 0.16); color: var(--accent-danger); font-weight: 700; }
 .subj-meta-pill { font-size: 0.6rem; padding: 2px 6px; border-radius: 99px; background: var(--bg-glass); color: var(--text-muted); font-weight: 600; }
 .subj-links { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 8px; }
-.subj-start-btn {
-  background: rgba(52, 211, 153, 0.15); border: 1px solid rgba(52, 211, 153, 0.4);
-  color: var(--accent3); border-radius: 8px; padding: 4px 9px; cursor: pointer;
-  font-size: 0.67rem; font-family: inherit; font-weight: 700; transition: all 0.15s;
-}
-.subj-start-btn:hover { background: var(--accent3); color: #fff; }
 .subj-link-btn {
   background: rgba(139, 92, 246, 0.12); border: 1px solid rgba(139, 92, 246, 0.26);
   color: var(--accent); border-radius: 8px; padding: 4px 9px; cursor: pointer;
@@ -1041,13 +1030,13 @@ body.mini-mode #mini-widget {
 .suggest-title { font-size: 0.8rem; font-weight: 700; color: var(--text-main); }
 .suggest-time { font-size: 0.7rem; color: var(--text-soft); margin-top: 2px; }
 
-#modal-overlay, #suggest-modal-overlay, #subject-modal-overlay, #telegram-modal-overlay, #note-event-modal-overlay {
+#modal-overlay, #suggest-modal-overlay, #subject-modal-overlay, #telegram-modal-overlay, #note-event-modal-overlay, #exercise-modal-overlay {
   position: fixed; inset: 0; z-index: 105;
   background: var(--modal-backdrop); backdrop-filter: blur(8px);
   display: flex; align-items: center; justify-content: center;
   opacity: 0; pointer-events: none; transition: opacity 0.2s ease; padding: 16px;
 }
-#modal-overlay.open, #suggest-modal-overlay.open, #subject-modal-overlay.open, #telegram-modal-overlay.open, #note-event-modal-overlay.open {
+#modal-overlay.open, #suggest-modal-overlay.open, #subject-modal-overlay.open, #telegram-modal-overlay.open, #note-event-modal-overlay.open, #exercise-modal-overlay.open {
   opacity: 1; pointer-events: all;
 }
 .modal-box {
@@ -1062,7 +1051,8 @@ body.mini-mode #mini-widget {
 #suggest-modal-overlay.open .modal-box,
 #subject-modal-overlay.open .modal-box,
 #telegram-modal-overlay.open .modal-box,
-#note-event-modal-overlay.open .modal-box {
+#note-event-modal-overlay.open .modal-box,
+#exercise-modal-overlay.open .modal-box {
   transform: translateY(0) scale(1);
 }
 .modal-title {
@@ -1136,6 +1126,38 @@ body.mini-mode #mini-widget {
   position: fixed; bottom: 18px; right: 18px;
   z-index: 200; display: flex; flex-direction: column-reverse; gap: 8px; pointer-events: none;
 }
+#update-banner {
+  position: fixed; bottom: 18px; left: 18px; z-index: 210;
+  width: 318px; max-width: calc(100vw - 36px);
+  padding: 13px 14px; border-radius: 15px;
+  background: var(--modal-bg); border: 1px solid var(--accent);
+  box-shadow: 0 18px 42px rgba(10, 12, 24, 0.48), 0 0 0 1px rgba(139, 92, 246, 0.18);
+  backdrop-filter: blur(20px);
+  opacity: 0; transform: translateY(14px); transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#update-banner.open { opacity: 1; transform: translateY(0); }
+#update-banner[hidden] { display: none; }
+.update-banner-head { display: flex; align-items: center; gap: 8px; }
+.update-banner-title { font-size: 0.8rem; font-weight: 750; color: var(--text-main); }
+.update-banner-desc { font-size: 0.7rem; color: var(--text-soft); margin-top: 4px; line-height: 1.45; }
+.update-progress-wrap {
+  height: 5px; border-radius: 99px; background: var(--bg-glass);
+  margin-top: 9px; overflow: hidden;
+}
+.update-progress-fill {
+  height: 100%; width: 0%; border-radius: 99px;
+  background: var(--accent-grad); transition: width 0.2s ease;
+}
+.update-banner-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.update-banner-actions .btn-save { flex: 1; padding: 7px 12px; font-size: 0.74rem; }
+.update-banner-actions .btn-cancel { padding: 7px 11px; font-size: 0.72rem; }
+.brand-pill { cursor: pointer; position: relative; }
+#brand-update-dot {
+  position: absolute; top: 3px; right: 3px; width: 7px; height: 7px;
+  border-radius: 50%; background: var(--accent3);
+  box-shadow: 0 0 8px var(--accent3);
+}
+#brand-update-dot[hidden] { display: none; }
 .toast {
   background: var(--modal-bg); border: 1px solid var(--border-hover); border-radius: 14px;
   padding: 11px 14px; min-width: 250px; max-width: 315px; box-shadow: var(--shadow);
@@ -1158,6 +1180,298 @@ body.mini-mode #mini-widget {
 .toast-action-btn:hover { background: var(--accent); color: #fff; }
 @keyframes slideIn { from { transform: translateX(110%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
 @keyframes slideOut { from { transform: translateX(0); opacity: 1; } to { transform: translateX(110%); opacity: 0; } }
+
+/* ==================== WORKSPACE SWITCHER & 3-TIER KATEX EXERCISE BANK ==================== */
+.workspace-switcher {
+  display: inline-flex; align-items: center; gap: 3px; padding: 3px;
+  background: var(--bg-glass); border: 1px solid var(--border);
+  border-radius: 11px; flex-shrink: 0;
+}
+.ws-tab-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 26px; padding: 0 10px; border: none; border-radius: 8px;
+  background: transparent; color: var(--text-soft);
+  font-family: inherit; font-size: 0.71rem; font-weight: 650;
+  cursor: pointer; white-space: nowrap; transition: all 0.2s;
+}
+.ws-tab-btn:hover { color: var(--text-main); }
+.ws-tab-btn.active {
+  background: var(--accent-grad); color: #fff;
+  box-shadow: 0 3px 10px var(--accent-glow);
+}
+.ws-tab-badge {
+  font-size: 0.59rem; font-weight: 750; padding: 1px 6px; border-radius: 99px;
+  background: rgba(255, 255, 255, 0.16); color: inherit;
+}
+.ws-tab-btn.active .ws-tab-badge { background: rgba(255, 255, 255, 0.24); color: #fff; }
+
+#calendar-view, #exercise-bank-view {
+  display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden;
+}
+#calendar-view[hidden], #exercise-bank-view[hidden] { display: none; }
+#main-area.exercises-mode.glass-panel {
+  background: var(--panel-bg);
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+}
+
+/* Exercise Bank Header */
+#ex-header {
+  padding: 9px 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  border-bottom: 1px solid var(--border); background: var(--panel-header);
+  flex-shrink: 0;
+}
+.ex-header-title {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 0.84rem; font-weight: 750; color: var(--text-main); white-space: nowrap;
+}
+.ex-stat-pill {
+  font-size: 0.64rem; font-weight: 700; padding: 2px 8px; border-radius: 99px;
+  background: rgba(94, 234, 212, 0.14); border: 1px solid rgba(94, 234, 212, 0.3);
+  color: var(--accent3); font-variant-numeric: tabular-nums;
+}
+#ex-search-input {
+  flex: 1; min-width: 140px; max-width: 240px;
+  height: 30px; padding: 0 10px; border-radius: 9px;
+  background: var(--bg-glass); border: 1px solid var(--border);
+  color: var(--text-main); font-family: inherit; font-size: 0.72rem; outline: none;
+  transition: border-color 0.2s;
+}
+#ex-search-input:focus { border-color: var(--accent); }
+.ex-filter-group {
+  display: inline-flex; gap: 2px; padding: 2px;
+  background: var(--bg-glass); border: 1px solid var(--border); border-radius: 9px;
+}
+.ex-filter-pill {
+  border: none; background: transparent; color: var(--text-soft);
+  border-radius: 7px; padding: 4px 8px; font-family: inherit;
+  font-size: 0.66rem; font-weight: 650; cursor: pointer; white-space: nowrap;
+  transition: all 0.16s;
+}
+.ex-filter-pill:hover { color: var(--text-main); }
+.ex-filter-pill.active {
+  background: var(--accent-grad); color: #fff;
+  box-shadow: 0 2px 8px var(--accent-glow);
+}
+
+/* Tier 1: Subject Shelf */
+#ex-tier1-bar {
+  padding: 9px 12px; border-bottom: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.08); flex-shrink: 0;
+}
+.ex-tier-label-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-bottom: 7px;
+}
+.ex-tier-tag {
+  font-size: 0.61rem; font-weight: 750; text-transform: uppercase; letter-spacing: 0.75px;
+  color: var(--text-muted);
+}
+#ex-tier1-list {
+  display: flex; align-items: stretch; gap: 7px;
+  overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin;
+}
+.ex-tier1-empty { font-size: 0.71rem; color: var(--text-muted); padding: 4px 2px; }
+.ex-subj-pill {
+  flex-shrink: 0; min-width: 145px; max-width: 220px; text-align: left;
+  padding: 7px 10px; border-radius: 11px;
+  background: var(--bg-card); border: 1px solid var(--border);
+  color: var(--text-soft); font-family: inherit; cursor: pointer;
+  transition: all 0.18s;
+}
+.ex-subj-pill:hover { border-color: var(--border-hover); background: var(--bg-glass-hover); color: var(--text-main); }
+.ex-subj-pill.active {
+  background: var(--accent-grad-soft); border-color: var(--accent);
+  color: var(--text-main); box-shadow: 0 4px 14px var(--accent-glow);
+}
+.ex-subj-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ex-subj-name {
+  font-size: 0.74rem; font-weight: 700; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.ex-subj-code {
+  font-family: var(--mono); font-size: 0.62rem; font-weight: 700;
+  color: var(--accent); opacity: 0.95;
+}
+.ex-subj-count {
+  font-size: 0.62rem; font-weight: 700; color: var(--text-muted);
+  font-variant-numeric: tabular-nums; flex-shrink: 0;
+}
+.ex-mini-bar {
+  height: 4px; border-radius: 99px; background: var(--bg-glass);
+  margin-top: 6px; overflow: hidden; flex: 1;
+}
+.ex-mini-fill {
+  height: 100%; border-radius: 99px; background: var(--accent3);
+  transition: width 0.35s ease;
+}
+
+.ex-inline-form {
+  display: flex; align-items: center; gap: 6px; margin-top: 7px; flex-wrap: wrap;
+}
+.ex-inline-form[hidden] { display: none; }
+.ex-inline-form .form-input { height: 30px; padding: 4px 9px; font-size: 0.72rem; }
+
+/* Tier 2 + Tier 3 Split Workspace */
+#ex-workspace {
+  flex: 1; min-height: 0; display: grid;
+  grid-template-columns: 214px minmax(0, 1fr);
+  overflow: hidden;
+}
+#ex-tier2-pane {
+  border-right: 1px solid var(--border); padding: 10px;
+  display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  background: rgba(0, 0, 0, 0.06);
+}
+#ex-tier2-list {
+  flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 5px;
+  padding-right: 2px; scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+}
+.ex-chapter-item {
+  padding: 8px 9px; border-radius: 10px;
+  background: var(--bg-card); border: 1px solid var(--border);
+  cursor: pointer; transition: all 0.16s;
+}
+.ex-chapter-item:hover { border-color: var(--border-hover); background: var(--bg-glass-hover); }
+.ex-chapter-item.active {
+  background: var(--accent-grad-soft); border-color: var(--accent);
+}
+.ex-ch-main { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ex-ch-name {
+  font-size: 0.73rem; font-weight: 650; color: var(--text-main);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ex-ch-count {
+  font-size: 0.61rem; font-weight: 700; color: var(--text-muted);
+  font-variant-numeric: tabular-nums; flex-shrink: 0;
+}
+.ex-ch-foot { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
+.ex-ch-foot .ex-mini-bar { margin-top: 0; }
+.ex-ch-actions { display: flex; gap: 2px; opacity: 0.45; transition: opacity 0.15s; }
+.ex-chapter-item:hover .ex-ch-actions { opacity: 1; }
+.ex-icon-btn {
+  background: none; border: none; color: var(--text-muted); cursor: pointer;
+  padding: 2px 4px; border-radius: 6px; font-size: 0.71rem; transition: all 0.15s;
+}
+.ex-icon-btn:hover { background: var(--bg-glass); color: var(--text-main); }
+.ex-icon-btn.ch-del:hover, .ex-icon-btn.ex-del-btn:hover { color: var(--accent-danger); }
+.ex-empty-hint { font-size: 0.7rem; color: var(--text-muted); line-height: 1.45; padding: 8px 4px; }
+
+/* Tier 3: Exercise Cards */
+#ex-tier3-pane {
+  display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  padding: 10px 12px;
+}
+#ex-tier3-crumb {
+  font-size: 0.74rem; font-weight: 700; color: var(--text-soft);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#ex-tier3-list {
+  flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
+  padding-right: 3px; scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+}
+.ex-card {
+  padding: 12px 14px; border-radius: 14px;
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  transition: border-color 0.2s, background 0.2s;
+}
+.ex-card:hover { border-color: var(--border-hover); background: var(--bg-glass); }
+.ex-card.status-review { border-left-color: var(--accent-warn); }
+.ex-card.status-done { border-left-color: var(--accent3); }
+.ex-card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ex-status-pill {
+  border-radius: 99px; padding: 3px 9px; cursor: pointer;
+  font-family: inherit; font-size: 0.64rem; font-weight: 700;
+  border: 1px solid var(--border); background: var(--bg-glass); color: var(--text-soft);
+  transition: all 0.16s; flex-shrink: 0;
+}
+.ex-status-pill.review {
+  background: rgba(251, 191, 36, 0.16); border-color: rgba(251, 191, 36, 0.4); color: var(--accent-warn);
+}
+.ex-status-pill.done {
+  background: rgba(94, 234, 212, 0.16); border-color: rgba(94, 234, 212, 0.42); color: var(--accent3);
+}
+.ex-card-title {
+  flex: 1; min-width: 140px; font-size: 0.84rem; font-weight: 750; color: var(--text-main);
+  line-height: 1.35;
+}
+.ex-diff-stars { font-size: 0.68rem; color: var(--accent-warn); letter-spacing: 1px; flex-shrink: 0; }
+.ex-card-tools { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.ex-card-chapter-tag {
+  display: inline-block; margin-top: 6px; font-size: 0.63rem; font-weight: 650;
+  padding: 2px 8px; border-radius: 99px;
+  background: var(--bg-glass); border: 1px solid var(--border); color: var(--text-soft);
+}
+
+/* KaTeX Math Rendering Surface */
+.ex-math-body {
+  margin-top: 8px; font-size: 0.82rem; color: var(--text-main);
+  line-height: 1.65; white-space: pre-wrap; word-break: break-word;
+}
+.ex-math-body .katex { font-size: 1.05em; white-space: nowrap; }
+.ex-math-body .katex-display {
+  margin: 8px 0; padding: 6px 8px; border-radius: 10px;
+  background: rgba(0, 0, 0, 0.14); border: 1px solid var(--border);
+  overflow-x: auto; overflow-y: hidden;
+}
+:root[data-theme="pastel"] .ex-math-body .katex-display {
+  background: rgba(84, 64, 78, 0.06);
+}
+.ex-solution-wrap {
+  margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border);
+}
+.ex-sol-toggle {
+  background: var(--bg-glass); border: 1px solid var(--border); color: var(--accent);
+  border-radius: 8px; padding: 4px 10px; font-family: inherit;
+  font-size: 0.69rem; font-weight: 700; cursor: pointer; transition: all 0.15s;
+}
+.ex-sol-toggle:hover { border-color: var(--accent); background: var(--bg-glass-hover); }
+.ex-card-solution {
+  margin-top: 8px; padding: 10px 12px; border-radius: 10px;
+  background: rgba(94, 234, 212, 0.08); border: 1px solid rgba(94, 234, 212, 0.25);
+}
+.ex-card-solution[hidden] { display: none; }
+
+.ex-empty-state {
+  margin: auto; text-align: center; max-width: 390px; padding: 26px 18px;
+}
+.ex-empty-icon { font-size: 2rem; margin-bottom: 8px; }
+.ex-empty-title { font-size: 0.92rem; font-weight: 750; color: var(--text-main); }
+.ex-empty-desc { font-size: 0.74rem; color: var(--text-soft); margin-top: 6px; line-height: 1.55; }
+.ex-empty-actions { display: flex; justify-content: center; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+
+/* Exercise Modal + Live KaTeX Split Preview */
+.ex-modal-box { max-width: 740px; }
+.ex-latex-toolbar {
+  display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 10px;
+  padding: 6px 8px; border-radius: 10px;
+  background: var(--bg-glass); border: 1px solid var(--border);
+}
+.ex-latex-chip {
+  border: 1px solid var(--border); background: var(--bg-card); color: var(--accent);
+  border-radius: 7px; padding: 3px 8px; cursor: pointer;
+  font-family: var(--mono); font-size: 0.67rem; font-weight: 600; transition: all 0.14s;
+}
+.ex-latex-chip:hover { border-color: var(--accent); background: var(--bg-glass-hover); color: var(--text-main); }
+.ex-split-editor {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: stretch;
+}
+.ex-split-editor .form-textarea { min-height: 98px; font-family: var(--mono); font-size: 0.76rem; }
+.ex-live-preview {
+  min-height: 98px; max-height: 210px; overflow-y: auto;
+  padding: 9px 11px; border-radius: 10px;
+  background: var(--bg-card); border: 1px solid var(--border);
+  font-size: 0.8rem; color: var(--text-main);
+}
+.ex-live-preview.ex-math-body { margin-top: 0; }
+.ex-preview-placeholder { font-size: 0.71rem; color: var(--text-muted); font-style: italic; }
+
+@media (max-width: 860px) {
+  #ex-workspace { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  #ex-tier2-pane { border-right: none; border-bottom: 1px solid var(--border); max-height: 165px; }
+  .ex-split-editor { grid-template-columns: 1fr; }
+}
 
 /* ==================== RESPONSIVE ==================== */
 @media (max-width: 1140px) {
@@ -1185,6 +1499,7 @@ body.mini-mode #mini-widget {
   #sidebar-right { right: 8px; }
   #sidebar-left.mobile-open, #sidebar-right.mobile-open { display: flex; }
   #mobile-menu-btn { display: flex !important; }
+  .ws-tab-btn .pill-lbl { display: none; }
   #cal-header { gap: 6px; }
   #cal-title { min-width: 95px; font-size: 0.82rem; }
   .month-cell { min-height: 62px; padding: 4px; }
@@ -1223,6 +1538,22 @@ body.mini-mode #mini-widget {
 
 <!-- Toast container -->
 <div id="toast-container"></div>
+
+<!-- Antigravity-style Update Notification Card -->
+<div id="update-banner" hidden role="status" aria-live="polite">
+  <div class="update-banner-head">
+    <span>✨</span>
+    <div class="update-banner-title" id="update-banner-title">Có bản cập nhật mới</div>
+  </div>
+  <div class="update-banner-desc" id="update-banner-desc">Bản mới đã sẵn sàng — bấm 1 cái là tự cài rồi mở lại app nha.</div>
+  <div class="update-progress-wrap" id="update-progress-wrap" hidden>
+    <div class="update-progress-fill" id="update-progress-fill"></div>
+  </div>
+  <div class="update-banner-actions">
+    <button type="button" class="btn-save" id="update-restart-btn" onclick="AppUpdater.restartToUpdate()">🔄 Restart to update</button>
+    <button type="button" class="btn-cancel" id="update-later-btn" onclick="AppUpdater.dismiss()">Để sau</button>
+  </div>
+</div>
 
 <!-- Mini-Mode Widget (380x75px floating bar) -->
 <div id="mini-widget">
@@ -1386,6 +1717,86 @@ body.mini-mode #mini-widget {
   </div>
 </div>
 
+<!-- Exercise KaTeX Modal -->
+<div id="exercise-modal-overlay" onclick="if(event.target===this)ExerciseBank.closeModal()">
+  <div class="modal-box ex-modal-box">
+    <div class="modal-title">
+      <span id="ex-modal-title-text">📐 Thêm bài tập KaTeX</span>
+      <button class="modal-close" onclick="ExerciseBank.closeModal()">✕</button>
+    </div>
+    <div class="form-row-2">
+      <div>
+        <label class="form-label" for="ex-modal-subject">Tầng 1 · Môn học</label>
+        <select class="form-select" id="ex-modal-subject" onchange="ExerciseBank.onModalSubjectChange()"></select>
+      </div>
+      <div>
+        <label class="form-label" for="ex-modal-chapter">Tầng 2 · Chương / Chủ đề</label>
+        <select class="form-select" id="ex-modal-chapter"></select>
+      </div>
+    </div>
+    <div class="form-row">
+      <label class="form-label" for="ex-new-chapter-inline">Hoặc tạo nhanh chương mới (tuỳ chọn)</label>
+      <input class="form-input" id="ex-new-chapter-inline" maxlength="120" placeholder="VD: Chương 2: Đạo hàm & Vi phân..." />
+    </div>
+    <div class="form-row-2">
+      <div>
+        <label class="form-label" for="ex-title">Tiêu đề bài tập *</label>
+        <input class="form-input" id="ex-title" maxlength="180" placeholder="VD: Bài 1.4 — Tính giới hạn vô định 0/0" />
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div>
+          <label class="form-label" for="ex-diff">Độ khó</label>
+          <select class="form-select" id="ex-diff">
+            <option value="1">★ Dễ</option>
+            <option value="2">★★ Cơ bản</option>
+            <option value="3" selected>★★★ Trung bình</option>
+            <option value="4">★★★★ Khó</option>
+            <option value="5">★★★★★ Rất khó</option>
+          </select>
+        </div>
+        <div>
+          <label class="form-label" for="ex-status">Trạng thái</label>
+          <select class="form-select" id="ex-status">
+            <option value="todo">○ Chưa làm</option>
+            <option value="review">◐ Đang ôn</option>
+            <option value="done">● Đã nắm</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="ex-latex-toolbar" title="Nhấn để chèn nhanh công thức KaTeX vào ô đang nhập">
+      <button type="button" class="ex-latex-chip" onclick="ExerciseBank.insertLatexSnippet('$...$')">$inline$</button>
+      <button type="button" class="ex-latex-chip" onclick="ExerciseBank.insertLatexSnippet('$$...$$')">$$block$$</button>
+      <button type="button" class="ex-latex-chip" onclick="ExerciseBank.insertLatexSnippet('\\frac{a}{b}')">\frac</button>
+      <button type="button" class="ex-latex-chip" onclick="ExerciseBank.insertLatexSnippet('\\sqrt{x}')">\sqrt</button>
+      <button type="button" class="ex-latex-chip" onclick="ExerciseBank.insertLatexSnippet('\\lim_{x \\to 0}')">\lim</button>
+      <button type="button" class="ex-latex-chip" onclick="ExerciseBank.insertLatexSnippet('\\int_{a}^{b}')">\int</button>
+      <button type="button" class="ex-latex-chip" onclick="ExerciseBank.insertLatexSnippet('\\sum_{i=1}^{n}')">\sum</button>
+      <button type="button" class="ex-latex-chip" onclick="ExerciseBank.insertLatexSnippet('\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}')">matrix</button>
+      <button type="button" class="ex-latex-chip" onclick="ExerciseBank.insertLatexSnippet('\\Rightarrow ')">⇒</button>
+    </div>
+    <div class="form-row">
+      <label class="form-label" for="ex-prompt">Tầng 3 · Đề bài (hỗ trợ $...$ và $$...$$) &amp; Xem trước trực tiếp</label>
+      <div class="ex-split-editor">
+        <textarea class="form-textarea" id="ex-prompt" placeholder="VD: Tính giới hạn $L = \lim_{x \to 0} \frac{\sin x}{x}$..." onfocus="ExerciseBank.setActiveMathField('ex-prompt')" oninput="ExerciseBank.updateLivePreview()"></textarea>
+        <div class="ex-live-preview ex-math-body" id="ex-prompt-preview"></div>
+      </div>
+    </div>
+    <div class="form-row">
+      <label class="form-label" for="ex-solution">Lời giải / Gợi ý (tuỳ chọn — mặc định ẩn khi ôn)</label>
+      <div class="ex-split-editor">
+        <textarea class="form-textarea" id="ex-solution" placeholder="Nhập các bước giải bằng KaTeX..." onfocus="ExerciseBank.setActiveMathField('ex-solution')" oninput="ExerciseBank.updateLivePreview()"></textarea>
+        <div class="ex-live-preview ex-math-body" id="ex-solution-preview"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-cancel" id="ex-modal-delete-btn" style="color:var(--accent-danger);border-color:rgba(248,113,113,0.4);margin-right:auto;display:none" onclick="ExerciseBank.deleteCurrentFromModal()">🗑 Xóa</button>
+      <button class="btn-cancel" onclick="ExerciseBank.closeModal()">Hủy</button>
+      <button class="btn-save" onclick="ExerciseBank.saveFromModal()">💾 Lưu bài tập</button>
+    </div>
+  </div>
+</div>
+
 <!-- Event Modal -->
 <div id="modal-overlay">
   <div class="modal-box">
@@ -1463,8 +1874,7 @@ body.mini-mode #mini-widget {
       <textarea class="form-textarea" id="ev-note" placeholder="Ghi chú, phòng học..."></textarea>
     </div>
     <div class="modal-footer">
-      <button class="btn-cancel" id="modal-start-study-btn" style="color:var(--accent3);border-color:rgba(52,211,153,0.4);margin-right:auto;display:none" onclick="startStudyFromModal()">▶ Bắt đầu học</button>
-      <button class="btn-cancel" id="modal-delete-btn" style="color:var(--accent-danger);border-color:rgba(248,113,113,0.4);display:none" onclick="deleteCurrentEvent()">🗑 Xóa</button>
+      <button class="btn-cancel" id="modal-delete-btn" style="color:var(--accent-danger);border-color:rgba(248,113,113,0.4);margin-right:auto;display:none" onclick="deleteCurrentEvent()">🗑 Xóa</button>
       <button class="btn-cancel" onclick="closeModal()">Hủy</button>
       <button class="btn-save" onclick="saveEvent()">💾 Lưu</button>
     </div>
@@ -1480,12 +1890,13 @@ body.mini-mode #mini-widget {
       <span class="arrow">‹</span>
     </button>
 
-    <div class="brand-pill" title="VeloDesk v2.6.0 · Sora Honda Edition">
+    <div class="brand-pill" onclick="AppUpdater.onBrandClick()" title="VeloDesk v2.7.0 · Nhấn để kiểm tra cập nhật">
       <span class="brand-mark"><img src="./images/sora-tanabata.jpg" alt="Sora"></span>
       <span class="brand-copy">
         <span class="brand-name">VeloDesk</span>
         <span class="brand-sub">Sora Ed.</span>
       </span>
+      <span id="brand-update-dot" hidden aria-hidden="true"></span>
     </div>
 
     <!-- Spotify Now Playing Widget -->
@@ -1509,6 +1920,15 @@ body.mini-mode #mini-widget {
           <svg viewBox="0 0 16 16"><path d="M12.7 1a.7.7 0 0 0-.7.7v5.15L2.05 1.107A.7.7 0 0 0 1 1.712v12.575a.7.7 0 0 0 1.05.607L12 9.149V14.3a.7.7 0 0 0 .7.7h1.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7h-1.6z"/></svg>
         </button>
       </div>
+    </div>
+
+    <div class="workspace-switcher" role="tablist" aria-label="Chuyển không gian chính">
+      <button type="button" class="ws-tab-btn active" id="ws-tab-calendar" onclick="switchMainView('calendar')" title="Lịch học & sự kiện">
+        <span>📅</span><span class="pill-lbl">Lịch</span>
+      </button>
+      <button type="button" class="ws-tab-btn" id="ws-tab-exercises" onclick="switchMainView('exercises')" title="Kho bài tập KaTeX 3 tầng">
+        <span>📐</span><span class="pill-lbl">Bài tập</span><span class="ws-tab-badge" id="ex-nav-badge">0</span>
+      </button>
     </div>
 
     <div class="topbar-right">
@@ -1595,27 +2015,84 @@ body.mini-mode #mini-widget {
     </div>
   </div>
 
-  <!-- MAIN CALENDAR -->
+  <!-- MAIN AREA (Calendar + 3-Tier KaTeX Exercise Bank) -->
   <div id="main-area" class="glass-panel">
-    <div id="cal-header">
-      <div class="cal-nav-group">
-        <button class="cal-nav-btn" onclick="navCalendar(-1)" title="Trước">‹</button>
-        <button class="cal-nav-btn" onclick="goToday()">Hôm nay</button>
-        <button class="cal-nav-btn" onclick="navCalendar(1)" title="Sau">›</button>
+    <div id="calendar-view">
+      <div id="cal-header">
+        <div class="cal-nav-group">
+          <button class="cal-nav-btn" onclick="navCalendar(-1)" title="Trước">‹</button>
+          <button class="cal-nav-btn" onclick="goToday()">Hôm nay</button>
+          <button class="cal-nav-btn" onclick="navCalendar(1)" title="Sau">›</button>
+        </div>
+        <span id="cal-title"></span>
+        <div class="view-tabs">
+          <button class="view-tab active" data-view="week" onclick="setView('week')">Tuần</button>
+          <button class="view-tab" data-view="day" onclick="setView('day')">Ngày</button>
+          <button class="view-tab" data-view="month" onclick="setView('month')">Tháng</button>
+        </div>
+        <input type="file" id="ics-file-input" accept=".ics" style="display:none" onchange="IcsParser.handleFileSelect(this.files[0]);this.value=''">
+        <button class="cal-action-btn" onclick="document.getElementById('ics-file-input').click()" title="Nhập thời khóa biểu UIT (.ics)">📅 <span>Nhập .ics</span></button>
+        <button class="cal-action-btn" onclick="IcsParser.suggestStudySlots()" title="Gợi ý khung giờ tự học">✨ <span>Gợi ý tự học</span></button>
+        <button class="btn-new-event" onclick="openModal()">+ <span>Sự kiện</span></button>
+        <button class="cal-nav-btn" id="mobile-right-btn" style="display:none" onclick="toggleMobileRight()">📊</button>
       </div>
-      <span id="cal-title"></span>
-      <div class="view-tabs">
-        <button class="view-tab active" data-view="week" onclick="setView('week')">Tuần</button>
-        <button class="view-tab" data-view="day" onclick="setView('day')">Ngày</button>
-        <button class="view-tab" data-view="month" onclick="setView('month')">Tháng</button>
-      </div>
-      <input type="file" id="ics-file-input" accept=".ics" style="display:none" onchange="IcsParser.handleFileSelect(this.files[0]);this.value=''">
-      <button class="cal-action-btn" onclick="document.getElementById('ics-file-input').click()" title="Nhập thời khóa biểu UIT (.ics)">📅 <span>Nhập .ics</span></button>
-      <button class="cal-action-btn" onclick="IcsParser.suggestStudySlots()" title="Gợi ý khung giờ tự học">✨ <span>Gợi ý tự học</span></button>
-      <button class="btn-new-event" onclick="openModal()">+ <span>Sự kiện</span></button>
-      <button class="cal-nav-btn" id="mobile-right-btn" style="display:none" onclick="toggleMobileRight()">📊</button>
+      <div id="calendar-container"></div>
     </div>
-    <div id="calendar-container"></div>
+
+    <!-- 3-Tier KaTeX Exercise Bank -->
+    <div id="exercise-bank-view" hidden>
+      <div id="ex-header">
+        <div class="ex-header-title">
+          <span>📐 Kho bài tập KaTeX</span>
+          <span class="ex-stat-pill" id="ex-overall-stat">0/0 đã nắm</span>
+        </div>
+        <input type="search" id="ex-search-input" placeholder="🔍 Tìm bài tập, công thức..." oninput="ExerciseBank.setSearchQuery(this.value)">
+        <div class="ex-filter-group">
+          <button type="button" class="ex-filter-pill active" data-status="all" onclick="ExerciseBank.setStatusFilter('all')">Tất cả</button>
+          <button type="button" class="ex-filter-pill" data-status="todo" onclick="ExerciseBank.setStatusFilter('todo')">Chưa làm</button>
+          <button type="button" class="ex-filter-pill" data-status="review" onclick="ExerciseBank.setStatusFilter('review')">Đang ôn</button>
+          <button type="button" class="ex-filter-pill" data-status="done" onclick="ExerciseBank.setStatusFilter('done')">Đã nắm</button>
+        </div>
+        <button type="button" class="btn-new-event" onclick="ExerciseBank.openModal()">+ <span>Bài tập</span></button>
+      </div>
+
+      <!-- Tier 1: Môn học -->
+      <div id="ex-tier1-bar">
+        <div class="ex-tier-label-row">
+          <span class="ex-tier-tag">Tầng 1 · Môn học (đồng bộ Tủ Môn)</span>
+          <button type="button" class="cal-action-btn" style="padding:3px 8px;font-size:0.66rem" onclick="ExerciseBank.promptAddSubject()">+ Môn</button>
+        </div>
+        <div id="ex-tier1-list"></div>
+        <div class="ex-inline-form" id="ex-inline-subject-form" hidden>
+          <input class="form-input" id="ex-new-subject-code" style="width:92px" placeholder="Mã (MA006)" onkeydown="if(event.key==='Enter')ExerciseBank.submitInlineSubject()">
+          <input class="form-input" id="ex-new-subject-input" style="flex:1;min-width:150px" placeholder="Tên môn học mới..." onkeydown="if(event.key==='Enter')ExerciseBank.submitInlineSubject();if(event.key==='Escape')ExerciseBank.cancelInlineSubject()">
+          <button type="button" class="btn-save" style="padding:5px 11px;font-size:0.7rem" onclick="ExerciseBank.submitInlineSubject()">Lưu</button>
+          <button type="button" class="btn-cancel" style="padding:5px 9px;font-size:0.7rem" onclick="ExerciseBank.cancelInlineSubject()">Hủy</button>
+        </div>
+      </div>
+
+      <!-- Tier 2 (Chapters) + Tier 3 (Exercises) -->
+      <div id="ex-workspace">
+        <div id="ex-tier2-pane">
+          <div class="ex-tier-label-row">
+            <span class="ex-tier-tag">Tầng 2 · Chương / Chủ đề</span>
+            <button type="button" class="cal-action-btn" style="padding:3px 7px;font-size:0.64rem" onclick="ExerciseBank.promptAddChapter()">+ Chương</button>
+          </div>
+          <div class="ex-inline-form" id="ex-inline-chapter-form" style="margin-top:0;margin-bottom:7px" hidden>
+            <input class="form-input" id="ex-new-chapter-input" style="flex:1" placeholder="Tên chương..." onkeydown="if(event.key==='Enter')ExerciseBank.submitInlineChapter();if(event.key==='Escape')ExerciseBank.cancelInlineChapter()">
+            <button type="button" class="btn-save" style="padding:4px 9px;font-size:0.68rem" onclick="ExerciseBank.submitInlineChapter()">+</button>
+          </div>
+          <div id="ex-tier2-list"></div>
+        </div>
+
+        <div id="ex-tier3-pane">
+          <div class="ex-tier-label-row">
+            <span id="ex-tier3-crumb">Tầng 3 · Danh sách bài tập KaTeX</span>
+          </div>
+          <div id="ex-tier3-list"></div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- SIDEBAR RIGHT -->
@@ -1666,14 +2143,18 @@ body.mini-mode #mini-widget {
 
 </div><!-- /#app -->
 
+<script src="./vendor/katex/katex.min.js"></script>
+<script src="./vendor/katex/contrib/auto-render.min.js"></script>
 <script src="./js/tauri-bridge.js"></script>
 <script src="./js/natural-language.js"></script>
 <script src="./js/sora-persona.js"></script>
 <script src="./js/telegram.js"></script>
 <script src="./js/storage.js"></script>
 <script src="./js/subjects.js"></script>
+<script src="./js/exercises.js"></script>
 <script src="./js/ics-parser.js"></script>
 <script src="./js/minimode.js"></script>
+<script src="./js/updater.js"></script>
 <script>
 'use strict';
 /* =====================================================
@@ -2154,14 +2635,10 @@ function checkTriggers() {
       const keyOn = `${ev.id}_${dateStr}_on`;
       if (diffMs <= 0 && diffMs >= -60000 && !triggeredEvents.has(keyOn)) {
         triggeredEvents.add(keyOn);
-        const studyUrl = 'https://notebooklm.google.com';
         const body = `Đến giờ: ${ev.title} (${ev.start}–${ev.end})`;
         playBellSound();
-        showToast('📚', 'Bắt đầu học / Deadline', body, 'success', {
+        showToast('📚', 'Đến giờ tự học / Deadline', body, 'success', {
           notify: true,
-          actionUrl: studyUrl,
-          actionLabel: '▶ Bắt đầu học',
-          onAction: () => SubjectsModule.startStudyByEvent(ev),
         });
       }
     }
@@ -2398,7 +2875,6 @@ function openModal(eventId=null, dateStr=null, timeStr=null) {
   State.editingEventId=eventId;
   document.getElementById('modal-title-text').textContent=eventId?'✏️ Chỉnh sửa sự kiện':'✨ Thêm sự kiện';
   document.getElementById('modal-delete-btn').style.display=eventId?'':'none';
-  document.getElementById('modal-start-study-btn').style.display=eventId?'':'none';
   if(eventId){
     const ev=State.events.find(e=>e.id===eventId); if(!ev)return;
     document.getElementById('ev-title').value=ev.title;
@@ -2496,12 +2972,6 @@ function deleteCurrentEvent() {
   State.events=State.events.filter(e=>e.id!==State.editingEventId);
   saveToStorage(); closeModal(); renderCalendar(); renderMiniCal(); updateWorkload(); updateUpcoming();
   showToast('🗑','Đã xóa','Sự kiện đã được xóa.','');
-}
-
-function startStudyFromModal() {
-  const ev = State.events.find((e) => e.id === State.editingEventId);
-  closeModal();
-  if (ev) SubjectsModule.startStudyByEvent(ev);
 }
 
 /* =====================================================
@@ -2732,7 +3202,14 @@ function renderNotes() {
       createEvent.className = 'note-action';
       createEvent.textContent = '📌 Tạo Event';
       createEvent.addEventListener('click', () => openNoteEventModal(note.id));
-      actions.append(createTask, createEvent);
+      const saveExercise = document.createElement('button');
+      saveExercise.type = 'button';
+      saveExercise.className = 'note-action';
+      saveExercise.textContent = '📐 Bài tập';
+      saveExercise.addEventListener('click', () => {
+        if (typeof ExerciseBank !== 'undefined') ExerciseBank.openFromNote(note.id);
+      });
+      actions.append(createTask, createEvent, saveExercise);
     }
     const process = document.createElement('button');
     process.type = 'button';
@@ -2940,13 +3417,8 @@ function renderExamRadar() {
       <div class="exam-radar-meta">${dateShort} · ${exam.start}–${exam.end}${loc}</div>
       <div class="exam-radar-foot">
         <span class="exam-radar-tasks">${taskInfo}</span>
-        <button type="button" class="exam-study-btn" title="Mở tài liệu & vào Mini-Mode">▶ Ôn ngay</button>
       </div>
     `;
-    card.querySelector('.exam-study-btn').addEventListener('click', (e) => {
-      e.stopPropagation();
-      SubjectsModule.startStudyByEvent(exam);
-    });
     card.addEventListener('click', () => openModal(exam.id));
     listEl.appendChild(card);
   });
@@ -3118,26 +3590,45 @@ document.addEventListener('keydown',e=>{
     closeModal();
     closeNoteEventModal();
     if(typeof SubjectsModule!=='undefined') SubjectsModule.closeEditModal();
+    if(typeof ExerciseBank!=='undefined') ExerciseBank.closeModal();
     document.getElementById('suggest-modal-overlay').classList.remove('open');
     TelegramModule.closeSettings();
     return;
   }
   if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'||e.target.tagName==='SELECT') return;
-  if(k==='n'||k==='N') openModal();
+  if(k==='n'||k==='N'){
+    if(State.mainView==='exercises' && typeof ExerciseBank!=='undefined') ExerciseBank.openModal();
+    else openModal();
+  }
   if(k===' '){ e.preventDefault(); sendSpotifyMedia('playpause'); }
-  if(k==='w') setView('week');
-  if(k==='d') setView('day');
-  if(k==='m') setView('month');
-  if(k==='t'||k==='T') goToday();
-  if(k==='ArrowLeft') navCalendar(-1);
-  if(k==='ArrowRight') navCalendar(1);
+  if(State.mainView==='calendar'){
+    if(k==='w') setView('week');
+    if(k==='d') setView('day');
+    if(k==='m') setView('month');
+    if(k==='t'||k==='T') goToday();
+    if(k==='ArrowLeft') navCalendar(-1);
+    if(k==='ArrowRight') navCalendar(1);
+  }
 });
 
 /* =====================================================
    VIEW SWITCHER (topbar nav)
    ===================================================== */
 function switchMainView(v) {
-  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.textContent.includes('Lịch')));
+  const mode = v === 'exercises' ? 'exercises' : 'calendar';
+  State.mainView = mode;
+  const calView = document.getElementById('calendar-view');
+  const exView = document.getElementById('exercise-bank-view');
+  const mainArea = document.getElementById('main-area');
+  const calTab = document.getElementById('ws-tab-calendar');
+  const exTab = document.getElementById('ws-tab-exercises');
+  if (calView) calView.hidden = mode !== 'calendar';
+  if (exView) exView.hidden = mode !== 'exercises';
+  if (mainArea) mainArea.classList.toggle('exercises-mode', mode === 'exercises');
+  if (calTab) calTab.classList.toggle('active', mode === 'calendar');
+  if (exTab) exTab.classList.toggle('active', mode === 'exercises');
+  if (mode === 'exercises' && typeof ExerciseBank !== 'undefined') ExerciseBank.render();
+  try { localStorage.setItem('ls_main_view', mode); } catch (e) {}
 }
 
 /* =====================================================
@@ -3153,6 +3644,7 @@ function init() {
   renderTasks();
   renderNotes();
   SubjectsModule.render();
+  if (typeof ExerciseBank !== 'undefined') ExerciseBank.render();
   updateWorkload();
   updateUpcoming();
   handleResponsive();
@@ -3305,6 +3797,7 @@ function restoreMenuStates() {
     applyWallpaper(savedWallpaper || (theme === 'pastel' ? 'blush' : 'tanabata'), { persist: false });
     renderSoraLine(0);
     setRightTab(localStorage.getItem('ls_right_tab') || 'overview');
+    switchMainView(localStorage.getItem('ls_main_view') || 'calendar');
     if (localStorage.getItem('ls_sidebar_collapsed') === '1') {
       document.getElementById('app').classList.add('sidebar-collapsed');
     }
@@ -3380,6 +3873,7 @@ function initSpotify() {
 init();
 restoreMenuStates();
 initSpotify();
+if (typeof AppUpdater !== 'undefined') AppUpdater.init();
 TelegramModule.initialize()
   .then(() => {
     checkTriggers();

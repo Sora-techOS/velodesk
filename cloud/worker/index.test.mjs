@@ -550,7 +550,10 @@ test('cloud bot replies in warm Sora Honda voice for chat, scheduling, and natur
     assert.match(sentMessages[2], /ngủ/i);
     assert.doesNotMatch(sentMessages[2], /\/help/);
 
-    assert.match(sentMessages[3], /để yên trên máy/);
+    assert.equal(state.pendingNotes.length, 1);
+    assert.equal(state.pendingNotes[0].text, 'mua vở');
+    assert.match(sentMessages[3], /hộp thư mã hóa/);
+    assert.match(sentMessages[3], /mua vở/);
     assert.doesNotMatch(sentMessages[3], /\/add/);
   } finally {
     globalThis.fetch = originalFetch;
@@ -1391,6 +1394,129 @@ test('cloud bot deletes old, specific, or all exams naturally with tombstones an
     await testUtils.handleAuthorizedUpdate(update(3, 'xóa hết lịch thi đi'), row, state, env);
     assert.deepEqual(state.events.map((e) => e.id), ['class-1']);
     assert.match(sentMessages[2], /xóa 1 lịch thi/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('cloud bot extracts homework tasks and study notes from photos, supports undo, and clears notes on /api/notes/ack', async () => {
+  const originalFetch = globalThis.fetch;
+  const sentMessages = [];
+  const fakeJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+
+  globalThis.fetch = async (url, options) => {
+    const target = String(url);
+    if (target.endsWith('/sendChatAction')) {
+      return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
+    }
+    if (target.endsWith('/getFile')) {
+      return new Response(JSON.stringify({ ok: true, result: { file_path: 'photos/hw_1.jpg' } }), { status: 200 });
+    }
+    if (target.includes('/file/bot') && target.endsWith('photos/hw_1.jpg')) {
+      return new Response(fakeJpeg, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+    }
+    if (target.endsWith('/sendMessage')) {
+      sentMessages.push(JSON.parse(options.body).text);
+      return new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 });
+    }
+    throw new Error(`Unexpected fetch: ${target}`);
+  };
+
+  const key = Buffer.alloc(32, 21).toString('base64');
+  const syncSecret = 'super-secret-sync-token-at-least-32-chars-long';
+  const state = {
+    botToken: '123456:example_bot_token',
+    chatId: '123456789',
+    events: [],
+    tasks: [],
+    subjects: [{ id: 's-nmlt', name: 'Nhập môn lập trình', code: 'IT001', links: [] }],
+    tombstones: [],
+    pendingNotes: [],
+  };
+  let storedRow = null;
+  const env = {
+    DATA_ENCRYPTION_KEY: key,
+    SYNC_SECRET: syncSecret,
+    TELEGRAM_WEBHOOK_SECRET: 'webhook-secret-123',
+    DB: {
+      prepare: () => ({
+        first: async () => storedRow,
+        bind: (...args) => ({
+          run: async () => {
+            storedRow = { ciphertext: args[0], nonce: args[1], last_update_id: args[3] || 0 };
+          },
+        }),
+      }),
+    },
+    AI: {
+      run: async () => ({
+        response: JSON.stringify({
+          exams: [],
+          tasks: [
+            { text: 'Làm bài tập 1, 3, 5 chương 4', subjectCode: 'IT001', dueDate: '25/12/2026', diff: 4 },
+          ],
+          notes: [
+            { text: 'Quy định: nộp file .cpp nén .zip, đặt tên theo MSSV.' },
+          ],
+        }),
+      }),
+    },
+  };
+  const row = { last_update_id: 0 };
+
+  try {
+    // 1. Send a homework + note photo -> creates 1 linked task and 1 relayed note
+    await testUtils.handleAuthorizedUpdate(
+      {
+        update_id: 1,
+        message: {
+          chat: { type: 'private', id: 123456789 },
+          photo: [{ file_id: 'hw-photo', file_size: 12000 }],
+        },
+      },
+      row,
+      state,
+      env
+    );
+    assert.equal(state.tasks.length, 1);
+    assert.equal(state.tasks[0].subjectId, 's-nmlt');
+    assert.equal(state.tasks[0].dueDate, '2026-12-25');
+    assert.equal(state.tasks[0].diff, 4);
+    assert.equal(state.pendingNotes.length, 1);
+    assert.match(sentMessages[0], /Bài tập \/ Việc cần làm/);
+    assert.match(sentMessages[0], /Ghi chú/);
+
+    // 2. Desktop acknowledges receipt of pendingNotes via POST /api/notes/ack -> clears from D1
+    const { default: worker } = await import('./index.mjs');
+    const ackRes = await worker.fetch(
+      new Request('https://worker.example/api/notes/ack', {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${syncSecret}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ ids: [state.pendingNotes[0].id] }),
+      }),
+      env
+    );
+    assert.equal(ackRes.status, 200);
+    assert.deepEqual(await ackRes.json(), { ok: true, remaining: 0 });
+    const afterAck = await testUtils.decryptPayload(storedRow, env);
+    assert.equal(afterAck.pendingNotes.length, 0);
+
+    // 3. Undo on the post-ack state removes the remaining task + writes task tombstone
+    await testUtils.handleAuthorizedUpdate(
+      {
+        update_id: 2,
+        message: { chat: { type: 'private', id: 123456789 }, text: 'hủy' },
+      },
+      row,
+      afterAck,
+      env
+    );
+    assert.equal(afterAck.tasks.length, 0);
+    assert.equal(afterAck.tombstones.some((t) => t.type === 'tasks'), true);
+    assert.match(sentMessages[1], /gỡ 1 mục vừa quét từ ảnh/);
   } finally {
     globalThis.fetch = originalFetch;
   }

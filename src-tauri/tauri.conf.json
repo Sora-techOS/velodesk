@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "VeloDesk",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "identifier": "com.velodesk.app",
   "build": {
     "frontendDist": "../ui"
@@ -28,11 +28,23 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/icon.ico",
       "icons/icon.png"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFBMDE2MjQ0ODk3OTlDMTEKUldRUm5IbUpSR0lCR3NaWU5CR0FhZkZKUUY4UUtGeHdGRURISzkwU3lNVEZ2Q0Q4T1R1U21jMnAK",
+      "endpoints": [
+        "https://github.com/Sora-techOS/velodesk/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

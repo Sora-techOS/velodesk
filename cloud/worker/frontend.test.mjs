@@ -319,3 +319,166 @@ test('desktop Sora answers subject links, detects conflicts, prioritizes acronym
   assert.match(sent[2], /Thi IT001/);
   assert.match(sent[2], /E3\.4/);
 });
+
+test('desktop applyCloudSnapshot pulls pendingNotes into local Notes and acks them while keeping local notes off cloudSnapshot', async () => {
+  const acked = [];
+  let renderedNotes = 0;
+  const storage = new Map();
+  const sandbox = {
+    State: {
+      events: [],
+      tasks: [],
+      notes: [{ id: 'local-private-1', text: 'Ghi chú riêng trên máy', createdAt: 100, processed: false }],
+      subjects: [],
+    },
+    URL,
+    localStorage: {
+      getItem: (key) => (storage.has(key) ? storage.get(key) : null),
+      setItem: (key, value) => storage.set(key, String(value)),
+      removeItem: (key) => storage.delete(key),
+    },
+    saveToStorage: () => {},
+    renderCalendar: () => {},
+    renderMiniCal: () => {},
+    renderTasks: () => {},
+    renderNotes: () => { renderedNotes += 1; },
+    SubjectsModule: { render: () => {} },
+    updateWorkload: () => {},
+    updateUpcoming: () => {},
+    showToast: () => {},
+  };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync('ui/js/telegram.js', 'utf8'), sandbox);
+  vm.runInContext('this.telegram = TelegramModule;', sandbox);
+  sandbox.telegram.cloudRequest = async (path, options) => {
+    acked.push({ path, body: options.body });
+    return { ok: true };
+  };
+
+  await sandbox.telegram.applyCloudSnapshot({
+    events: [],
+    tasks: [],
+    subjects: [],
+    tombstones: [],
+    pendingNotes: [{ id: 'relay-1', text: 'Slide công thức tích phân', createdAt: 200 }],
+  });
+
+  assert.equal(sandbox.State.notes.length, 2);
+  assert.equal(sandbox.State.notes[0].id, 'relay-1');
+  assert.equal(sandbox.State.notes[0].text, 'Slide công thức tích phân');
+  assert.equal(renderedNotes, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(acked)), [{ path: '/api/notes/ack', body: { ids: ['relay-1'] } }]);
+  assert.equal('notes' in sandbox.telegram.cloudSnapshot(), false);
+});
+
+test('3-tier KaTeX ExerciseBank manages subjects, chapters, exercises, safe math rendering, and backup persistence', () => {
+  const storage = new Map();
+  let mathRenderCalls = 0;
+  const sandbox = {
+    URL,
+    Date,
+    Set,
+    Map,
+    localStorage: {
+      getItem: (key) => (storage.has(key) ? storage.get(key) : null),
+      setItem: (key, value) => storage.set(key, String(value)),
+      removeItem: (key) => storage.delete(key),
+    },
+    document: {
+      getElementById: () => null,
+      querySelectorAll: () => [],
+      createElement: () => ({ textContent: '', innerHTML: '' }),
+    },
+    SubjectsModule: {
+      buildDefaultLinks: (name, code) => [{ label: 'Courses UIT', url: `https://courses.uit.edu.vn/course/search.php?q=${code || name}` }],
+      render: () => {},
+    },
+    renderMathInElement: (el, opts) => {
+      mathRenderCalls += 1;
+      el._renderedWith = opts;
+    },
+    window: {},
+  };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  for (const file of ['ui/js/storage.js', 'ui/js/exercises.js', 'ui/js/telegram.js']) {
+    vm.runInContext(fs.readFileSync(file, 'utf8'), sandbox);
+  }
+  vm.runInContext('this.bank = ExerciseBank; this.telegram = TelegramModule;', sandbox);
+
+  // Tier 1: Subject
+  const subj = sandbox.bank.addSubject('Giải tích', 'MA006');
+  assert.ok(subj && subj.id);
+  assert.equal(sandbox.bank.getSubjects().length, 1);
+
+  // Tier 2: Chapter
+  const ch1 = sandbox.bank.addChapter(subj.id, 'Chương 1: Giới hạn');
+  const ch2 = sandbox.bank.addChapter(subj.id, 'Chương 2: Tích phân');
+  assert.equal(sandbox.bank.getChapters(subj.id).length, 2);
+
+  // Tier 3: Exercises with KaTeX
+  const ex1 = sandbox.bank.saveExerciseData({
+    subjectId: subj.id,
+    chapterId: ch1.id,
+    title: 'Giới hạn cơ bản',
+    prompt: 'Tính $\\lim_{x \\to 0} \\frac{\\sin x}{x}$',
+    solution: '$$L = 1$$',
+    diff: 3,
+    status: 'todo',
+  });
+  const ex2 = sandbox.bank.saveExerciseData({
+    subjectId: subj.id,
+    chapterId: ch2.id,
+    title: 'Tích phân lượng giác',
+    prompt: '$$\\int_0^{\\pi/2} \\sin^2 x\\,dx$$',
+    solution: '$$\\frac{\\pi}{4}$$',
+    diff: 4,
+    status: 'review',
+  });
+  assert.ok(ex1 && ex2);
+
+  // Cycle status todo -> review -> done
+  assert.equal(sandbox.bank.cycleStatus(ex1.id), 'review');
+  assert.equal(sandbox.bank.cycleStatus(ex1.id), 'done');
+
+  // Search & filter across tiers
+  const foundMath = sandbox.bank.getFilteredExercises({ subjectId: subj.id, chapterId: '__all__', status: 'all', query: 'sin^2' });
+  assert.equal(foundMath.length, 1);
+  assert.equal(foundMath[0].id, ex2.id);
+
+  const doneOnly = sandbox.bank.getFilteredExercises({ subjectId: subj.id, chapterId: '__all__', status: 'done', query: '' });
+  assert.equal(doneOnly.length, 1);
+  assert.equal(doneOnly[0].id, ex1.id);
+
+  // Safe KaTeX rendering uses textContent (no raw HTML execution) and trust:false
+  const fakeEl = { textContent: '' };
+  sandbox.bank.renderMathInto(fakeEl, '<img src=x onerror=alert(1)> $x < 2$');
+  assert.equal(fakeEl.textContent, '<img src=x onerror=alert(1)> $x < 2$');
+  assert.equal(mathRenderCalls, 1);
+  assert.equal(fakeEl._renderedWith.trust, false);
+
+  // Persisted to localStorage and excluded from cloudSnapshot
+  const savedBank = JSON.parse(storage.get('ls_exercises'));
+  assert.equal(savedBank.chapters.length, 2);
+  assert.equal(savedBank.items.length, 2);
+  assert.equal('exercises' in sandbox.telegram.cloudSnapshot(), false);
+
+  // Deleting Tier 2 chapter removes its Tier 3 exercises cleanly
+  sandbox.bank.deleteChapter(ch1.id);
+  assert.equal(sandbox.bank.getChapters(subj.id).length, 1);
+  assert.equal(sandbox.bank.ensureBank().items.length, 1);
+});
+
+test('UI removes all start-study / review-now buttons and bundles offline KaTeX assets', () => {
+  const html = fs.readFileSync('ui/index.html', 'utf8');
+  const subjectsJs = fs.readFileSync('ui/js/subjects.js', 'utf8');
+
+  assert.doesNotMatch(html, /Bắt đầu học|Ôn ngay|subj-start-btn|exam-study-btn|modal-start-study-btn|startStudyFromModal/);
+  assert.doesNotMatch(subjectsJs, /Bắt đầu học|Ôn ngay|subj-start-btn|startStudy/);
+
+  assert.equal(fs.existsSync('ui/vendor/katex/katex.min.css'), true);
+  assert.equal(fs.existsSync('ui/vendor/katex/katex.min.js'), true);
+  assert.equal(fs.existsSync('ui/vendor/katex/contrib/auto-render.min.js'), true);
+  assert.ok(fs.readdirSync('ui/vendor/katex/fonts').filter((f) => f.endsWith('.woff2')).length >= 15);
+});

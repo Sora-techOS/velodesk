@@ -45,6 +45,7 @@ const SubjectsModule = {
     });
     saveToStorage();
     this.render();
+    if (typeof ExerciseBank !== 'undefined' && typeof ExerciseBank.render === 'function') ExerciseBank.render();
     return added;
   },
 
@@ -54,49 +55,6 @@ const SubjectsModule = {
       window.electronAPI.openExternal(url);
     } else {
       window.open(url, '_blank', 'noopener,noreferrer');
-    }
-  },
-
-  startStudy(id) {
-    const subj = State.subjects.find((s) => s.id === id);
-    if (!subj) return;
-    const links = (subj.links || []).filter((l) => l && l.url);
-    if (links.length) {
-      links.forEach((l) => this.openLink(l.url));
-    } else {
-      this.openLink('https://notebooklm.google.com');
-    }
-    if (typeof MiniMode !== 'undefined') {
-      MiniMode.enter({
-        subjectName: subj.name,
-        note: subj.note || (subj.location ? `Phòng ${subj.location}` : 'Đang tập trung học'),
-      });
-    }
-  },
-
-  startStudyByEvent(ev) {
-    if (!ev) return;
-    const titleLower = (ev.title || '').toLowerCase();
-    const subj = (
-      globalThis.SoraNaturalLanguage
-      && typeof globalThis.SoraNaturalLanguage.findSubjectForRecord === 'function'
-      && globalThis.SoraNaturalLanguage.findSubjectForRecord(ev, State.subjects)
-    ) || State.subjects.find(
-      (s) =>
-        (ev.subjectCode && s.code && s.code.toLowerCase() === ev.subjectCode.toLowerCase()) ||
-        (ev.subjectName && s.name.toLowerCase() === ev.subjectName.toLowerCase()) ||
-        titleLower.includes(s.name.toLowerCase())
-    );
-    if (subj) {
-      this.startStudy(subj.id);
-      return;
-    }
-    this.openLink('https://notebooklm.google.com');
-    if (typeof MiniMode !== 'undefined') {
-      MiniMode.enter({
-        subjectName: ev.title,
-        note: ev.location ? `Phòng ${ev.location}` : (ev.note || 'Đang tập trung học'),
-      });
     }
   },
 
@@ -156,6 +114,7 @@ const SubjectsModule = {
 
     saveToStorage();
     this.render();
+    if (typeof ExerciseBank !== 'undefined' && typeof ExerciseBank.render === 'function') ExerciseBank.render();
     this.closeEditModal();
     showToast('📚', 'Đã cập nhật môn', `"${subj.name}" đã được lưu.`, 'success');
   },
@@ -178,6 +137,7 @@ const SubjectsModule = {
       });
       saveToStorage();
       this.render();
+      if (typeof ExerciseBank !== 'undefined' && typeof ExerciseBank.render === 'function') ExerciseBank.render();
       showToast('📚', 'Đã thêm môn học', `"${name}" đã vào Tủ Môn Học.`, 'success');
     }
     inp.value = '';
@@ -187,6 +147,7 @@ const SubjectsModule = {
     State.subjects = State.subjects.filter((s) => s.id !== id);
     saveToStorage();
     this.render();
+    if (typeof ExerciseBank !== 'undefined' && typeof ExerciseBank.render === 'function') ExerciseBank.render();
   },
 
   render() {
@@ -238,13 +199,9 @@ const SubjectsModule = {
         </div>
         ${subj.location || untilBadge ? `<div class="subj-sub">${subj.location ? `📍 ${escHtml(subj.location)} ` : ''}${untilBadge}</div>` : ''}
         ${subj.note ? `<div class="subj-note-preview">📝 ${escHtml(subj.note)}</div>` : ''}
-        <div class="subj-links">
-          <button class="subj-start-btn" title="Mở toàn bộ link & vào Mini-Mode">▶ Bắt đầu học</button>
-          ${linksHtml}
-        </div>
+        ${linksHtml ? `<div class="subj-links">${linksHtml}</div>` : ''}
       `;
 
-      card.querySelector('.subj-start-btn').addEventListener('click', () => this.startStudy(subj.id));
       card.querySelector('.subj-edit-btn').addEventListener('click', () => this.openEditModal(subj.id));
       card.querySelector('.subj-del-btn').addEventListener('click', () => this.removeSubject(subj.id));
       card.querySelectorAll('.subj-link-btn').forEach((btn) => {

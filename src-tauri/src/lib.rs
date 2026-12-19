@@ -16,6 +16,7 @@ use tauri::{
 };
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
+use tauri_plugin_updater::UpdaterExt;
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -720,6 +721,111 @@ try {
     });
 }
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateCheckResult {
+    available: bool,
+    version: String,
+    current_version: String,
+    notes: String,
+    date: String,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateProgressPayload {
+    stage: String,
+    downloaded: usize,
+    total: Option<u64>,
+    percent: u8,
+}
+
+#[tauri::command]
+async fn check_app_update(app: AppHandle) -> Result<UpdateCheckResult, String> {
+    let current_version = app.package_info().version.to_string();
+    let updater = app
+        .updater()
+        .map_err(|e| format!("Không khởi tạo được bộ cập nhật: {e}"))?;
+    match updater.check().await {
+        Ok(Some(update)) => Ok(UpdateCheckResult {
+            available: true,
+            version: update.version,
+            current_version,
+            notes: update.body.unwrap_or_default(),
+            date: update.date.map(|d| d.to_string()).unwrap_or_default(),
+        }),
+        Ok(None) => Ok(UpdateCheckResult {
+            available: false,
+            version: current_version.clone(),
+            current_version,
+            notes: String::new(),
+            date: String::new(),
+        }),
+        Err(e) => Err(format!("Không kiểm tra được bản cập nhật: {e}")),
+    }
+}
+
+#[tauri::command]
+async fn install_app_update(app: AppHandle) -> Result<(), String> {
+    let updater = app
+        .updater()
+        .map_err(|e| format!("Không khởi tạo được bộ cập nhật: {e}"))?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|e| format!("Không kiểm tra được bản cập nhật: {e}"))?;
+    let Some(update) = update else {
+        return Err("Ứng dụng đã ở phiên bản mới nhất.".into());
+    };
+
+    let mut downloaded: usize = 0;
+    let progress_app = app.clone();
+    let finish_app = app.clone();
+
+    let result = update
+        .download_and_install(
+            move |chunk_length, content_length| {
+                downloaded += chunk_length;
+                let percent = match content_length {
+                    Some(total) if total > 0 => {
+                        ((downloaded as f64 / total as f64) * 100.0).min(99.0) as u8
+                    }
+                    _ => 0,
+                };
+                let _ = progress_app.emit(
+                    "app-update-progress",
+                    UpdateProgressPayload {
+                        stage: "downloading".into(),
+                        downloaded,
+                        total: content_length,
+                        percent,
+                    },
+                );
+            },
+            move || {
+                IS_QUITTING.store(true, Ordering::SeqCst);
+                let _ = finish_app.emit(
+                    "app-update-progress",
+                    UpdateProgressPayload {
+                        stage: "installing".into(),
+                        downloaded: 0,
+                        total: None,
+                        percent: 100,
+                    },
+                );
+            },
+        )
+        .await;
+
+    if let Err(err) = result {
+        IS_QUITTING.store(false, Ordering::SeqCst);
+        return Err(format!("Không thể tải hoặc cài bản cập nhật: {err}"));
+    }
+
+    IS_QUITTING.store(true, Ordering::SeqCst);
+    app.restart();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -727,6 +833,8 @@ pub fn run() {
         .manage(TelegramState::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -743,7 +851,9 @@ pub fn run() {
             delete_cloud_sync_secret,
             get_telegram_cloud_settings,
             set_telegram_cloud_settings,
-            delete_telegram_cloud_settings
+            delete_telegram_cloud_settings,
+            check_app_update,
+            install_app_update
         ])
         .setup(|app| {
             #[cfg(not(debug_assertions))]

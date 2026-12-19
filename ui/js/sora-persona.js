@@ -22,10 +22,10 @@ globalThis.SoraPersona = (() => {
 
   function greeting({ cloudMode = false } = {}) {
     const lines = [
-      'Sora đâyy. Có lịch gì hay cần em nhớ giùm thì cứ nhắn nha. Không phải em rảnh đâu... tại để anh tự nhớ thế nào cũng quên.',
+      'Sora đâyy. Có lịch gì, bài tập hay cần em nhớ giùm thì cứ nhắn hoặc chụp ảnh gửi qua nha. Không phải em rảnh đâu... tại để anh tự nhớ thế nào cũng quên.',
     ];
     if (cloudMode) {
-      lines.push('Còn mấy ghi chú riêng của anh em vẫn để yên trên máy cho kín đó.');
+      lines.push('Mấy ghi chú riêng trên máy anh em vẫn để yên trên máy cho kín đó; còn ghi chú anh gửi qua đây em chỉ giữ tạm mã hóa rồi chuyển về VeloDesk là xóa ngay.');
     }
     return lines.join('\n');
   }
@@ -117,7 +117,14 @@ globalThis.SoraPersona = (() => {
   function cloudNoteUnavailable() {
     return [
       'Mấy ghi chú riêng của anh em vẫn để yên trên máy cho kín đó, không đưa lên đây đâu.',
-      'Còn muốn em nhớ giùm liền thì cứ bảo em nhắc việc nha, em giữ lại rồi đồng bộ về máy cho anh.',
+      'Còn muốn em nhớ giùm liền thì cứ nhắn “note lại cho anh ...” hoặc bảo em nhắc việc nha.',
+    ].join('\n');
+  }
+
+  function cloudNoteQueued(text) {
+    return [
+      'Em note lại rồi nha. Để tạm ở hộp thư mã hóa, lát anh mở VeloDesk trên máy là tự bay thẳng vào mục Ghi chú rồi xóa khỏi cloud cho kín đó:',
+      `• ${text}`,
     ].join('\n');
   }
 
@@ -368,8 +375,59 @@ globalThis.SoraPersona = (() => {
     return lines.join('\n');
   }
 
+  function photoStudySummary({ addedEvents = [], addedTasks = [], addedNotes = [], skipped = 0, conflicts = [], today = '' }) {
+    if (addedEvents.length && !addedTasks.length && !addedNotes.length) {
+      return examsAddedFromPhoto({ added: addedEvents, skipped, conflicts, today });
+    }
+    if (!addedEvents.length && !addedTasks.length && !addedNotes.length && skipped > 0) {
+      return `Mấy nội dung trong ảnh này em đã lưu sẵn cho anh trước đó rồi đó (${skipped} mục trùng). Không cần thêm lại đâu nha.`;
+    }
+    const lines = ['Em đọc ảnh xong rồi, tự sắp xếp gọn vào VeloDesk cho anh rồi đó:'];
+    if (addedEvents.length) {
+      const hasExam = addedEvents.some((ev) => ev.category === 'exam');
+      lines.push('', hasExam ? `🎯 Lịch thi / Lịch (${addedEvents.length}):` : `📅 Lịch (${addedEvents.length}):`);
+      addedEvents.slice(0, 10).forEach((ev) => {
+        const daysLeft = today && ev.date
+          ? Math.round((new Date(`${ev.date}T00:00:00Z`) - new Date(`${today}T00:00:00Z`)) / 86400000)
+          : null;
+        const countdown = ev.category === 'exam' && daysLeft !== null && daysLeft >= 0
+          ? ` (${formatExamCountdown(daysLeft)})`
+          : '';
+        const loc = ev.location ? ` · 📍 ${ev.location}` : '';
+        lines.push(`• ${formatDisplayDate(ev.date)} · ${ev.start}–${ev.end} — ${ev.title}${loc}${countdown}`);
+      });
+    }
+    if (addedTasks.length) {
+      lines.push('', `📌 Bài tập / Việc cần làm (${addedTasks.length}):`);
+      addedTasks.slice(0, 10).forEach((task) => {
+        const due = task.dueDate ? ` · hạn ${formatDisplayDate(task.dueDate)}` : '';
+        const stars = task.diff > 0 ? ` (${'★'.repeat(Math.min(5, task.diff))})` : '';
+        lines.push(`• ${task.text}${due}${stars}`);
+      });
+    }
+    if (addedNotes.length) {
+      lines.push('', `📝 Ghi chú (${addedNotes.length} — sẽ tự đổ về tab Ghi chú trên máy rồi xóa khỏi cloud):`);
+      addedNotes.slice(0, 5).forEach((note) => {
+        const preview = note.text.length > 260 ? `${note.text.slice(0, 257)}…` : note.text;
+        lines.push(`• ${preview}`);
+      });
+    }
+    if (skipped > 0) {
+      lines.push('', `(${skipped} mục đã có sẵn nên em bỏ qua cho khỏi trùng.)`);
+    }
+    if (conflicts.length) {
+      const summary = conflicts
+        .slice(0, 2)
+        .map((c) => `${formatDisplayDate(c.date)} ${c.start}–${c.end} ${c.title}`)
+        .join(', ');
+      lines.push(`⚠️ Có lịch bị trùng giờ với ${summary} đó, anh coi lại chút nha.`);
+    }
+    lines.push('', 'Nếu em đọc nhầm chỗ nào thì nhắn “hủy” trong 10 phút để em gỡ ra nha.');
+    return lines.join('\n');
+  }
+
   function photoNoExamsFound() {
-    return 'Em nhìn kỹ ảnh đó rồi mà không thấy ngày giờ thi rõ ràng đâu anh... anh chụp rõ phần bảng môn thi, ngày thi với giờ thi rồi gửi lại cho em nha.';
+    return 'Em nhìn kỹ ảnh đó rồi mà chưa thấy lịch, bài tập hay nội dung cần ghi chú rõ ràng đâu anh... anh chụp sát và rõ chữ hơn rồi gửi lại cho em nha.';
   }
 
   function photoReadFailed() {
@@ -384,8 +442,9 @@ globalThis.SoraPersona = (() => {
     return 'Tính năng đọc ảnh của em chưa được bật trên Worker đó anh. Anh chạy deploy lại Worker có cấu hình AI là em đọc được liền.';
   }
 
-  function photoUndoDone(count) {
-    return `Ừm, em gỡ ${count} lịch thi vừa quét từ ảnh ra rồi đó. Nếu ảnh bị mờ thì anh chụp rõ hơn gửi lại nha.`;
+  function photoUndoDone(count, label = 'mục') {
+    const unit = label === 'exam' ? 'lịch thi' : label;
+    return `Ừm, em gỡ ${count} ${unit} vừa quét từ ảnh ra rồi đó. Nếu ảnh bị mờ thì anh chụp rõ hơn gửi lại nha.`;
   }
 
   function examsDeletedReply(removedCount, mode = 'all') {
@@ -482,6 +541,7 @@ globalThis.SoraPersona = (() => {
     cancelled,
     chatReply,
     classReminder,
+    cloudNoteQueued,
     cloudNoteUnavailable,
     dateAgendaIntro,
     deadlinesReply,
@@ -511,6 +571,7 @@ globalThis.SoraPersona = (() => {
     photoBatchUpdated,
     photoNoExamsFound,
     photoReadFailed,
+    photoStudySummary,
     photoTooLarge,
     photoUndoDone,
     resourcesIntro,

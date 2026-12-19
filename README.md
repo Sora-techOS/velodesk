@@ -1,13 +1,14 @@
 
 # VeloDesk
 
-**VeloDesk v2.6.0 — Rust Edition (Sora Honda Edition)** is a lightweight desktop planner built with Tauri v2 and Rust with **Sora Night (Tanabata Glass)** and **Sora Day (Blush Pastel)** themes plus 4 switchable Sora Honda wallpapers (`Tanabata`, `Blush`, `Mùa đông`, `Bàn học`). It brings your timetable, study tasks, quick notes, and focus tools together in one app.
+**VeloDesk v2.7.0 — Rust Edition (Sora Honda Edition)** is a lightweight desktop planner built with Tauri v2 and Rust with **Sora Night (Tanabata Glass)** and **Sora Day (Blush Pastel)** themes plus 4 switchable Sora Honda wallpapers (`Tanabata`, `Blush`, `Mùa đông`, `Bàn học`). It brings your timetable, study tasks, quick notes, and focus tools together in one app.
 
 ## Features
 
 - Import class schedules from`.ics` files.
 - View events in day, week, and month calendars.
 - Organize courses, notes, and study links in the Subject Locker.
+- Manage a **3-Tier Offline KaTeX Exercise Bank** (`Subject → Chapter → Exercise`) with live split-pane LaTeX preview, quick LaTeX snippet toolbar, collapsible solutions, mastery status (`Chưa làm` / `Đang ôn` / `Đã nắm`), difficulty stars, search/filter, 1-click saving from Quick Notes, and JSON backup/restore.
 - Get Windows reminders before class and at the configured study-time limit.
 - Use Mini-Mode, ambient sounds, and media controls while studying.
 - Suggest available study slots based on your calendar.
@@ -15,7 +16,8 @@
 - Capture quick notes from the left sidebar or Telegram.
 - Turn quick notes into tasks or calendar events, optionally link them to a course, and mark notes as processed.
 - Connect a private Telegram bot to check today/tomorrow/weekly schedules, ask for next class, free study slots, subject links, exam countdowns, add calendar events with conflict warnings, manage tasks, and receive 24/7 pre-class reminders.
-- Send a screenshot or photo of an exam timetable directly to Sora on Telegram so Cloudflare Workers AI extracts exam dates, shifts, and rooms directly onto your calendar and automatic **Exam Countdown Radar** (images are processed in memory and never stored).
+- Send a screenshot or photo of an exam timetable, homework/lab exercise, or lecture slide directly to Sora on Telegram so Cloudflare Workers AI automatically extracts exams/events onto your calendar & **Exam Countdown Radar**, homework into **Tasks** (with due dates, subject match, and difficulty), and slide notes into a 1-way encrypted relay inbox that drops straight into Desktop **Notes** and deletes itself from Cloud on pickup (images are processed in memory and never stored).
+- In-app 1-click **Restart to update** auto-updater powered by signed GitHub Releases (`tauri-plugin-updater`).
 - Receive an automatic midnight recap + next-day schedule preview at 00:00, a morning tasks & smart course-resources briefing (with 7-day exam alerts) at 05:30, and 30-minute pre-class/pre-exam Telegram reminders 24/7 while the desktop is closed.
 - Optionally run the Telegram bot 24/7 on a private Cloudflare Worker, even while the desktop is closed.
 

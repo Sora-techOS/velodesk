@@ -279,15 +279,51 @@ const TelegramModule = {
       State.events = mergeLocalFields(State.events, snapshot.events);
       State.tasks = mergeLocalFields(State.tasks, snapshot.tasks);
       State.subjects = mergeLocalFields(State.subjects, snapshot.subjects);
+
+      const incomingNotes = Array.isArray(snapshot.pendingNotes) ? snapshot.pendingNotes : [];
+      const ackNoteIds = [];
+      let addedNoteCount = 0;
+      if (incomingNotes.length) {
+        if (!Array.isArray(State.notes)) State.notes = [];
+        const existingNoteIds = new Set(State.notes.map((n) => n && n.id));
+        incomingNotes.forEach((note) => {
+          if (!note || typeof note.id !== 'string' || typeof note.text !== 'string' || !note.text.trim()) return;
+          ackNoteIds.push(note.id);
+          if (!existingNoteIds.has(note.id)) {
+            State.notes.unshift({
+              id: note.id,
+              text: note.text.trim().slice(0, 1000),
+              createdAt: Number(note.createdAt) || Date.now(),
+              processed: false,
+            });
+            existingNoteIds.add(note.id);
+            addedNoteCount += 1;
+          }
+        });
+      }
+
       localStorage.setItem('ls_cloud_tombstones', JSON.stringify(snapshot.tombstones || []));
       saveToStorage();
       localStorage.removeItem('ls_cloud_dirty');
       renderCalendar();
       renderMiniCal();
       renderTasks();
+      if (addedNoteCount > 0 && typeof renderNotes === 'function') {
+        renderNotes();
+        if (typeof showToast === 'function') {
+          showToast('📝', 'Ghi chú mới từ Sora', `Đã nhận ${addedNoteCount} ghi chú vào tab Ghi chú.`, 'success');
+        }
+      }
       SubjectsModule.render();
+      if (typeof ExerciseBank !== 'undefined' && typeof ExerciseBank.render === 'function') ExerciseBank.render();
       updateWorkload();
       updateUpcoming();
+      if (ackNoteIds.length) {
+        this.cloudRequest('/api/notes/ack', {
+          method: 'POST',
+          body: { ids: ackNoteIds },
+        }).catch(() => {});
+      }
     } finally {
       this.suppressCloudSync = false;
     }
