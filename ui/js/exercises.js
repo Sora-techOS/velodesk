@@ -148,6 +148,7 @@ const ExerciseBank = {
       this.selectedChapterId = '__all__';
     }
     saveToStorage();
+    if (typeof SubjectsModule !== 'undefined' && typeof SubjectsModule.render === 'function') SubjectsModule.render();
     this.render();
   },
 
@@ -222,6 +223,7 @@ const ExerciseBank = {
       this.selectedChapterId = '__all__';
     }
     saveToStorage();
+    if (typeof SubjectsModule !== 'undefined' && typeof SubjectsModule.render === 'function') SubjectsModule.render();
     this.render();
   },
 
@@ -282,6 +284,7 @@ const ExerciseBank = {
         this.selectedSubjectId = subjectId;
         this.selectedChapterId = chapterId;
         saveToStorage();
+        if (typeof SubjectsModule !== 'undefined' && typeof SubjectsModule.render === 'function') SubjectsModule.render();
         this.render();
         return existing;
       }
@@ -305,6 +308,7 @@ const ExerciseBank = {
     this.selectedSubjectId = subjectId;
     this.selectedChapterId = chapterId;
     saveToStorage();
+    if (typeof SubjectsModule !== 'undefined' && typeof SubjectsModule.render === 'function') SubjectsModule.render();
     this.render();
     return record;
   },
@@ -326,6 +330,7 @@ const ExerciseBank = {
     bank.items = bank.items.filter((ex) => ex.id !== exerciseId);
     this.expandedSolutions.delete(exerciseId);
     saveToStorage();
+    if (typeof SubjectsModule !== 'undefined' && typeof SubjectsModule.render === 'function') SubjectsModule.render();
     this.render();
   },
 
@@ -376,6 +381,11 @@ const ExerciseBank = {
     this.selectedSubjectId = subjectId || '';
     this.selectedChapterId = '__all__';
     this.render();
+  },
+
+  openForSubject(subjectId) {
+    this.selectSubject(subjectId);
+    if (typeof switchMainView === 'function') switchMainView('exercises');
   },
 
   selectChapter(chapterId) {

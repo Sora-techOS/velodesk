@@ -510,3 +510,405 @@ test('desktop cloud snapshot preserves allDay flag on events', () => {
 
   assert.equal(snapshot.events[0].allDay, true);
 });
+
+function createFakeEl(tag = 'div') {
+  const listeners = new Map();
+  const children = [];
+  let innerHtml = '';
+  const el = {
+    tagName: tag.toUpperCase(),
+    className: '',
+    textContent: '',
+    title: '',
+    type: '',
+    style: { cssText: '' },
+    dataset: {},
+    disabled: false,
+    checked: false,
+    value: '',
+    children,
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    click(ev = { stopPropagation() {} }) {
+      for (const fn of listeners.get('click') || []) fn(ev);
+    },
+    appendChild(child) {
+      children.push(child);
+      return child;
+    },
+    get innerHTML() {
+      return innerHtml;
+    },
+    set innerHTML(val) {
+      innerHtml = String(val);
+      if (val === '') children.length = 0;
+    },
+    querySelector(selector) {
+      if (selector === '.subj-ex-btn') {
+        const match = innerHtml.match(/<button[^>]*class="[^"]*subj-ex-btn[^"]*"[^>]*>([\s\S]*?)<\/button>/);
+        if (!match) return null;
+        if (!el._exBtn) el._exBtn = createFakeEl('button');
+        el._exBtn.className = 'subj-link-btn subj-ex-btn';
+        el._exBtn.textContent = match[1];
+        return el._exBtn;
+      }
+      if (selector === '.subj-edit-btn') {
+        if (!el._editBtn) el._editBtn = createFakeEl('button');
+        return el._editBtn;
+      }
+      if (selector === '.subj-del-btn') {
+        if (!el._delBtn) el._delBtn = createFakeEl('button');
+        return el._delBtn;
+      }
+      return null;
+    },
+    querySelectorAll(selector) {
+      if (selector === '.subj-link-btn' || selector === '.subj-link-btn[data-url]' || selector === '.subj-link-btn:not(.subj-ex-btn)') {
+        if (!el._linkBtns) {
+          el._linkBtns = [];
+          const re = /<button([^>]*)class="([^"]*subj-link-btn[^"]*)"([^>]*)>([\s\S]*?)<\/button>/g;
+          let m;
+          while ((m = re.exec(innerHtml)) !== null) {
+            const attrs = `${m[1]} ${m[3]}`;
+            const cls = m[2];
+            const urlMatch = attrs.match(/data-url="([^"]*)"/);
+            const isExBtn = cls.includes('subj-ex-btn');
+            if (selector === '.subj-link-btn[data-url]' && !urlMatch) continue;
+            if (selector === '.subj-link-btn:not(.subj-ex-btn)' && isExBtn) continue;
+            const btn = createFakeEl('button');
+            btn.className = cls;
+            btn.textContent = m[4];
+            if (urlMatch) btn.dataset.url = urlMatch[1];
+            el._linkBtns.push(btn);
+          }
+        }
+        return el._linkBtns;
+      }
+      return [];
+    },
+  };
+  return el;
+}
+
+function extractInlineFunction(html, name) {
+  const marker = `function ${name}(`;
+  const start = html.indexOf(marker);
+  assert.notEqual(start, -1, `Expected inline function ${name} in ui/index.html`);
+  let i = html.indexOf('{', start);
+  assert.notEqual(i, -1, `Expected body for function ${name}`);
+  let depth = 0;
+  let quote = '';
+  let escaped = false;
+  for (; i < html.length; i += 1) {
+    const ch = html[i];
+    if (quote) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === quote) {
+        quote = '';
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) return html.slice(start, i + 1);
+    }
+  }
+  throw new Error(`Unclosed function ${name}`);
+}
+
+test('SubjectsModule renders direct Exercise Bank shortcut with live count and invokes ExerciseBank.openForSubject', () => {
+  const listEl = createFakeEl('div');
+  const badgeEl = createFakeEl('span');
+  const openedFor = [];
+  const openedLinks = [];
+  const switchedViews = [];
+  let selectedSubject = '';
+  let subjectsRendered = 0;
+
+  const sandbox = {
+    State: {
+      now: new Date('2026-12-19T10:00:00'),
+      subjects: [
+        {
+          id: 'subj-1',
+          name: 'Giải tích',
+          code: 'MA006',
+          location: 'B3.12',
+          links: [{ label: 'Courses UIT', url: 'https://courses.uit.edu.vn' }],
+        },
+        {
+          id: 'subj-2',
+          name: 'Lập trình C++',
+          code: 'IT001',
+          links: [],
+        },
+      ],
+      exercises: {
+        chapters: [],
+        customSubjects: [],
+        items: [
+          { id: 'ex-1', subjectId: 'subj-1', title: 'Giới hạn cơ bản' },
+          { id: 'ex-2', subjectId: 'subj-1', title: 'Tích phân lượng giác' },
+        ],
+      },
+    },
+    Date,
+    Set,
+    Map,
+    localStorage: {
+      getItem: () => null,
+      setItem: () => {},
+    },
+    uid: () => `id-${Math.random().toString(36).slice(2, 8)}`,
+    saveToStorage: () => {},
+    switchMainView: (view) => switchedViews.push(view),
+    fmtDate: (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+    escHtml: (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+    document: {
+      getElementById: (id) => {
+        if (id === 'subject-locker-list') return listEl;
+        if (id === 'subject-badge') return badgeEl;
+        return null;
+      },
+      querySelectorAll: () => [],
+      createElement: (tag) => createFakeEl(tag),
+    },
+    window: {
+      open: (url) => openedLinks.push(url),
+    },
+  };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync('ui/js/subjects.js', 'utf8'), sandbox);
+  vm.runInContext(fs.readFileSync('ui/js/exercises.js', 'utf8'), sandbox);
+  vm.runInContext('this.subjects = SubjectsModule; this.bank = ExerciseBank;', sandbox);
+
+  const origRender = sandbox.subjects.render.bind(sandbox.subjects);
+  sandbox.subjects.render = () => {
+    subjectsRendered += 1;
+    origRender();
+  };
+  const origOpenForSubject = sandbox.bank.openForSubject;
+  assert.equal(typeof origOpenForSubject, 'function', 'ExerciseBank.openForSubject should be defined');
+
+  sandbox.subjects.render();
+  assert.equal(listEl.children.length, 2);
+
+  const card1 = listEl.children[0];
+  assert.match(card1.innerHTML, /subj-ex-btn/);
+  assert.match(card1.innerHTML, /Bài tập/);
+  assert.match(card1.innerHTML, /\(2\)/);
+
+  const card2 = listEl.children[1];
+  assert.match(card2.innerHTML, /subj-ex-btn/);
+  assert.match(card2.innerHTML, /Bài tập/);
+  assert.doesNotMatch(card2.innerHTML, /\(0\)/);
+
+  const realSelect = sandbox.bank.selectSubject.bind(sandbox.bank);
+  sandbox.bank.openForSubject = (id) => {
+    openedFor.push(id);
+    return origOpenForSubject.call(sandbox.bank, id);
+  };
+  sandbox.bank.selectSubject = (id) => {
+    selectedSubject = id;
+    return realSelect(id);
+  };
+
+  sandbox.subjects.render();
+  listEl.children[0].querySelector('.subj-ex-btn').click();
+  assert.deepEqual(openedFor, ['subj-1']);
+  assert.equal(selectedSubject, 'subj-1');
+  assert.deepEqual(switchedViews, ['exercises']);
+  assert.deepEqual(openedLinks, []);
+
+  // Adding or deleting an exercise refreshes Subject Locker counts
+  const rendersBefore = subjectsRendered;
+  const created = sandbox.bank.saveExerciseData({
+    subjectId: 'subj-1',
+    title: 'Đạo hàm riêng',
+    prompt: '$f_x$',
+    solution: '',
+  });
+  assert.ok(subjectsRendered > rendersBefore);
+  assert.match(listEl.children[0].innerHTML, /\(3\)/);
+
+  const rendersBeforeDel = subjectsRendered;
+  sandbox.bank.deleteExercise(created.id);
+  assert.ok(subjectsRendered > rendersBeforeDel);
+  assert.match(listEl.children[0].innerHTML, /\(2\)/);
+});
+
+test('index.html calendar includes all-day modal checkbox, week/day all-day strip, and workload skips allDay events', () => {
+  const html = fs.readFileSync('ui/index.html', 'utf8');
+
+  // Static structural checks
+  assert.match(html, /id="ev-allday"/);
+  assert.match(html, /onchange="toggleAllDayInput\(this\.checked\)"/);
+  assert.match(html, /\.allday-row\s*\{[^}]*padding-right:\s*5px/);
+  assert.match(html, /\.allday-pill/);
+  assert.match(html, /allday-row/);
+  assert.match(html, /mc-ev-chip[\s\S]{0,80}allday/);
+
+  const elements = new Map();
+  const makeEl = (id) => {
+    if (!elements.has(id)) elements.set(id, createFakeEl('div'));
+    return elements.get(id);
+  };
+
+  const today = new Date('2026-12-19T15:00:00');
+  const allDayEv = {
+    id: 'allday-1',
+    title: 'Đăng kí học phần',
+    date: '2026-12-19',
+    start: '07:00',
+    end: '22:00',
+    color: 'ev-amber',
+    category: 'deadline',
+    allDay: true,
+    diff: 0,
+  };
+  const timedEv = {
+    id: 'timed-1',
+    title: 'Giải tích',
+    date: '2026-12-19',
+    start: '08:00',
+    end: '10:00',
+    color: 'ev-purple',
+    category: 'school',
+    diff: 2,
+  };
+
+  const sandbox = {
+    State: {
+      now: today,
+      viewDate: new Date('2026-12-19T15:00:00'),
+      events: [allDayEv, timedEv],
+      editingEventId: null,
+      selectedColor: 'ev-amber',
+      selectedCategory: 'deadline',
+      selectedRecur: 'none',
+      selectedDiff: 0,
+    },
+    HOUR_H: 60,
+    HOURS: Array.from({ length: 24 }, (_, i) => i),
+    DOW_SHORT: ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'],
+    Date,
+    Math,
+    Number,
+    Array,
+    Object,
+    String,
+    Boolean,
+    Set,
+    Map,
+    setTimeout: () => 0,
+    uid: () => 'new-ev-1',
+    fmtDate: (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+    escHtml: (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+    getEventsForDate: (dStr) => sandbox.State.events.filter((e) => e.date === dStr),
+    getWeekMon: (d) => {
+      const r = new Date(d);
+      r.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+      return r;
+    },
+    renderExamRadar: () => {},
+    saveToStorage: () => {},
+    closeModal: () => {},
+    renderCalendar: () => {},
+    renderMiniCal: () => {},
+    showToast: () => {},
+    openModal: (id) => { sandbox.lastOpenedEventId = id; },
+    document: {
+      getElementById: (id) => makeEl(id),
+      createElement: (tag) => createFakeEl(tag),
+      querySelectorAll: () => [],
+    },
+  };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+
+  const fnNames = [
+    'toggleAllDayInput',
+    'mkAllDayPill',
+    'mkChip',
+    'renderWeekView',
+    'renderDayView',
+    'renderMonthView',
+    'saveEvent',
+    'updateUpcoming',
+    'updateWorkload',
+    'colorHex',
+  ];
+  vm.runInContext(fnNames.map((n) => extractInlineFunction(html, n)).join('\n'), sandbox);
+
+  // 1. updateWorkload skips allDay event hours (no 15.0h bar)
+  sandbox.updateWorkload();
+  const workloadHtml = makeEl('workload-bars').innerHTML;
+  assert.match(workloadHtml, /Giải tích/);
+  assert.match(workloadHtml, /2\.0h/);
+  assert.doesNotMatch(workloadHtml, /Đăng kí học phần/);
+  assert.doesNotMatch(workloadHtml, /15\.0h/);
+
+  // 2. updateUpcoming shows today's all-day event even at 15:00 with "Cả ngày"
+  sandbox.updateUpcoming();
+  const upcomingChildren = makeEl('upcoming-list').children;
+  const allDayUpcoming = upcomingChildren.find((c) => c.innerHTML.includes('Đăng kí học phần'));
+  assert.ok(allDayUpcoming, 'Today all-day event should stay visible in upcoming list');
+  assert.match(allDayUpcoming.innerHTML, /Cả ngày/);
+  assert.doesNotMatch(allDayUpcoming.innerHTML, /07:00–22:00/);
+
+  // 3. renderWeekView places allDay in .allday-row and keeps hourly grid to timed events only
+  const weekContainer = createFakeEl('div');
+  sandbox.renderWeekView(weekContainer);
+  const weekAllDayRow = weekContainer.children.find((ch) => ch.className.includes('allday-row'));
+  assert.ok(weekAllDayRow, 'renderWeekView should render .allday-row when visible days have all-day events');
+  const weekAllDayPills = weekAllDayRow.children.flatMap((cell) => cell.children);
+  assert.equal(weekAllDayPills.length, 1);
+  assert.match(weekAllDayPills[0].className, /allday-pill/);
+  assert.match(weekAllDayPills[0].textContent, /Đăng kí học phần/);
+  weekAllDayPills[0].click();
+  assert.equal(sandbox.lastOpenedEventId, 'allday-1');
+
+  const weekBody = weekContainer.children.find((ch) => ch.className.includes('week-body'));
+  const weekGridChips = weekBody.children.flatMap((col) => col.children).filter((ch) => ch.className.includes('event-chip'));
+  assert.equal(weekGridChips.length, 1);
+  assert.match(weekGridChips[0].innerHTML, /Giải tích/);
+
+  // 4. renderDayView places allDay in .allday-row and keeps hourly grid to timed events only
+  const dayContainer = createFakeEl('div');
+  sandbox.renderDayView(dayContainer);
+  const dayAllDayRow = dayContainer.children.find((ch) => ch.className.includes('allday-row'));
+  assert.ok(dayAllDayRow, 'renderDayView should render .allday-row when day has all-day events');
+
+  // 5. toggleAllDayInput disables time inputs and saveEvent persists allDay with 07:00–22:00
+  makeEl('ev-title').value = 'Nghỉ lễ';
+  makeEl('ev-date').value = '2026-12-25';
+  makeEl('ev-start').value = '09:00';
+  makeEl('ev-end').value = '10:00';
+  makeEl('ev-location').value = '';
+  makeEl('ev-note').value = '';
+  makeEl('ev-allday').checked = true;
+  sandbox.toggleAllDayInput(true);
+  assert.equal(makeEl('ev-start').disabled, true);
+  assert.equal(makeEl('ev-end').disabled, true);
+  sandbox.saveEvent();
+  const savedAllDay = sandbox.State.events.find((e) => e.title === 'Nghỉ lễ');
+  assert.ok(savedAllDay);
+  assert.equal(savedAllDay.allDay, true);
+  assert.equal(savedAllDay.start, '07:00');
+  assert.equal(savedAllDay.end, '22:00');
+
+  sandbox.toggleAllDayInput(false);
+  assert.equal(makeEl('ev-start').disabled, false);
+  assert.equal(makeEl('ev-end').disabled, false);
+});

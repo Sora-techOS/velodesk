@@ -839,6 +839,35 @@ html, body {
 .event-chip.compact .ec-title { flex: 1; min-width: 0; }
 .event-chip.compact .ec-time { flex-shrink: 0; font-size: 0.57rem; }
 
+/* All-day strip (column-aligned with .week-header and .week-body scrollbar gutter) */
+.allday-row {
+  display: grid; grid-template-columns: 52px repeat(7, 1fr);
+  border-bottom: 1px solid var(--border); flex-shrink: 0;
+  padding-right: 5px; background: var(--panel-header);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+}
+.allday-row.day-view { grid-template-columns: 50px 1fr; }
+.allday-label {
+  font-size: 0.56rem; font-weight: 700; color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: 0.3px;
+  display: flex; align-items: center; justify-content: center;
+  padding: 5px 2px; text-align: center; line-height: 1.15;
+}
+.allday-cell {
+  border-left: 1px solid var(--grid-line); padding: 4px 3px;
+  display: flex; flex-direction: column; gap: 3px;
+  min-width: 0; max-height: 82px; overflow-y: auto;
+}
+.allday-pill {
+  display: block; width: 100%; border-width: 1px 1px 1px 3px; border-style: solid;
+  border-radius: 7px; padding: 3px 6px;
+  font-family: inherit; font-size: 0.64rem; font-weight: 700; line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left;
+  cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.allday-pill:hover { transform: translateY(-1px); box-shadow: 0 5px 14px rgba(0, 0, 0, 0.22); }
+
 /* Dark Glass Event Colors */
 .ev-purple { background: rgba(167, 139, 250, 0.18); border-color: rgba(167, 139, 250, 0.25); border-left-color: #a78bfa; color: #ede9fe; }
 .ev-blue   { background: rgba(125, 211, 252, 0.17); border-color: rgba(125, 211, 252, 0.24); border-left-color: #60a5fa; color: #dbeafe; }
@@ -873,6 +902,7 @@ html, body {
   font-size: 0.62rem; font-weight: 600; padding: 2px 5px; border-radius: 5px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 2.5px solid;
 }
+.mc-ev-chip.allday { font-weight: 700; box-shadow: inset 0 0 0 1px var(--highlight); }
 
 /* ==================== SIDEBAR RIGHT (TABBED INSPECTOR) ==================== */
 #sidebar-right {
@@ -982,6 +1012,8 @@ html, body {
   font-size: 0.67rem; font-family: inherit; font-weight: 650; transition: all 0.15s;
 }
 .subj-link-btn:hover { background: var(--accent); color: #fff; }
+.subj-ex-btn { background: var(--accent-grad-soft); border-color: var(--border-hover); color: var(--text-main); }
+.subj-ex-btn:hover { background: var(--accent-grad); border-color: transparent; color: #fff; }
 .subj-link-edit-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
 
 /* ==================== MINI-MODE WIDGET (380x75px) ==================== */
@@ -1081,6 +1113,16 @@ body.mini-mode #mini-widget {
 .form-select option { background: var(--select-opt-bg); color: var(--text-main); }
 .form-textarea { resize: vertical; min-height: 58px; }
 .form-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 13px; }
+.ev-allday-row { margin-bottom: 10px; }
+.ev-allday-toggle {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 0.76rem; font-weight: 600; color: var(--text-soft);
+  cursor: pointer; user-select: none;
+}
+.ev-allday-toggle input[type="checkbox"] {
+  width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer;
+}
+.form-input:disabled { opacity: 0.45; cursor: not-allowed; }
 .color-picker { display: flex; gap: 8px; flex-wrap: wrap; }
 .color-swatch {
   width: 23px; height: 23px; border-radius: 50%; cursor: pointer;
@@ -1807,6 +1849,12 @@ body.mini-mode #mini-widget {
     <div class="form-row">
       <label class="form-label">Tiêu đề *</label>
       <input class="form-input" id="ev-title" placeholder="VD: Học Toán, Nộp bài..." />
+    </div>
+    <div class="form-row ev-allday-row">
+      <label class="ev-allday-toggle" for="ev-allday">
+        <input type="checkbox" id="ev-allday" onchange="toggleAllDayInput(this.checked)" />
+        <span>☀️ Sự kiện cả ngày (không chiếm khung giờ)</span>
+      </label>
     </div>
     <div class="form-row-2">
       <div>
@@ -2696,10 +2744,33 @@ function updateCalTitle() {
   document.getElementById('cal-title').textContent=txt;
 }
 
+function mkAllDayPill(ev) {
+  const pill = document.createElement('button');
+  pill.type = 'button';
+  pill.className = `allday-pill ${ev.color || 'ev-teal'}`;
+  pill.textContent = `☀️ ${ev.title}`;
+  pill.title = ev.location ? `${ev.title} • ${ev.location}` : (ev.note || ev.title);
+  pill.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openModal(ev.id);
+  });
+  return pill;
+}
+
 function renderWeekView(c) {
   const ws=getWeekMon(State.viewDate);
   const days=Array.from({length:7},(_,i)=>{const d=new Date(ws);d.setDate(ws.getDate()+i);return d;});
   const totalH=HOUR_H*24;
+  const dayData=days.map(day=>{
+    const dStr=fmtDate(day);
+    const dayEvents=getEventsForDate(dStr);
+    return {
+      day,
+      dStr,
+      allDayEvents: dayEvents.filter(e=>e.allDay),
+      timedEvents: dayEvents.filter(e=>!e.allDay),
+    };
+  });
   // Header
   const hdr=document.createElement('div'); hdr.className='week-header';
   hdr.style.display='grid'; hdr.style.gridTemplateColumns='52px repeat(7,1fr)';
@@ -2708,10 +2779,26 @@ function renderWeekView(c) {
     return `<div class="week-header-cell"><div class="wh-dow">${DOW_SHORT[d.getDay()]}</div><div class="wh-day${isT?' today':''}">${d.getDate()}</div></div>`;
   }).join('');
   c.appendChild(hdr);
+  // All-day strip
+  if(dayData.some(d=>d.allDayEvents.length>0)){
+    const allDayRow=document.createElement('div');
+    allDayRow.className='allday-row';
+    const lbl=document.createElement('div');
+    lbl.className='allday-label';
+    lbl.textContent='Cả ngày';
+    allDayRow.appendChild(lbl);
+    dayData.forEach(({allDayEvents})=>{
+      const cell=document.createElement('div');
+      cell.className='allday-cell';
+      allDayEvents.forEach(ev=>cell.appendChild(mkAllDayPill(ev)));
+      allDayRow.appendChild(cell);
+    });
+    c.appendChild(allDayRow);
+  }
   // Body
   const body=document.createElement('div');
   body.className='week-body';
-  body.style.cssText=`flex:1;overflow-y:auto;display:grid;grid-template-columns:52px repeat(7,1fr);`;
+  body.style.cssText=`flex:1;overflow-y:scroll;display:grid;grid-template-columns:52px repeat(7,1fr);`;
   // Time col
   const tc=document.createElement('div'); tc.className='time-col'; tc.style.height=totalH+'px';
   HOURS.forEach(h=>{
@@ -2722,8 +2809,7 @@ function renderWeekView(c) {
   });
   body.appendChild(tc);
   // Day cols
-  days.forEach(day=>{
-    const dStr=fmtDate(day);
+  dayData.forEach(({day,dStr,timedEvents})=>{
     const col=document.createElement('div'); col.className='day-col'; col.style.height=totalH+'px';
     HOURS.forEach(h=>{
       const hl=document.createElement('div'); hl.className='hour-line'; hl.style.top=(h*HOUR_H)+'px'; col.appendChild(hl);
@@ -2733,7 +2819,7 @@ function renderWeekView(c) {
       const nl=document.createElement('div'); nl.className='now-line';
       nl.style.top=((State.now.getHours()*60+State.now.getMinutes())/60*HOUR_H)+'px'; col.appendChild(nl);
     }
-    getEventsForDate(dStr).forEach(ev=>col.appendChild(mkChip(ev,dStr)));
+    timedEvents.forEach(ev=>col.appendChild(mkChip(ev,dStr)));
     col.addEventListener('click',e=>{
       if(e.target.closest('.event-chip'))return;
       const r=col.getBoundingClientRect(), y=e.clientY-r.top;
@@ -2749,8 +2835,24 @@ function renderWeekView(c) {
 
 function renderDayView(c) {
   const dStr=fmtDate(State.viewDate), totalH=HOUR_H*24;
+  const dayEvents=getEventsForDate(dStr);
+  const allDayEvents=dayEvents.filter(e=>e.allDay);
+  const timedEvents=dayEvents.filter(e=>!e.allDay);
+  if(allDayEvents.length>0){
+    const allDayRow=document.createElement('div');
+    allDayRow.className='allday-row day-view';
+    const lbl=document.createElement('div');
+    lbl.className='allday-label';
+    lbl.textContent='Cả ngày';
+    allDayRow.appendChild(lbl);
+    const cell=document.createElement('div');
+    cell.className='allday-cell';
+    allDayEvents.forEach(ev=>cell.appendChild(mkAllDayPill(ev)));
+    allDayRow.appendChild(cell);
+    c.appendChild(allDayRow);
+  }
   const body=document.createElement('div');
-  body.style.cssText='flex:1;overflow-y:auto;display:grid;grid-template-columns:50px 1fr;';
+  body.style.cssText='flex:1;overflow-y:scroll;display:grid;grid-template-columns:50px 1fr;';
   const tc=document.createElement('div'); tc.className='time-col'; tc.style.height=totalH+'px';
   HOURS.forEach(h=>{
     if(h===0)return;
@@ -2767,7 +2869,7 @@ function renderDayView(c) {
     const nl=document.createElement('div'); nl.className='now-line';
     nl.style.top=((State.now.getHours()*60+State.now.getMinutes())/60*HOUR_H)+'px'; col.appendChild(nl);
   }
-  getEventsForDate(dStr).forEach(ev=>col.appendChild(mkChip(ev,dStr)));
+  timedEvents.forEach(ev=>col.appendChild(mkChip(ev,dStr)));
   col.addEventListener('click',e=>{
     if(e.target.closest('.event-chip'))return;
     const r=col.getBoundingClientRect(), y=e.clientY-r.top;
@@ -2800,7 +2902,7 @@ function renderMonthView(c) {
     const isT=dStr===fmtDate(State.now);
     const cell=document.createElement('div'); cell.className='month-cell'+(isT?' today':'');
     const evs=getEventsForDate(dStr).slice(0,3);
-    cell.innerHTML=`<div class="mc-day">${d}</div><div class="mc-events">${evs.map(e=>`<div class="mc-ev-chip ${e.color}">${e.title}</div>`).join('')}</div>`;
+    cell.innerHTML=`<div class="mc-day">${d}</div><div class="mc-events">${evs.map(e=>`<div class="mc-ev-chip ${e.color}${e.allDay?' allday':''}">${e.allDay?'☀️ ':''}${escHtml(e.title)}</div>`).join('')}</div>`;
     cell.addEventListener('click',()=>{ State.viewDate=new Date(date); setView('day'); });
     grid.appendChild(cell);
   }
@@ -2871,15 +2973,33 @@ function miniCalNext(){ State.miniCalDate.setMonth(State.miniCalDate.getMonth()+
 /* =====================================================
    MODAL
    ===================================================== */
+function toggleAllDayInput(checked) {
+  const isAllDay = Boolean(checked);
+  const startEl = document.getElementById('ev-start');
+  const endEl = document.getElementById('ev-end');
+  if (startEl) {
+    startEl.disabled = isAllDay;
+    if (isAllDay && !startEl.value) startEl.value = '07:00';
+  }
+  if (endEl) {
+    endEl.disabled = isAllDay;
+    if (isAllDay && !endEl.value) endEl.value = '22:00';
+  }
+}
+
 function openModal(eventId=null, dateStr=null, timeStr=null) {
   State.editingEventId=eventId;
   document.getElementById('modal-title-text').textContent=eventId?'✏️ Chỉnh sửa sự kiện':'✨ Thêm sự kiện';
   document.getElementById('modal-delete-btn').style.display=eventId?'':'none';
+  const allDayEl=document.getElementById('ev-allday');
   if(eventId){
     const ev=State.events.find(e=>e.id===eventId); if(!ev)return;
+    const isAllDay=Boolean(ev.allDay);
     document.getElementById('ev-title').value=ev.title;
-    document.getElementById('ev-start').value=ev.start;
-    document.getElementById('ev-end').value=ev.end;
+    if(allDayEl) allDayEl.checked=isAllDay;
+    document.getElementById('ev-start').value=ev.start||(isAllDay?'07:00':'08:00');
+    document.getElementById('ev-end').value=ev.end||(isAllDay?'22:00':'09:00');
+    toggleAllDayInput(isAllDay);
     document.getElementById('ev-date').value=ev.date;
     document.getElementById('ev-location').value=ev.location||'';
     document.getElementById('ev-note').value=ev.note||'';
@@ -2892,8 +3012,10 @@ function openModal(eventId=null, dateStr=null, timeStr=null) {
       const endH=Math.min(23,hh+1);
       endStr=`${String(endH).padStart(2,'0')}:${String(mm).padStart(2,'0')}`;
     }
+    if(allDayEl) allDayEl.checked=false;
     document.getElementById('ev-start').value=timeStr||'08:00';
     document.getElementById('ev-end').value=endStr;
+    toggleAllDayInput(false);
     document.getElementById('ev-date').value=dateStr||fmtDate(State.now);
     document.getElementById('ev-location').value='';
     document.getElementById('ev-note').value='';
@@ -2930,12 +3052,17 @@ function saveEvent() {
   if(!title){ document.getElementById('ev-title').style.borderColor='var(--accent-danger)'; document.getElementById('ev-title').focus(); return; }
   document.getElementById('ev-title').style.borderColor='';
   const prev = State.editingEventId ? State.events.find(e=>e.id===State.editingEventId) : null;
+  const allDayEl = document.getElementById('ev-allday');
+  const isAllDay = Boolean(allDayEl && allDayEl.checked);
+  const startVal = isAllDay ? '07:00' : document.getElementById('ev-start').value;
+  const endVal = isAllDay ? '22:00' : document.getElementById('ev-end').value;
   const ev={
     id: State.editingEventId||uid(),
     title,
     date:  document.getElementById('ev-date').value,
-    start: document.getElementById('ev-start').value,
-    end:   document.getElementById('ev-end').value,
+    start: startVal,
+    end:   endVal,
+    ...(isAllDay ? { allDay: true } : {}),
     color: State.selectedColor,
     category: State.selectedCategory,
     recur: State.selectedRecur,
@@ -3438,10 +3565,10 @@ function updateUpcoming() {
   const list=[];
   [todayStr,tmrStr].forEach((dStr,di)=>{
     getEventsForDate(dStr).forEach(ev=>{
-      const [h,m]=ev.start.split(':').map(Number);
+      const [h,m]=(ev.allDay?'00:00':(ev.start||'00:00')).split(':').map(Number);
       const t=new Date(now); t.setDate(now.getDate()+di); t.setHours(h,m,0,0);
       const diff=t-now;
-      if(diff>-3600000&&diff<172800000) list.push({...ev,evTime:t,diff,dateStr:dStr});
+      if((ev.allDay&&di===0)||(diff>-3600000&&diff<172800000)) list.push({...ev,evTime:t,diff,dateStr:dStr});
     });
   });
   list.sort((a,b)=>a.evTime-b.evTime);
@@ -3450,9 +3577,12 @@ function updateUpcoming() {
     const item=document.createElement('div'); item.className='upcoming-item';
     item.style.borderLeftColor=colorHex(ev.color);
     const dm=Math.round(ev.diff/60000);
-    const tl=dm<0?'Đang diễn ra':dm<60?`${dm} phút nữa`:dm<1440?`${Math.floor(dm/60)}h ${dm%60}m nữa`:`Ngày mai ${ev.start}`;
+    const tl=ev.allDay
+      ? (ev.dateStr===todayStr?'Hôm nay':'Ngày mai')
+      : (dm<0?'Đang diễn ra':dm<60?`${dm} phút nữa`:dm<1440?`${Math.floor(dm/60)}h ${dm%60}m nữa`:`Ngày mai ${ev.start}`);
+    const timeRange=ev.allDay?'Cả ngày':`${ev.start}–${ev.end}`;
     const tags=[ev.category==='event'||(ev.category==='school'&&ev.source!=='ics')?'📌 Sự kiện':ev.category==='school'?'🏫 Trường':ev.category==='self'?'📚 Tự học':ev.category==='deadline'?'⏳ Deadline':ev.category==='exam'?'📝 Thi cử':'',ev.location?`📍 ${ev.location}`:'',ev.recur&&ev.recur!=='none'?'🔁 Lặp':''].filter(Boolean);
-    item.innerHTML=`<div class="ui-title">${escHtml(ev.title)}</div><div class="ui-time">${tl} • ${ev.start}–${ev.end}</div>${tags.length?`<div class="ui-tags">${tags.map(t=>`<span class="ui-tag">${t}</span>`).join('')}</div>`:''}`;
+    item.innerHTML=`<div class="ui-title">${escHtml(ev.title)}</div><div class="ui-time">${tl} • ${timeRange}</div>${tags.length?`<div class="ui-tags">${tags.map(t=>`<span class="ui-tag">${t}</span>`).join('')}</div>`:''}`;
     item.addEventListener('click',()=>openModal(ev.id)); ul.appendChild(item);
   });
   if(!list.length) ul.innerHTML='<div style="font-size:0.72rem;color:var(--text-muted);text-align:center;padding:14px 0">Không có sự kiện sắp tới ✨</div>';
@@ -3467,6 +3597,7 @@ function updateWorkload() {
   const bars=document.getElementById('workload-bars'); bars.innerHTML='';
   const subMap={};
   evs.forEach(ev=>{
+    if(ev.allDay) return;
     // Extract readable subject name (strip emoji prefix and trailing course code)
     const name=ev.title.replace(/^[\p{Emoji}\s]+/u,'').replace(/\s*\([^)]*\)\s*$/,'').trim()||ev.title;
     if(!subMap[name]) subMap[name]={total:0,diff:0};

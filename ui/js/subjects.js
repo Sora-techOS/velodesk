@@ -165,6 +165,9 @@ const SubjectsModule = {
     }
 
     const todayStr = fmtDate(State.now);
+    const exerciseItems = State.exercises && Array.isArray(State.exercises.items)
+      ? State.exercises.items
+      : [];
 
     State.subjects.forEach((subj) => {
       const card = document.createElement('div');
@@ -181,6 +184,9 @@ const SubjectsModule = {
           untilBadge = `<span class="subj-meta-pill">Đến ${subj.until}</span>`;
         }
       }
+
+      const exCount = exerciseItems.filter((ex) => ex && ex.subjectId === subj.id).length;
+      const exBtnHtml = `<button type="button" class="subj-link-btn subj-ex-btn" title="Mở kho bài tập KaTeX môn này">📐 Bài tập${exCount ? ` (${exCount})` : ''}</button>`;
 
       const linksHtml = (subj.links || [])
         .map(
@@ -199,12 +205,20 @@ const SubjectsModule = {
         </div>
         ${subj.location || untilBadge ? `<div class="subj-sub">${subj.location ? `📍 ${escHtml(subj.location)} ` : ''}${untilBadge}</div>` : ''}
         ${subj.note ? `<div class="subj-note-preview">📝 ${escHtml(subj.note)}</div>` : ''}
-        ${linksHtml ? `<div class="subj-links">${linksHtml}</div>` : ''}
+        <div class="subj-links">${exBtnHtml}${linksHtml}</div>
       `;
 
       card.querySelector('.subj-edit-btn').addEventListener('click', () => this.openEditModal(subj.id));
       card.querySelector('.subj-del-btn').addEventListener('click', () => this.removeSubject(subj.id));
-      card.querySelectorAll('.subj-link-btn').forEach((btn) => {
+      const exBtn = card.querySelector('.subj-ex-btn');
+      if (exBtn) {
+        exBtn.addEventListener('click', () => {
+          if (typeof ExerciseBank !== 'undefined' && typeof ExerciseBank.openForSubject === 'function') {
+            ExerciseBank.openForSubject(subj.id);
+          }
+        });
+      }
+      card.querySelectorAll('.subj-link-btn[data-url]').forEach((btn) => {
         btn.addEventListener('click', () => this.openLink(btn.dataset.url));
       });
       list.appendChild(card);
