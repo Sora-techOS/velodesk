@@ -2129,3 +2129,122 @@ test('POST /api/chat and handleAuthorizedUpdate reload latest D1 state on non-mu
     globalThis.fetch = originalFetch;
   }
 });
+
+test('multi-turn pendingNaturalRequest persists, clears on cancel or /today, and completes cleanly with D1 .first() active', async () => {
+  const { default: worker } = await import('./index.mjs');
+  const key = Buffer.alloc(32, 37).toString('base64');
+  const syncSecret = 'pending-request-sync-secret-at-least-32-chars';
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: true }), { status: 200 });
+
+  const initialState = {
+    botToken: '123456:example_bot_token',
+    chatId: '123456789',
+    events: [],
+    tasks: [],
+    subjects: [],
+    tombstones: [],
+    pendingNotes: [],
+    chatMemory: [],
+  };
+  const sealed = await testUtils.encryptPayload(initialState, { DATA_ENCRYPTION_KEY: key });
+  const storedRow = {
+    id: 1,
+    ciphertext: sealed.ciphertext,
+    nonce: sealed.nonce,
+    morning_sent_date: null,
+    evening_sent_date: null,
+    last_update_id: 0,
+  };
+  const env = {
+    DATA_ENCRYPTION_KEY: key,
+    SYNC_SECRET: syncSecret,
+    TELEGRAM_WEBHOOK_SECRET: 'webhook-pending-secret-123',
+    DB: {
+      prepare: (sql) => ({
+        first: async () => storedRow,
+        bind: (...args) => ({
+          run: async () => {
+            if (sql.includes('SET ciphertext = ?')) {
+              storedRow.ciphertext = args[0];
+              storedRow.nonce = args[1];
+              if (sql.includes('last_update_id = ?')) storedRow.last_update_id = args[3];
+            }
+          },
+        }),
+      }),
+    },
+  };
+
+  const sendChat = (text) => worker.fetch(
+    new Request('https://worker.example/api/chat', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${syncSecret}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ text }),
+    }),
+    env
+  );
+
+  try {
+    // 1. Incomplete event via /api/chat saves pendingNaturalRequest in D1
+    const r1 = await sendChat('Sora lên lịch học Toán');
+    assert.equal(r1.status, 200);
+    const j1 = await r1.json();
+    assert.equal(j1.mutated, false);
+    const s1 = await testUtils.decryptPayload(storedRow, env);
+    assert.equal(typeof s1.pendingNaturalRequest?.text, 'string');
+    assert.match(s1.pendingNaturalRequest.text, /học Toán/);
+
+    // 2. Cancelling with "hủy" clears pendingNaturalRequest in D1
+    const r2 = await sendChat('hủy');
+    assert.equal(r2.status, 200);
+    const s2 = await testUtils.decryptPayload(storedRow, env);
+    assert.equal('pendingNaturalRequest' in s2, false);
+
+    // 3. Re-create pendingNaturalRequest, then /today clears it in D1
+    await sendChat('Sora lên lịch học Lý');
+    const s3a = await testUtils.decryptPayload(storedRow, env);
+    assert.equal(typeof s3a.pendingNaturalRequest?.text, 'string');
+    await sendChat('/today');
+    const s3b = await testUtils.decryptPayload(storedRow, env);
+    assert.equal('pendingNaturalRequest' in s3b, false);
+
+    // 4. Incomplete event + follow-up via /api/chat completes cleanly
+    await sendChat('Sora lên lịch học Toán');
+    const r4 = await sendChat('ngày 16/12/2026 14:00–16:00 ở thư viện');
+    assert.equal(r4.status, 200);
+    const j4 = await r4.json();
+    assert.equal(j4.mutated, true);
+    assert.equal(j4.snapshot.events.length, 1);
+    assert.equal(j4.snapshot.events[0].title, 'học Toán');
+    assert.equal(j4.snapshot.events[0].date, '2026-12-16');
+    const s4 = await testUtils.decryptPayload(storedRow, env);
+    assert.equal('pendingNaturalRequest' in s4, false);
+    assert.equal(s4.events.length, 1);
+
+    // 5. Same flow through handleAuthorizedUpdate with .first() active
+    const tgState1 = await testUtils.decryptPayload(storedRow, env);
+    await testUtils.handleAuthorizedUpdate(
+      { update_id: 21, message: { chat: { type: 'private', id: 123456789 }, text: 'Sora lên lịch học Hóa' } },
+      storedRow,
+      tgState1,
+      env
+    );
+    const afterTgPending = await testUtils.decryptPayload(storedRow, env);
+    assert.equal(typeof afterTgPending.pendingNaturalRequest?.text, 'string');
+
+    await testUtils.handleAuthorizedUpdate(
+      { update_id: 22, message: { chat: { type: 'private', id: 123456789 }, text: '/today' } },
+      storedRow,
+      afterTgPending,
+      env
+    );
+    const afterTgToday = await testUtils.decryptPayload(storedRow, env);
+    assert.equal('pendingNaturalRequest' in afterTgToday, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

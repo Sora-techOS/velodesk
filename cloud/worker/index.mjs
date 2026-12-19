@@ -2332,7 +2332,14 @@ async function generateSoraAiReply(
   return '';
 }
 
-async function reloadStateForNonMutatingReply(env, fallbackState, userText, replyText, nowMs) {
+async function reloadStateForNonMutatingReply(
+  env,
+  fallbackState,
+  userText,
+  replyText,
+  nowMs,
+  { hadPendingBefore = false, pendingBefore = undefined } = {}
+) {
   const statement = env?.DB?.prepare?.(
     'SELECT ciphertext, nonce, updated_at, morning_sent_date, evening_sent_date, last_update_id FROM bot_state WHERE id = 1'
   );
@@ -2344,6 +2351,21 @@ async function reloadStateForNonMutatingReply(env, fallbackState, userText, repl
     return { disconnected: true, state: null };
   }
   const latestState = await decryptPayload(latestRow, env);
+  const hasPendingAfter = Object.prototype.hasOwnProperty.call(fallbackState, 'pendingNaturalRequest');
+  if (hasPendingAfter && fallbackState.pendingNaturalRequest !== pendingBefore) {
+    latestState.pendingNaturalRequest = fallbackState.pendingNaturalRequest;
+  } else if (hadPendingBefore && !hasPendingAfter) {
+    const latestPending = latestState.pendingNaturalRequest;
+    const sameAsBefore = latestPending === pendingBefore || (
+      latestPending
+      && pendingBefore
+      && latestPending.text === pendingBefore.text
+      && Number(latestPending.expiresAt) === Number(pendingBefore.expiresAt)
+    );
+    if (sameAsBefore || !latestPending) {
+      delete latestState.pendingNaturalRequest;
+    }
+  }
   if (replyText) {
     appendChatMemory(latestState, userText, replyText, nowMs);
   }
@@ -2810,6 +2832,8 @@ async function handleAuthorizedUpdate(update, row, state, env) {
     return;
   }
 
+  const hadPendingBefore = Object.prototype.hasOwnProperty.call(state, 'pendingNaturalRequest');
+  const pendingBefore = state.pendingNaturalRequest;
   const result = await processSoraMessage(message.text, state, env, {
     now,
     seed: update.update_id,
@@ -2824,7 +2848,8 @@ async function handleAuthorizedUpdate(update, row, state, env) {
       state,
       message.text,
       result.replies.join('\n\n'),
-      now
+      now,
+      { hadPendingBefore, pendingBefore }
     );
     if (reloaded.disconnected) return;
     stateToSave = reloaded.state;
@@ -2966,6 +2991,8 @@ async function handleApi(request, env, cors) {
     if (!row || !state) return jsonResponse({ error: 'Cloud bot is not configured.' }, 409, cors);
     const nowMs = Date.now();
     const userText = input.text.trim();
+    const hadPendingBefore = Object.prototype.hasOwnProperty.call(state, 'pendingNaturalRequest');
+    const pendingBefore = state.pendingNaturalRequest;
     const result = await processSoraMessage(userText, state, env, {
       now: nowMs,
       seed: nowMs,
@@ -2974,7 +3001,14 @@ async function handleApi(request, env, cors) {
     const reply = result.replies.join('\n\n');
     let stateToSave = state;
     if (!result.mutated) {
-      const reloaded = await reloadStateForNonMutatingReply(env, state, userText, reply, nowMs);
+      const reloaded = await reloadStateForNonMutatingReply(
+        env,
+        state,
+        userText,
+        reply,
+        nowMs,
+        { hadPendingBefore, pendingBefore }
+      );
       if (reloaded.disconnected) {
         return jsonResponse({ error: 'Cloud bot is not configured.' }, 409, cors);
       }
