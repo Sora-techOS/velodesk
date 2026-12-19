@@ -28,7 +28,7 @@ VeloDesk v2.7.0 works reliably for UIT schedules, exam radar, offline KaTeX exer
 - Provide a minimal Lobby HUD (clock + time-of-day line + zen hide-HUD toggle, compact top-right "Sắp tới & Radar thi" card linking to Calendar, and a bottom **Direct Sora Chat Bar** with speech bubble above Chibi Sora).
 - Add a direct **`📐 Bài tập (N)`** button to each subject card in **Tủ Môn Học** (`ui/js/subjects.js`) jumping straight into that subject in `ExerciseBank`.
 - Complete **All-Day event (`allDay: true`)** support on top of `ecbc360`: preserve `allDay` in `cleanEvents()` and `cloudSnapshot()`, ignore all-day events in `findEventConflicts()`, skip 30-min pre-event pings (relying on the existing **`05:30`** morning briefing), exclude from study-hour workload totals, and render a dedicated **All-Day strip** in Week/Day views + `Cả ngày` pill in Month view + `Cả ngày` checkbox in Event Modal.
-- Add **Hybrid Cloudflare Workers AI chat (`env.AI`)** for natural free-form Sora Honda conversation on Telegram and Desktop (`POST /api/chat`), preserving the strict **"Zero Chat Logs" in D1** guarantee.
+- Add **Hybrid Cloudflare Workers AI chat (`env.AI`)** for natural free-form Sora Honda conversation on Telegram and Desktop (`POST /api/chat`), with **short-term rolling chat memory** (capped at 24 turns and auto-pruned after **7 days**, encrypted with AES-GCM inside `bot_state` + mirrored in Desktop `localStorage`).
 - **Verification & Release Gate (User Choice 2A):** Deliver a fully tested `feat/v2.8-sora-lobby` branch verified live with the user via `cargo tauri dev` BEFORE executing live Worker deploy, signed NSIS build, merge to `main`, or GitHub Release `v2.8.0`.
 
 ### Non-Goals (Explicitly Deferred to Later Phases)
@@ -42,7 +42,7 @@ VeloDesk v2.7.0 works reliably for UIT schedules, exam radar, offline KaTeX exer
 - **Uncanny 1-image face warping:** Never deform a single static PNG to fake blinking or smiling. Blinking and smiling must swap cleanly aligned sprite frames.
 - **Breaking v2.7.0 / `ecbc360` compatibility:** Calendar 3-column view, `.ics` import, Exam Radar, Tasks, Notes, KaTeX offline bank, Spotify widget, Mini-Mode, Telegram sync, and all existing `ecbc360` tests (`07:00–22:00` all-day hours, `> 60`-day rollover) must remain passing and regression-free.
 - **Hanging or broken chat offline:** If Cloudflare Workers AI fails, times out, or Desktop is offline/unconfigured, chat must fall back cleanly to local `SoraNaturalLanguage` + `SoraPersona` within a strict timeout.
-- **Privacy or secret regression:** Never persist chat logs to D1 (preserving "Zero Chat Logs") and never send `botToken`, encryption keys, raw local-only private notes, or `SYNC_SECRET` to any LLM prompt or unauthenticated endpoint.
+- **Privacy or secret regression:** Never keep unbounded chat logs (strictly enforce 7-day TTL + 24-turn cap, encrypted at rest with AES-GCM) and never send `botToken`, encryption keys, raw local-only private notes, or `SYNC_SECRET` to any LLM prompt or unauthenticated endpoint.
 
 ---
 
@@ -84,12 +84,12 @@ VeloDesk v2.7.0 works reliably for UIT schedules, exam radar, offline KaTeX exer
    - Completes what `ecbc360` omitted: preserve `allDay: true` through `cleanEvents()` and `cloudSnapshot()`, ignore `allDay` events in `findEventConflicts()`, skip 30-min pre-event pings (keeping the `05:30` morning briefing), exclude from study-hour workload totals, and render a dedicated All-Day banner strip in Week/Day views + `Cả ngày` modal toggle.
 2. **Rewrite `ecbc360` to `00:00–23:59` and `30`-day rollover (Rejected):** Breaks existing passing tests and risks rendering ugly 24-hour blocks on un-updated desktops.
 
-### D. Conversational AI & "Zero Chat Logs" Privacy (Our Engineering Call)
-1. **Rule-first NLU + 0ms `ack` + Stateless-in-D1 Cloudflare Workers AI (`env.AI`) fallback (Selected — Our Call):**
+### D. Conversational AI & Rolling 7-Day Short-Term Memory (User Refined)
+1. **Rule-first NLU + 0ms `ack` + Cloudflare Workers AI (`env.AI`) with Encrypted 7-Day Rolling Memory (Selected — User Refined):**
    - Deterministic schedule/task/exam/note/ack commands stay 0ms and 100% predictable.
-   - Only unmatched conversational messages invoke `env.AI` (`@cf/meta/llama-3.1-8b-instruct` → fallback `@cf/mistralai/mistral-small-3.1-24b-instruct`, 8s timeout) with a Sora Honda Kuudere system prompt + compact read-only agenda/exam context.
-   - **Zero Chat Logs in D1 preserved:** Neither Telegram nor `/api/chat` writes conversation history into D1. `POST /api/chat` accepts an optional ephemeral `history` array (capped at the last 6 short turns from client `sessionStorage`) purely in request memory so Desktop Lobby (and Phase 3 Android) enjoy short multi-turn banter without violating the Zero Chat Logs guarantee.
-2. **Persisting chat logs in D1 (Rejected):** Contradicts existing privacy promises in the consent modal and Worker landing page.
+   - Unmatched conversational messages invoke `env.AI` (`@cf/meta/llama-3.1-8b-instruct` → fallback `@cf/mistralai/mistral-small-3.1-24b-instruct`, 8s timeout) with a Sora Honda Kuudere system prompt + compact read-only agenda/exam context + recent short-term chat turns.
+   - **Short-Term Memory (per user preference: 2–3 days up to 1 week):** Store a bounded `chatMemory` array (max **24 turns**, each ≤ 300 chars, **auto-pruned after 7 days** via `now - ts > 7 * 86400 * 1000`) inside the existing AES-GCM encrypted D1 `bot_state` (shared seamlessly across Telegram & Desktop `/api/chat`, and mirrored in Desktop `localStorage` for offline continuity). Update Worker landing page and Desktop consent modal copy accurately to reflect encrypted 7-day auto-expiring short-term memory.
+2. **Unbounded permanent chat history (Rejected):** Unnecessary since long-term notes live on the app; bloats D1 payload and token budget.
 
 ---
 
@@ -121,7 +121,7 @@ VeloDesk v2.7.0 works reliably for UIT schedules, exam radar, offline KaTeX exer
     - Floating **Sora Speech Bubble** anchored above her head displaying Vietnamese text (`replyVi`), plus a reserved hidden subtitle slot (`replyJa`) ready for Phase 2 Ichinose Kana voice + Viet sub.
     - Optional tiny stage settings button allowing the user to upload a custom Chibi PNG override (`localStorage`) anytime.
   - **Bottom Direct Chat Dock:**
-    - Glass input bar (`💬 Nhắn với Sora...`) + Send button + quick chips (`Hôm nay có gì?`, `Radar thi`, `Rảnh lúc nào?`) + toggleable compact chat history drawer (last 12 turns stored only in `sessionStorage`).
+    - Glass input bar (`💬 Nhắn với Sora...`) + Send button + quick chips (`Hôm nay có gì?`, `Radar thi`, `Rảnh lúc nào?`) + toggleable compact chat history drawer (syncing with the 7-day rolling short-term memory in `localStorage` `ls_sora_chat_memory` and `/api/chat`).
 - **60fps Animation State Machine (`SoraChibiStage`):**
   - **Autonomous Walking:** Every 4–9s picks a random destination `x` in `[14%, 86%]` of stage width; flips horizontally (`scaleX(dir)`) toward target; alternates `walk1` / `walk2` every ~220ms with smooth sine-wave vertical step bounce (`4–6px`) and gentle body sway (`±2deg`).
   - **Idle & Natural Blinking:** Stops at target; gentle breathing oscillation (`scaleY` 1.0 → 1.016 over 2.6s); random blink every `2.6s–5.4s` swapping to `blink` frame for `120–150ms` (20% chance of double-blink).
@@ -143,20 +143,21 @@ VeloDesk v2.7.0 works reliably for UIT schedules, exam radar, offline KaTeX exer
    - **Week View & Day View:** Render a compact, column-aligned **All-Day strip** (`.allday-row`) directly below day headers and above the `07:00` grid whenever any visible day contains an `allDay` event. Exclude `allDay` events from the hourly timeline grid so they never block 15 hourly rows.
    - **Month View, Upcoming, & Workload:** Display `Cả ngày` badge instead of `07:00–22:00`; exclude `allDay` events from study-hour workload totals.
 3. **Hybrid Cloudflare Workers AI Chat & Shared `POST /api/chat` (`cloud/worker/index.mjs`, `ui/js/sora-persona.js`):**
-   - Extract shared message-handling core `processSoraMessage(text, state, env, { now, seed, history, cloudMode })` used by BOTH Telegram webhook (`history: []`, single-turn) and `POST /api/chat` (`history` capped to ≤6 short client turns, never persisted to D1).
+   - Extract shared message-handling core `processSoraMessage(text, state, env, { now, seed, cloudMode })` used by BOTH Telegram webhook and `POST /api/chat`, reading & updating `state.chatMemory` (bounded to **24 turns** and **auto-pruned after 7 days**, encrypted with AES-GCM inside `bot_state`).
    - **Hybrid AI fallback (`generateSoraAiReply`):**
      - Runs ONLY when `natural.intent === 'fallback'` AND `env.AI` is bound.
      - Model chain: `@cf/meta/llama-3.1-8b-instruct` → fallback `@cf/mistralai/mistral-small-3.1-24b-instruct`, 8s `AbortController` timeout, max 180 tokens, temperature 0.7.
      - System prompt embodies **Sora Honda (本田 空)** Kuudere tone (calm, deadpan, subtly caring, concise 1–3 Vietnamese sentences calling user `anh` and self `em`, never claiming to have altered schedules unless a command actually ran).
-     - Context includes ONLY current Vietnam date/time, today's event summaries (max 6), nearest 3 exams with countdown days, and top 5 pending tasks (NEVER secrets, tokens, or local-only private notes).
+     - Prompt includes the pruned recent turns from `state.chatMemory` (up to the last 10 turns within the 7-day window) plus ONLY current Vietnam date/time, today's event summaries (max 6), nearest 3 exams with countdown days, and top 5 pending tasks (NEVER secrets, tokens, or local-only private notes).
      - Graceful fallback to `SoraPersona.chatReply('fallback', seed)` on timeout/error/missing `env.AI`.
    - **Authenticated `POST /api/chat`:**
      - Requires `Authorization: Bearer <SYNC_SECRET>` + HTTPS (`localhost` permitted for dev).
-     - Request: `{ text: string, history?: Array<{ role: 'user' | 'assistant', content: string }> }` (max 1000 chars for `text`, max 6 turns × 300 chars for `history`).
-     - Response: `{ ok: true, reply: string, replyJa: '', mood: 'calm' | 'happy' | 'blush' | 'warn', mutated: boolean, snapshot?: Snapshot }` — persists to D1 ONLY when `mutated === true` (never stores chat turns in D1!).
+     - Request: `{ text: string }` (max 1000 chars).
+     - Response: `{ ok: true, reply: string, replyJa: '', mood: 'calm' | 'happy' | 'blush' | 'warn', mutated: boolean, chatMemory: Array<{ role, text, ts }>, snapshot?: Snapshot }` — persists updated encrypted `bot_state` (including pruned `chatMemory` + any schedule/task/note mutation) to D1 cleanly.
+   - **Privacy Copy Alignment:** Update the consent text in `ui/index.html` and the Worker landing page (`cloud/worker/index.mjs`) to state accurately that short-term chat memory is AES-GCM encrypted and auto-deleted after 7 days (while local-only app notes remain strictly on-device).
    - **Desktop Lobby Chat Client (`ui/js/sora-lobby.js`):**
-     - When Cloud Sync is configured and online, calls `POST /api/chat` (merging returned `snapshot` immediately on mutation so Calendar/Radar/Tasks update live).
-     - When offline or unconfigured (or on network failure), executes local `SoraNaturalLanguage` + `SoraPersona` directly against `State` so Lobby chat works 100% offline too.
+     - When Cloud Sync is configured and online, calls `POST /api/chat` (updating local `ls_sora_chat_memory` and merging returned `snapshot` immediately on mutation so Calendar/Radar/Tasks update live).
+     - When offline or unconfigured (or on network failure), executes local `SoraNaturalLanguage` + `SoraPersona` directly against `State` and appends to local 7-day pruned `ls_sora_chat_memory` so Lobby chat works 100% offline too.
 
 ### 5.5 Verification & Release Gate (User Choice 2A)
 - All automated Worker and Frontend tests pass (`node --test cloud/worker/index.test.mjs cloud/worker/frontend.test.mjs`) with full coverage of new features.
