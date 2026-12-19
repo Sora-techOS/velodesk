@@ -1086,7 +1086,7 @@ test('exam photo normalizer handles Vietnamese dates, year rollover, shifts, sub
   assert.equal(added[0].title, 'Thi IT003 - Cấu trúc dữ liệu');
   assert.equal(added[0].date, '2027-01-05');
   assert.equal(added[0].start, '13:30');
-  assert.equal(added[0].end, '15:00');
+  assert.equal(added[0].end, '15:30');
   assert.equal(added[0].location, 'B3.12');
   assert.equal(added[0].category, 'exam');
   assert.equal(added[0].color, 'ev-red');
@@ -1217,6 +1217,108 @@ test('cloud bot scans an exam photo via Workers AI, updates radar, answers exam 
     assert.equal(state.events.length, 0);
     assert.equal(state.tombstones.length, 1);
     assert.match(sentMessages[2], /gỡ 1 lịch thi vừa quét từ ảnh/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('exam OCR auto-corrects garbled titles from Subject Locker and supports natural follow-up batch edits', async () => {
+  const originalFetch = globalThis.fetch;
+  const sentMessages = [];
+  globalThis.fetch = async (_url, options) => {
+    sentMessages.push(JSON.parse(options.body).text);
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+  const env = {
+    DATA_ENCRYPTION_KEY: Buffer.alloc(32, 11).toString('base64'),
+    DB: { prepare: () => ({ bind: () => ({ run: async () => {} }) }) },
+  };
+  const now = new Date('2026-12-19T14:37:00+07:00');
+  const subjects = [
+    { id: 's-ce', name: 'Giới thiệu ngành Thiết kế vi mạch', code: 'CE006', links: [] },
+    { id: 's-ma', name: 'Giải tích', code: 'MA006', links: [] },
+  ];
+  const { added } = testUtils.normalizeExtractedExams(
+    {
+      exams: [
+        {
+          title: 'Giải thuật ngân hàng Thiết kế và máy',
+          subjectCode: 'CE006.R11.VMTN',
+          date: '12/01/2027',
+          start: '09:30',
+          end: '11:00',
+          location: 'B4.12',
+        },
+        {
+          title: 'Giải tích',
+          subjectCode: 'MA006.R11.VMTN',
+          date: '08/01/2027',
+          start: '09:30',
+          end: '11:00',
+          location: 'B1.08',
+        },
+        {
+          title: 'Pháp luật đối cuộc',
+          subjectCode: 'SS006.R13',
+          date: '07/01/2027',
+          start: '09:30',
+          end: '11:00',
+          location: 'B1.20',
+        },
+      ],
+    },
+    { now, subjects, existingEvents: [], nowMs: now.getTime() }
+  );
+
+  // CE006 garbled OCR title is automatically corrected using Subject Locker!
+  assert.equal(added[0].title, 'Thi CE006.R11.VMTN - Giới thiệu ngành Thiết kế vi mạch');
+  assert.equal(added[0].subjectId, 's-ce');
+
+  const state = {
+    botToken: '123456:example_bot_token',
+    chatId: '123456789',
+    events: added,
+    tasks: [],
+    subjects,
+    tombstones: [],
+    lastPhotoBatch: { ids: added.map((ev) => ev.id), expiresAt: Date.now() + 10 * 60 * 1000 },
+  };
+  const row = { last_update_id: 0 };
+  const update = (update_id, text) => ({
+    update_id,
+    message: { chat: { type: 'private', id: 123456789 }, text },
+  });
+
+  try {
+    // 1. User fixes time for all scanned exams using exact real phrasing
+    await testUtils.handleAuthorizedUpdate(
+      update(1, 'tất cả đều là từ 9g30 đến 11g30 á chứ không phải 11g'),
+      row,
+      state,
+      env
+    );
+    assert.ok(state.events.every((ev) => ev.start === '09:30' && ev.end === '11:30'));
+    assert.match(sentMessages[0], /09:30–11:30/);
+
+    // 2. User fixes a garbled subject title not yet in Subject Locker
+    await testUtils.handleAuthorizedUpdate(
+      update(2, 'môn SS006 là Pháp luật đại cương nha'),
+      row,
+      state,
+      env
+    );
+    assert.equal(state.events[2].title, 'Thi SS006.R13 - Pháp luật đại cương');
+    assert.match(sentMessages[1], /Pháp luật đại cương/);
+
+    // 3. User fixes room for one specific exam
+    await testUtils.handleAuthorizedUpdate(
+      update(3, 'đổi phòng môn Giải tích thành B2.05'),
+      row,
+      state,
+      env
+    );
+    assert.equal(state.events[1].location, 'B2.05');
+    assert.match(sentMessages[2], /B2\.05/);
   } finally {
     globalThis.fetch = originalFetch;
   }

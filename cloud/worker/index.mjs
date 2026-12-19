@@ -1061,10 +1061,10 @@ function parseExamClockPair(item) {
     const shiftSource = `${item.shift || ''} ${item.ca || ''} ${item.time || ''} ${item.note || ''}`;
     const shiftMatch = shiftSource.match(/\bca\s*([1-4])\b/i);
     const shiftDefaults = {
-      1: ['07:30', '09:00'],
-      2: ['09:30', '11:00'],
-      3: ['13:30', '15:00'],
-      4: ['15:30', '17:00'],
+      1: ['07:30', '09:30'],
+      2: ['09:30', '11:30'],
+      3: ['13:30', '15:30'],
+      4: ['15:30', '17:30'],
     };
     if (shiftMatch && shiftDefaults[shiftMatch[1]]) {
       [start, end] = shiftDefaults[shiftMatch[1]];
@@ -1115,17 +1115,19 @@ function normalizeExtractedExams(rawPayload, { now = new Date(), subjects = [], 
       && !globalThis.SoraNaturalLanguage.isExamEvent({ title: rawTitle })
       && !/\bca\s*[1-4]\b/i.test(`${item.shift || ''} ${item.ca || ''}`);
 
-    let displayTitle = rawTitle || rawCode;
-    if (rawCode && rawTitle && !foldForMatch(rawTitle).includes(foldForMatch(rawCode))) {
-      displayTitle = `${rawCode} - ${rawTitle}`;
+    const location = cleanString(String(item.location || item.room || item.phong || '').replace(/\s+/g, ' ').trim(), 100);
+    const matchedSubject = findSubject({ title: rawTitle, subjectCode: rawCode, subjectName: rawTitle }, subjects);
+    const canonicalName = matchedSubject && matchedSubject.name ? matchedSubject.name.trim() : rawTitle;
+    const codePrefix = rawCode || (matchedSubject && matchedSubject.code ? matchedSubject.code.trim() : '');
+
+    let displayTitle = canonicalName || codePrefix;
+    if (codePrefix && canonicalName && !foldForMatch(canonicalName).includes(foldForMatch(codePrefix))) {
+      displayTitle = `${codePrefix} - ${canonicalName}`;
     }
     if (!isExplicitEvent && !globalThis.SoraNaturalLanguage.isExamEvent({ title: displayTitle })) {
       displayTitle = `Thi ${displayTitle}`;
     }
     displayTitle = cleanString(displayTitle.replace(/\s+/g, ' ').trim(), 250);
-
-    const location = cleanString(String(item.location || item.room || item.phong || '').replace(/\s+/g, ' ').trim(), 100);
-    const matchedSubject = findSubject({ title: displayTitle, subjectCode: rawCode, subjectName: rawTitle }, subjects);
 
     const candidate = {
       id: crypto.randomUUID(),
@@ -1143,7 +1145,7 @@ function normalizeExtractedExams(rawPayload, { now = new Date(), subjects = [], 
       until: '',
       subjectId: matchedSubject ? matchedSubject.id : '',
       subjectName: matchedSubject ? matchedSubject.name : (rawTitle || ''),
-      subjectCode: matchedSubject ? (matchedSubject.code || rawCode) : rawCode,
+      subjectCode: rawCode || (matchedSubject ? (matchedSubject.code || '') : ''),
       updatedAt: nowMs,
     };
 
@@ -1165,21 +1167,29 @@ function normalizeExtractedExams(rawPayload, { now = new Date(), subjects = [], 
   return { added, skipped, conflicts };
 }
 
-async function extractExamsFromImage(image, caption, env, now = new Date()) {
+async function extractExamsFromImage(image, caption, env, now = new Date(), subjects = []) {
   const parts = localDateParts(now);
   const today = dateKey(parts);
+  const subjectHints = Array.isArray(subjects) && subjects.length
+    ? `Danh sách môn học hiện có của sinh viên (chỉ dùng để đối chiếu chính tả tên tiếng Việt nếu mã môn xuất hiện trong ảnh, KHÔNG thêm môn không có trong ảnh): ${subjects
+      .slice(0, 25)
+      .map((s) => (s.code ? `${s.code}: ${s.name}` : s.name))
+      .filter(Boolean)
+      .join('; ')}.`
+    : '';
   const prompt = [
     `Hôm nay là ${today} (năm ${parts.year}, múi giờ UTC+7).`,
     'Đọc toàn bộ lịch thi, lịch kiểm tra, lịch học hoặc lịch hẹn xuất hiện trong ảnh này (thường là ảnh chụp bảng lịch thi/lịch học đại học UIT hoặc thông báo bằng tiếng Việt).',
     caption ? `Ghi chú kèm theo của người dùng: "${caption}".` : '',
+    subjectHints,
     'Chỉ trả về DUY NHẤT một JSON object hợp lệ theo cấu trúc:',
-    '{"exams":[{"kind":"exam hoặc event","title":"Tên môn / sự kiện","subjectCode":"Mã môn nếu có","date":"YYYY-MM-DD","start":"HH:MM","end":"HH:MM","location":"Phòng/Tòa/Địa điểm nếu có","shift":"Ca 1..4 nếu có","durationMins":90}]}',
-    'Quy tắc:',
+    '{"exams":[{"kind":"exam hoặc event","title":"Tên môn / sự kiện đúng chính tả tiếng Việt","subjectCode":"Mã môn/mã lớp chính xác nếu có (VD IT001.R11.VMTN)","date":"YYYY-MM-DD","start":"HH:MM","end":"HH:MM","location":"Phòng/Tòa/Địa điểm nếu có","shift":"Ca 1..4 nếu có"}]}',
+    'Quy tắc QUAN TRỌNG:',
     '- Chỉ trích xuất những lịch có thật trong ảnh, tuyệt đối không bịa thêm.',
-    '- Đặt kind="exam" nếu là lịch thi, kiểm tra, midterm, final, vấn đáp; đặt kind="event" nếu là lịch học bù, lịch họp hay sự kiện thường.',
+    '- ĐỌC KỸ GIỜ BẮT ĐẦU VÀ GIỜ KẾT THÚC ĐƯỢC IN TRONG ẢNH (chú ý dòng giờ chữ nhỏ/mờ ngay dưới chữ Ca 1/2/3/4, ví dụ "09:30 - 11:30" thì PHẢI ghi start="09:30", end="11:30", tuyệt đối không rút gọn thành 11:00).',
+    '- Chỉ dùng giờ mặc định theo Ca (Ca 1: 07:30-09:30, Ca 2: 09:30-11:30, Ca 3: 13:30-15:30, Ca 4: 15:30-17:30) khi trong ảnh KHÔNG in bất kỳ con số giờ nào.',
+    '- Đặt kind="exam" nếu là lịch thi, kiểm tra, cuối kỳ, giữa kỳ, midterm, final, vấn đáp; đặt kind="event" nếu là lịch học bù, lịch họp hay sự kiện thường.',
     '- Nếu ảnh chỉ ghi ngày/tháng (VD 28/12 hoặc 05/01), tự điền năm gần nhất sắp tới dựa trên hôm nay.',
-    '- Nếu chỉ có giờ bắt đầu (VD 07:30) mà không có giờ kết thúc, tính end = start + thời lượng (mặc định 90 phút).',
-    '- Nếu chỉ có Ca thi không ghi giờ: Ca 1 = 07:30-09:00, Ca 2 = 09:30-11:00, Ca 3 = 13:30-15:00, Ca 4 = 15:30-17:00.',
     '- Nếu ảnh không chứa ngày giờ lịch rõ ràng, trả về {"exams":[]}.',
   ].filter(Boolean).join('\n');
 
@@ -1810,6 +1820,145 @@ async function saveSnapshot(env, snapshot, currentState) {
   return merged;
 }
 
+function applyPhotoBatchCorrection(messageText, state, nowMs = Date.now()) {
+  if (typeof messageText !== 'string' || !messageText.trim()) return null;
+  const events = Array.isArray(state.events) ? state.events : [];
+  const batch = state.lastPhotoBatch;
+  const hasActiveBatch = batch && Array.isArray(batch.ids) && batch.ids.length > 0 && Number(batch.expiresAt) > nowMs;
+  const activeIds = hasActiveBatch ? new Set(batch.ids) : null;
+
+  let candidates = activeIds
+    ? events.filter((ev) => activeIds.has(ev.id))
+    : events.filter((ev) => ev && ev.source === 'photo' && (nowMs - Number(ev.updatedAt || 0)) <= 24 * 60 * 60 * 1000);
+  if (!candidates.length) return null;
+
+  const trimmed = messageText.trim();
+  const positiveText = trimmed.replace(/(?:,|\s)+(?:chứ\s+|chu\s+)?(?:không\s+phải|khong\s+phai|chứ\s+đâu\s+phải|chu\s+dau\s+phai)\b[\s\S]*$/i, '').trim();
+  const foldedPositive = foldForMatch(positiveText);
+  const foldedAll = foldForMatch(trimmed);
+
+  // Only treat as a post-photo edit when batch is active OR user explicitly mentions fixing / exam / course code from photo
+  const mentionsEditIntent = /(?:sua|doi|chinh|tat ca|deu la|khong phai|ket thuc|gio thi|lich thi|phong thi|mon )/.test(foldedAll);
+  const findTargetedCandidates = (sourceFold) => candidates.filter((ev) => {
+    const code = foldForMatch(ev.subjectCode || '');
+    const baseCode = code.split(/[.\s_-]/)[0] || '';
+    const name = foldForMatch(ev.subjectName || '');
+    const title = foldForMatch(ev.title || '').replace(/^thi\s+/, '');
+    if (code && code.length >= 4 && sourceFold.includes(code)) return true;
+    if (baseCode && baseCode.length >= 4 && new RegExp(`(?:^|[^a-z0-9])${baseCode}(?=$|[^a-z0-9])`).test(sourceFold)) return true;
+    if (name && name.length >= 4 && sourceFold.includes(name)) return true;
+    if (title && title.length >= 4 && sourceFold.includes(title)) return true;
+    return false;
+  });
+
+  const targeted = findTargetedCandidates(foldedPositive);
+  if (!hasActiveBatch && !mentionsEditIntent && !targeted.length) return null;
+
+  const parseFlexTime = (hStr, mStr, periodStr) => {
+    let hh = Number(hStr);
+    const mm = Number(mStr || 0);
+    const period = foldForMatch(periodStr || '');
+    if (!Number.isInteger(hh) || !Number.isInteger(mm) || hh > 23 || mm > 59) return '';
+    if ((period === 'chieu' || period === 'toi') && hh > 0 && hh < 12) hh += 12;
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  };
+
+  // 1. Time range correction: e.g. "tất cả đều là từ 9g30 đến 11g30 á chứ không phải 11g"
+  const rangeMatch = positiveText.match(
+    /(?:từ|tu)?\s*(\d{1,2})\s*(?:[:gh]\s*(\d{1,2})?|giờ|gio)?\s*(sáng|sang|trưa|trua|chiều|chieu|tối|toi)?\s*(?:-|–|—|đến|den|tới|toi)\s*(\d{1,2})\s*(?:[:gh]\s*(\d{1,2})?|giờ|gio)?\s*(sáng|sang|trưa|trua|chiều|chieu|tối|toi)?/i
+  );
+  if (rangeMatch && (hasActiveBatch || mentionsEditIntent || targeted.length)) {
+    const hasUnit = /[:gh]|giờ|gio|từ|tu|sáng|trưa|chiều|tối/i.test(rangeMatch[0]);
+    if (hasUnit) {
+      const start = parseFlexTime(rangeMatch[1], rangeMatch[2], rangeMatch[3] || rangeMatch[6]);
+      const end = parseFlexTime(rangeMatch[4], rangeMatch[5], rangeMatch[6] || rangeMatch[3]);
+      if (start && end && start < end) {
+        const targets = targeted.length ? targeted : candidates;
+        targets.forEach((ev) => {
+          ev.start = start;
+          ev.end = end;
+          ev.updatedAt = nowMs;
+        });
+        if (hasActiveBatch) state.lastPhotoBatch.expiresAt = nowMs + 10 * 60 * 1000;
+        return {
+          updated: targets,
+          summary: `giờ thành ${start}–${end} cho ${targets.length === 1 ? targets[0].title : `cả ${targets.length} lịch`}`,
+        };
+      }
+    }
+  }
+
+  // 2. End-time-only correction: e.g. "kết thúc 11g30 nha" / "đến 11g30 á"
+  const endOnlyMatch = positiveText.match(
+    /(?:kết\s+thúc|ket\s+thuc|hết\s+lúc|het\s+luc|tới|toi|đến|den|thành|thanh)\s*(?:lúc\s*|luc\s*)?(\d{1,2})\s*(?:[:gh]\s*(\d{1,2})?|giờ|gio)\s*(sáng|sang|trưa|trua|chiều|chieu|tối|toi)?/i
+  );
+  if (endOnlyMatch && (hasActiveBatch || mentionsEditIntent)) {
+    const newEnd = parseFlexTime(endOnlyMatch[1], endOnlyMatch[2], endOnlyMatch[3]);
+    if (newEnd) {
+      const targets = (targeted.length ? targeted : candidates).filter((ev) => ev.start && ev.start < newEnd);
+      if (targets.length) {
+        targets.forEach((ev) => {
+          ev.end = newEnd;
+          ev.updatedAt = nowMs;
+        });
+        if (hasActiveBatch) state.lastPhotoBatch.expiresAt = nowMs + 10 * 60 * 1000;
+        return {
+          updated: targets,
+          summary: `giờ kết thúc thành ${newEnd} cho ${targets.length === 1 ? targets[0].title : `cả ${targets.length} lịch`}`,
+        };
+      }
+    }
+  }
+
+  // 3. Room / location correction: e.g. "đổi phòng môn Giải tích thành B2.05"
+  const roomMatch = positiveText.match(
+    /(?:đổi|doi|sửa|sua)?\s*(?:phòng|phong|tòa|toa|địa\s+điểm|dia\s+diem)(?:\s+.+?)?\s+(?:thành|thanh|là|la)\s+([A-Za-z0-9._\-\s\u00C0-\u1EF9]{1,80})$/i
+  );
+  if (roomMatch) {
+    const newLoc = roomMatch[1].replace(/\s+(?:nha|nhé|nhe|nè|ne|á|a|đó|do)[.!?]*$/i, '').trim();
+    const targets = targeted.length ? targeted : (candidates.length === 1 || /tat ca|het/.test(foldedPositive) ? candidates : []);
+    if (newLoc && targets.length) {
+      targets.forEach((ev) => {
+        ev.location = cleanString(newLoc, 100);
+        ev.updatedAt = nowMs;
+      });
+      if (hasActiveBatch) state.lastPhotoBatch.expiresAt = nowMs + 10 * 60 * 1000;
+      return {
+        updated: targets,
+        summary: `phòng thành ${newLoc}`,
+      };
+    }
+  }
+
+  // 4. Subject / title rename correction: e.g. "môn SS006 là Pháp luật đại cương" / "sửa CE006 thành Thiết kế vi mạch"
+  const renameMatch = positiveText.match(
+    /^(?:sửa\s+|sua\s+|đổi\s+|doi\s+)?(?:tên\s+|ten\s+)?(?:môn\s+|mon\s+)?(.+?)\s+(?:là|la|thành|thanh)\s+(.+)$/i
+  );
+  if (renameMatch && targeted.length === 1) {
+    const newName = renameMatch[2].replace(/\s+(?:nha|nhé|nhe|nè|ne|á|a|đó|do)[.!?]*$/i, '').trim();
+    if (newName && newName.length >= 2 && newName.length <= 220) {
+      const ev = targeted[0];
+      const code = ev.subjectCode || '';
+      const prefix = ev.category === 'exam' && !globalThis.SoraNaturalLanguage.isExamEvent({ title: newName }) ? 'Thi ' : '';
+      ev.subjectName = newName;
+      ev.title = cleanString(
+        code && !foldForMatch(newName).includes(foldForMatch(code))
+          ? `${prefix}${code} - ${newName}`
+          : `${prefix}${newName}`,
+        250
+      );
+      ev.updatedAt = nowMs;
+      if (hasActiveBatch) state.lastPhotoBatch.expiresAt = nowMs + 10 * 60 * 1000;
+      return {
+        updated: [ev],
+        summary: `tên môn thành ${ev.title}`,
+      };
+    }
+  }
+
+  return null;
+}
+
 async function handleAuthorizedUpdate(update, row, state, env) {
   if (!update || !Number.isSafeInteger(update.update_id)) return;
   const message = update.message;
@@ -1832,7 +1981,13 @@ async function handleAuthorizedUpdate(update, row, state, env) {
       } else if (!downloaded) {
         photoReply = persona.photoReadFailed();
       } else {
-        const extracted = await extractExamsFromImage(downloaded, imageDescriptor.caption, env, new Date(now));
+        const extracted = await extractExamsFromImage(
+          downloaded,
+          imageDescriptor.caption,
+          env,
+          new Date(now),
+          state.subjects || []
+        );
         if (!extracted.ok) {
           photoReply = extracted.unavailable ? persona.photoAiUnavailable() : persona.photoReadFailed();
         } else {
@@ -1873,6 +2028,7 @@ async function handleAuthorizedUpdate(update, row, state, env) {
   let messageText = parsed.argument;
   let cancelledPendingRequest = false;
   let undoPhotoCount = 0;
+  let photoCorrection = null;
   if (parsed.command !== 'message') {
     delete state.pendingNaturalRequest;
   } else {
@@ -1904,6 +2060,11 @@ async function handleAuthorizedUpdate(update, row, state, env) {
         idSet.forEach((id) => state.tombstones.push({ type: 'events', id, updatedAt: now }));
       }
       delete state.lastPhotoBatch;
+    } else if (!isCancelPhrase) {
+      const quickParsed = parseNaturalMessage(messageText, new Date(now));
+      if (quickParsed.intent === 'fallback' || quickParsed.intent === 'help') {
+        photoCorrection = applyPhotoBatchCorrection(messageText, state, now);
+      }
     }
   }
   if (parsed.command === '/start' || parsed.command === '/help') {
@@ -1975,12 +2136,16 @@ async function handleAuthorizedUpdate(update, row, state, env) {
       response = [persona.eventAdded(newEvent, update.update_id, conflicts)];
     }
   } else if (parsed.command === 'message') {
-    const natural = undoPhotoCount > 0
-      ? { intent: 'undoPhoto', count: undoPhotoCount }
-      : cancelledPendingRequest
-        ? { intent: 'cancel' }
-        : parseNaturalMessage(messageText, new Date(now));
-    if (natural.intent === 'undoPhoto') {
+    const natural = photoCorrection
+      ? { intent: 'photoCorrection', correction: photoCorrection }
+      : undoPhotoCount > 0
+        ? { intent: 'undoPhoto', count: undoPhotoCount }
+        : cancelledPendingRequest
+          ? { intent: 'cancel' }
+          : parseNaturalMessage(messageText, new Date(now));
+    if (natural.intent === 'photoCorrection') {
+      response = [persona.photoBatchUpdated(natural.correction)];
+    } else if (natural.intent === 'undoPhoto') {
       response = [persona.photoUndoDone(natural.count)];
     } else if (natural.intent === 'cancel') {
       response = [persona.cancelled()];
@@ -2379,6 +2544,7 @@ export async function runScheduled(env, now = new Date()) {
 }
 
 export const testUtils = {
+  applyPhotoBatchCorrection,
   buildAgendaMessage,
   buildDateAgendaMessage,
   buildDeadlinesMessage,

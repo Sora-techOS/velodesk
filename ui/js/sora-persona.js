@@ -388,6 +388,16 @@ globalThis.SoraPersona = (() => {
     return `Ừm, em gỡ ${count} lịch thi vừa quét từ ảnh ra rồi đó. Nếu ảnh bị mờ thì anh chụp rõ hơn gửi lại nha.`;
   }
 
+  function photoBatchUpdated({ updated = [], summary = '' }) {
+    const lines = [`À ừm, em sửa lại ${summary} cho anh rồi đó. Lần này chuẩn chưa nè:`];
+    updated.slice(0, 12).forEach((ev) => {
+      const loc = ev.location ? ` · 📍 ${ev.location}` : '';
+      lines.push(`• ${formatDisplayDate(ev.date)} · ${ev.start}–${ev.end} — ${ev.title}${loc}`);
+    });
+    if (updated.length > 12) lines.push(`… và ${updated.length - 12} lịch khác.`);
+    return lines.join('\n');
+  }
+
   function deadlinesReply(tasks, today) {
     if (!tasks || !tasks.length) {
       return 'Không còn việc hay deadline nào đang chờ hết đó anh. Gọn gàng vậy là tốt lắm rồi, nghỉ ngơi đi.';
@@ -487,6 +497,7 @@ globalThis.SoraPersona = (() => {
     noteToEvent,
     noteToTask,
     photoAiUnavailable,
+    photoBatchUpdated,
     photoNoExamsFound,
     photoReadFailed,
     photoTooLarge,
