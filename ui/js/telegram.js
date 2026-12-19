@@ -319,6 +319,9 @@ const TelegramModule = {
       if (typeof ExerciseBank !== 'undefined' && typeof ExerciseBank.render === 'function') ExerciseBank.render();
       updateWorkload();
       updateUpcoming();
+      if (typeof SoraLobby !== 'undefined' && typeof SoraLobby.refreshHud === 'function') {
+        SoraLobby.refreshHud();
+      }
       if (ackNoteIds.length) {
         this.cloudRequest('/api/notes/ack', {
           method: 'POST',

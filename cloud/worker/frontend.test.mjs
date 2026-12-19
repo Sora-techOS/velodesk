@@ -912,3 +912,257 @@ test('index.html calendar includes all-day modal checkbox, week/day all-day stri
   assert.equal(makeEl('ev-start').disabled, false);
   assert.equal(makeEl('ev-end').disabled, false);
 });
+
+test('SoraLobby animation engine handles blink/walk/pat states and pauses cleanly on hide/visibilitychange', () => {
+  let rafSeq = 1;
+  const rafQueue = new Map();
+  const cancelledIds = [];
+  const docListeners = new Map();
+  const elements = new Map();
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        id,
+        src: '',
+        textContent: '',
+        innerHTML: '',
+        hidden: false,
+        disabled: false,
+        value: '',
+        dataset: {},
+        style: {},
+        classList: {
+          _set: new Set(),
+          add(c) { this._set.add(c); },
+          remove(c) { this._set.delete(c); },
+          toggle(c, force) {
+            if (typeof force === 'boolean') {
+              if (force) this._set.add(c); else this._set.delete(c);
+              return force;
+            }
+            if (this._set.has(c)) { this._set.delete(c); return false; }
+            this._set.add(c); return true;
+          },
+          contains(c) { return this._set.has(c); },
+        },
+        addEventListener() {},
+        appendChild() {},
+        focus() {},
+        getBoundingClientRect: () => ({ left: 0, width: 1000 }),
+      });
+    }
+    return elements.get(id);
+  };
+
+  const sandbox = {
+    URL,
+    Date,
+    Set,
+    Map,
+    Math,
+    State: { now: new Date('2026-12-19T20:00:00+07:00'), events: [], tasks: [], notes: [], subjects: [] },
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    requestAnimationFrame: (cb) => { const id = rafSeq++; rafQueue.set(id, cb); return id; },
+    cancelAnimationFrame: (id) => { cancelledIds.push(id); rafQueue.delete(id); },
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    document: {
+      hidden: false,
+      getElementById: (id) => getEl(id),
+      createElement: () => getEl(`dyn-${Math.random()}`),
+      addEventListener: (ev, fn) => { docListeners.set(ev, fn); },
+    },
+    MiniMode: { active: false },
+  };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  for (const file of ['ui/js/natural-language.js', 'ui/js/sora-persona.js', 'ui/js/sora-lobby.js']) {
+    vm.runInContext(fs.readFileSync(file, 'utf8'), sandbox);
+  }
+  vm.runInContext('this.lobby = SoraLobby;', sandbox);
+
+  sandbox.lobby.onShow();
+  assert.equal(sandbox.lobby.running, true);
+  assert.ok(rafQueue.size >= 1);
+
+  sandbox.lobby.triggerPat();
+  assert.equal(sandbox.lobby.state, 'react_smile');
+  assert.equal(sandbox.lobby.activeFrame, 'smile');
+  assert.ok(getEl('sora-bubble-vi').textContent.length > 5);
+  assert.equal(getEl('sora-speech-bubble').dataset.mood, 'blush');
+
+  // Hide cancels animation frame
+  sandbox.lobby.onHide();
+  assert.equal(sandbox.lobby.running, false);
+  assert.ok(cancelledIds.length >= 1);
+
+  // Re-show then simulate tab becoming hidden via visibilitychange
+  sandbox.lobby.onShow();
+  assert.equal(sandbox.lobby.running, true);
+  sandbox.document.hidden = true;
+  docListeners.get('visibilitychange')();
+  assert.equal(sandbox.lobby.running, false);
+
+  // Restoring visibility resumes animation
+  sandbox.document.hidden = false;
+  docListeners.get('visibilitychange')();
+  assert.equal(sandbox.lobby.running, true);
+});
+
+test('SoraLobby.sendChat uses /api/chat when cloud configured, falls back offline cleanly, and prunes local memory at 7 days', async () => {
+  const storage = new Map();
+  const nowMs = Date.now();
+  const eightDaysAgo = nowMs - 8 * 86400 * 1000;
+  storage.set('ls_sora_chat_memory', JSON.stringify([
+    { role: 'user', text: 'old expired turn', ts: eightDaysAgo },
+    { role: 'assistant', text: 'recent reply', ts: nowMs - 1000 },
+  ]));
+
+  const elements = new Map();
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        id,
+        src: '',
+        textContent: '',
+        innerHTML: '',
+        hidden: false,
+        disabled: false,
+        value: '',
+        dataset: {},
+        style: {},
+        classList: { add() {}, remove() {}, toggle() {} },
+        addEventListener() {},
+        focus() {},
+      });
+    }
+    return elements.get(id);
+  };
+
+  let cloudModeShouldFail = false;
+  const sandbox = {
+    URL,
+    Date,
+    Set,
+    Map,
+    Math,
+    State: { now: new Date('2026-12-19T17:32:00+07:00'), events: [], tasks: [], notes: [], subjects: [] },
+    localStorage: {
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v)),
+      removeItem: (k) => storage.delete(k),
+    },
+    document: {
+      hidden: false,
+      getElementById: (id) => getEl(id),
+      addEventListener: () => {},
+    },
+    TelegramModule: {
+      readConfig: () => ({ cloudUrl: 'https://velodesk-bot.velodesk-sora.workers.dev' }),
+      cloudRequest: async (path, opts) => {
+        if (cloudModeShouldFail) throw new Error('network offline');
+        assert.equal(path, '/api/chat');
+        assert.equal(opts.method, 'POST');
+        return {
+          ok: true,
+          reply: 'Chào anh.',
+          replyJa: '',
+          mood: 'happy',
+          mutated: false,
+          chatMemory: [
+            { role: 'user', text: opts.body.text, ts: Date.now() },
+            { role: 'assistant', text: 'Chào anh.', ts: Date.now() },
+          ],
+        };
+      },
+      applyCloudSnapshot: async () => {},
+    },
+    saveToStorage: () => {},
+    renderCalendar: () => {},
+    renderMiniCal: () => {},
+    renderTasks: () => {},
+    renderNotes: () => {},
+    updateWorkload: () => {},
+    updateUpcoming: () => {},
+  };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  for (const file of ['ui/js/natural-language.js', 'ui/js/sora-persona.js', 'ui/js/sora-lobby.js']) {
+    vm.runInContext(fs.readFileSync(file, 'utf8'), sandbox);
+  }
+  vm.runInContext('this.lobby = SoraLobby;', sandbox);
+
+  // 1. Cloud path succeeds
+  const cloudRes = await sandbox.lobby.sendChat('hi em');
+  assert.equal(cloudRes.source, 'cloud');
+  assert.equal(cloudRes.reply, 'Chào anh.');
+  assert.equal(cloudRes.mood, 'happy');
+  assert.equal(getEl('sora-bubble-vi').textContent, 'Chào anh.');
+  assert.equal(getEl('lobby-chat-input').disabled, false);
+
+  // 2. Offline fallback executes local NLU mutation and prunes >7 day memory
+  cloudModeShouldFail = true;
+  storage.set('ls_sora_chat_memory', JSON.stringify([
+    { role: 'user', text: 'too old', ts: Date.now() - 8 * 86400 * 1000 },
+    { role: 'assistant', text: 'keep me', ts: Date.now() - 2000 },
+  ]));
+  const localRes = await sandbox.lobby.sendChat('thêm lịch cả ngày 13/1 nhắc tui đăng kí học phần');
+  assert.equal(localRes.source, 'local');
+  assert.equal(sandbox.State.events.length, 1);
+  assert.equal(sandbox.State.events[0].allDay, true);
+  assert.equal(sandbox.State.events[0].date, '2027-01-13');
+  const savedMem = JSON.parse(storage.get('ls_sora_chat_memory'));
+  assert.equal(savedMem.some((m) => m.text === 'too old'), false);
+  assert.equal(savedMem.some((m) => m.text === 'keep me'), true);
+  assert.equal(savedMem.some((m) => m.role === 'user' && m.text.includes('13/1')), true);
+  assert.equal(getEl('lobby-chat-input').disabled, false);
+});
+
+test('SoraLobby recovers cleanly when custom chibi sprite fails to load', () => {
+  const storage = new Map();
+  const imgEl = {
+    id: 'sora-chibi-img',
+    src: '',
+    dataset: {},
+    style: {},
+    onerror: null,
+  };
+  const sandbox = {
+    URL,
+    Date,
+    localStorage: {
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v)),
+      removeItem: (k) => storage.delete(k),
+    },
+    document: {
+      hidden: false,
+      getElementById: (id) => (id === 'sora-chibi-img' ? imgEl : null),
+      addEventListener: () => {},
+    },
+  };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync('ui/js/sora-lobby.js', 'utf8'), sandbox);
+  vm.runInContext('this.lobby = SoraLobby;', sandbox);
+
+  sandbox.lobby.setCustomSprite('data:image/png;base64,broken');
+  assert.equal(storage.get('ls_chibi_custom_sprite'), 'data:image/png;base64,broken');
+  assert.equal(imgEl.src, 'data:image/png;base64,broken');
+
+  imgEl.onerror();
+  assert.equal(storage.has('ls_chibi_custom_sprite'), false);
+  assert.equal(imgEl.src, './images/chibi/sora-chibi-idle.png');
+});
+
+test('ui/index.html wires Sora Sanctuary Lobby view, 3-tab switcher, and body.lobby-mode backdrop hiding', () => {
+  const html = fs.readFileSync('ui/index.html', 'utf8');
+  assert.match(html, /id="ws-tab-lobby"/);
+  assert.match(html, /id="sora-lobby-view"/);
+  assert.match(html, /sora-room-night\.jpg/);
+  assert.match(html, /sora-chibi-idle\.png/);
+  assert.match(html, /src="\.\/js\/sora-lobby\.js"/);
+  assert.match(html, /ls_v28_lobby_defaulted/);
+  assert.match(html, /body\.lobby-mode #sora-art-layer/);
+  assert.match(html, /document\.body\.classList\.toggle\('lobby-mode'/);
+});

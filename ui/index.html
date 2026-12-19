@@ -1515,6 +1515,510 @@ body.mini-mode #mini-widget {
   .ex-split-editor { grid-template-columns: 1fr; }
 }
 
+/* ==================== SORA SANCTUARY LOBBY (v2.8) ==================== */
+body.lobby-mode #sora-art-layer {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+body.lobby-mode #wallpaper-toggle-btn {
+  opacity: 0.45;
+}
+#app.lobby-mode {
+  grid-template-columns: minmax(0, 1fr);
+}
+#app.lobby-mode #sidebar-left,
+#app.lobby-mode #sidebar-right,
+#app.lobby-mode #sidebar-toggle {
+  display: none !important;
+}
+#main-area.lobby-mode-panel.glass-panel {
+  grid-column: 1 / -1;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: var(--border);
+}
+#sora-lobby-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--radius);
+}
+#sora-lobby-view[hidden] { display: none; }
+#sora-room-backdrop {
+  position: absolute;
+  inset: 0;
+  background-image: url('./images/lobby/sora-room-night.jpg');
+  background-size: cover;
+  background-position: center bottom;
+  background-repeat: no-repeat;
+  transition: filter 0.45s ease;
+}
+:root[data-theme="pastel"] #sora-room-backdrop {
+  filter: brightness(1.16) saturate(0.92) sepia(0.08);
+}
+#sora-room-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(6, 11, 24, 0.34) 0%, rgba(6, 11, 24, 0.04) 40%, rgba(6, 11, 24, 0.14) 72%, rgba(5, 9, 20, 0.62) 100%);
+}
+:root[data-theme="pastel"] #sora-room-vignette {
+  background:
+    linear-gradient(180deg, rgba(235, 226, 220, 0.25) 0%, transparent 42%, rgba(44, 34, 48, 0.24) 100%);
+}
+
+/* Floating Lobby HUD Cards */
+.lobby-hud-top {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  z-index: 12;
+  pointer-events: none;
+}
+.lobby-glass-card {
+  pointer-events: auto;
+  background: var(--panel-bg);
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 13px 15px;
+  box-shadow: var(--shadow), inset 0 1px 0 var(--highlight);
+  transition: opacity 0.25s ease, transform 0.25s ease, border-color 0.2s ease;
+}
+#lobby-clock-card {
+  max-width: 310px;
+}
+#lobby-clock {
+  font-family: var(--mono);
+  font-size: clamp(1.8rem, 3.2vw, 2.35rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  background: var(--accent-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+#lobby-date {
+  font-size: 0.74rem;
+  font-weight: 650;
+  color: var(--text-soft);
+  margin-top: 3px;
+}
+#lobby-time-line {
+  font-size: 0.72rem;
+  color: var(--text-main);
+  line-height: 1.45;
+  margin-top: 8px;
+}
+.lobby-hud-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.lobby-mini-btn {
+  border: 1px solid var(--border);
+  background: var(--bg-glass);
+  color: var(--text-soft);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-family: inherit;
+  font-size: 0.66rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: all 0.16s;
+}
+.lobby-mini-btn:hover {
+  color: var(--text-main);
+  border-color: var(--accent);
+  background: var(--bg-glass-hover);
+}
+#lobby-upcoming-card {
+  width: 280px;
+  max-width: 42vw;
+  cursor: pointer;
+}
+#lobby-upcoming-card:hover {
+  border-color: var(--border-hover);
+  transform: translateY(-1px);
+}
+.lobby-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.68rem;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.75px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+.lobby-card-link {
+  color: var(--accent);
+  font-size: 0.64rem;
+  text-transform: none;
+  letter-spacing: 0;
+}
+#lobby-upcoming-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.lobby-hud-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+}
+.lobby-hud-row.exam {
+  border-color: rgba(251, 113, 133, 0.36);
+  background: rgba(251, 113, 133, 0.1);
+}
+.lobby-hud-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent3);
+  margin-top: 5px;
+  flex-shrink: 0;
+}
+.lobby-hud-dot.exam { background: var(--accent-danger); }
+.lobby-hud-copy { min-width: 0; flex: 1; }
+.lobby-hud-item-title {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lobby-hud-item-meta {
+  font-size: 0.64rem;
+  color: var(--text-soft);
+  margin-top: 2px;
+}
+.lobby-hud-empty {
+  font-size: 0.7rem;
+  color: var(--text-soft);
+  padding: 4px 0;
+}
+
+/* Zen Mode hides clutter while keeping the toggle accessible */
+#sora-lobby-view.zen-hud .lobby-zen-hideable,
+#sora-lobby-view.zen-hud #lobby-upcoming-card {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-6px);
+}
+#sora-lobby-view.zen-hud #lobby-clock-card {
+  padding: 8px 10px;
+  background: rgba(8, 14, 28, 0.42);
+}
+#sora-lobby-view.zen-hud #lobby-clock-card .lobby-hud-tools {
+  margin-top: 0;
+}
+#sora-lobby-view.zen-hud #lobby-clock-card .lobby-zen-hideable {
+  display: none;
+}
+
+/* Interactive 2D Chibi Sora Stage */
+#sora-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+#sora-actor-wrap {
+  position: absolute;
+  bottom: 13%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: auto;
+  will-change: left;
+}
+#sora-speech-bubble {
+  position: relative;
+  max-width: min(340px, 72vw);
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  border-radius: 15px;
+  background: var(--modal-bg);
+  border: 1px solid var(--border-hover);
+  box-shadow: var(--shadow-sm), inset 0 1px 0 var(--highlight);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  color: var(--text-main);
+  font-size: 0.77rem;
+  line-height: 1.48;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(6px) scale(0.97);
+  transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+  pointer-events: none;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+#sora-speech-bubble.visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+#sora-speech-bubble[data-mood="blush"] {
+  border-color: rgba(244, 114, 182, 0.62);
+  box-shadow: 0 10px 28px rgba(244, 114, 182, 0.2);
+}
+#sora-speech-bubble[data-mood="happy"] {
+  border-color: rgba(94, 234, 212, 0.56);
+}
+#sora-speech-bubble[data-mood="warn"] {
+  border-color: rgba(251, 191, 36, 0.62);
+}
+#sora-speech-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 11px;
+  height: 11px;
+  background: var(--modal-bg);
+  border-right: 1px solid var(--border-hover);
+  border-bottom: 1px solid var(--border-hover);
+  transform: translateX(-50%) rotate(45deg);
+}
+#sora-bubble-ja {
+  margin-top: 4px;
+  font-size: 0.68rem;
+  color: var(--text-soft);
+}
+#sora-sprite-box {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+#sora-chibi-img {
+  height: clamp(185px, 29vh, 248px);
+  width: auto;
+  display: block;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-drag: none;
+  transform-origin: center bottom;
+  will-change: transform;
+  filter: drop-shadow(0 8px 18px rgba(4, 8, 18, 0.35));
+}
+#sora-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 58%;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(4, 8, 18, 0.48) 0%, rgba(4, 8, 18, 0) 72%);
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: -1;
+}
+#sora-particles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.sora-sparkle {
+  position: absolute;
+  font-size: 0.92rem;
+  opacity: 0;
+  animation: soraSparkleFloat 0.95s ease-out forwards;
+  pointer-events: none;
+}
+@keyframes soraSparkleFloat {
+  0%   { opacity: 0; transform: translate(-50%, 6px) scale(0.5); }
+  25%  { opacity: 1; transform: translate(-50%, -10px) scale(1.1); }
+  100% { opacity: 0; transform: translate(-50%, -36px) scale(0.8); }
+}
+
+/* Bottom Direct Sora Chat Dock */
+#lobby-chat-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  width: min(620px, calc(100% - 28px));
+  z-index: 14;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  align-items: stretch;
+}
+#lobby-chat-drawer {
+  background: var(--modal-bg);
+  border: 1px solid var(--border-hover);
+  border-radius: 15px;
+  padding: 10px 12px;
+  max-height: 220px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+}
+#lobby-chat-drawer[hidden] { display: none; }
+#lobby-chat-history {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-right: 4px;
+}
+.lobby-chat-empty {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 12px 6px;
+}
+.lobby-chat-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 86%;
+  padding: 7px 10px;
+  border-radius: 11px;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.lobby-chat-msg.user {
+  align-self: flex-end;
+  background: var(--accent-grad-soft);
+  border: 1px solid var(--border-hover);
+  color: var(--text-main);
+}
+.lobby-chat-msg.sora {
+  align-self: flex-start;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+}
+.lobby-chat-who {
+  font-size: 0.6rem;
+  font-weight: 750;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.lobby-quick-chips {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.lobby-chip-btn {
+  border: 1px solid var(--border);
+  background: var(--panel-bg);
+  color: var(--text-soft);
+  border-radius: 99px;
+  padding: 4px 11px;
+  font-family: inherit;
+  font-size: 0.69rem;
+  font-weight: 650;
+  cursor: pointer;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: all 0.16s;
+}
+.lobby-chip-btn:hover {
+  color: var(--text-main);
+  border-color: var(--accent);
+  background: var(--bg-glass-hover);
+  transform: translateY(-1px);
+}
+#lobby-chat-form {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: 15px;
+  background: var(--panel-bg-strong);
+  border: 1px solid var(--border-hover);
+  box-shadow: var(--shadow), inset 0 1px 0 var(--highlight);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+}
+#lobby-chat-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.8rem;
+  padding: 6px 8px;
+  outline: none;
+}
+#lobby-chat-input::placeholder { color: var(--text-muted); }
+#lobby-chat-history-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-glass);
+  color: var(--text-soft);
+  cursor: pointer;
+  font-size: 0.82rem;
+  flex-shrink: 0;
+  transition: all 0.16s;
+}
+#lobby-chat-history-btn:hover {
+  color: var(--text-main);
+  border-color: var(--accent);
+}
+#lobby-chat-send {
+  border: none;
+  border-radius: 10px;
+  padding: 7px 14px;
+  background: var(--accent-grad);
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px var(--accent-glow);
+  transition: opacity 0.18s, transform 0.15s;
+}
+#lobby-chat-send:hover:not(:disabled) { opacity: 0.92; transform: translateY(-1px); }
+#lobby-chat-send:disabled { opacity: 0.55; cursor: wait; }
+
+@media (max-width: 720px) {
+  .lobby-hud-top { flex-direction: column; align-items: stretch; }
+  #lobby-upcoming-card { width: 100%; max-width: none; }
+  #sora-actor-wrap { bottom: 18%; }
+}
+
 /* ==================== RESPONSIVE ==================== */
 @media (max-width: 1140px) {
   :root { --sidebar-r: 256px; --sidebar-w: 242px; }
@@ -1971,10 +2475,13 @@ body.mini-mode #mini-widget {
     </div>
 
     <div class="workspace-switcher" role="tablist" aria-label="Chuyển không gian chính">
-      <button type="button" class="ws-tab-btn active" id="ws-tab-calendar" onclick="switchMainView('calendar')" title="Lịch học & sự kiện">
+      <button type="button" class="ws-tab-btn" id="ws-tab-lobby" onclick="switchMainView('lobby')" title="Sảnh Sora Sanctuary (Phím 1)">
+        <span>🏠</span><span class="pill-lbl">Sảnh</span>
+      </button>
+      <button type="button" class="ws-tab-btn active" id="ws-tab-calendar" onclick="switchMainView('calendar')" title="Lịch học & sự kiện (Phím 2)">
         <span>📅</span><span class="pill-lbl">Lịch</span>
       </button>
-      <button type="button" class="ws-tab-btn" id="ws-tab-exercises" onclick="switchMainView('exercises')" title="Kho bài tập KaTeX 3 tầng">
+      <button type="button" class="ws-tab-btn" id="ws-tab-exercises" onclick="switchMainView('exercises')" title="Kho bài tập KaTeX 3 tầng (Phím 3)">
         <span>📐</span><span class="pill-lbl">Bài tập</span><span class="ws-tab-badge" id="ex-nav-badge">0</span>
       </button>
     </div>
@@ -2063,8 +2570,68 @@ body.mini-mode #mini-widget {
     </div>
   </div>
 
-  <!-- MAIN AREA (Calendar + 3-Tier KaTeX Exercise Bank) -->
+  <!-- MAIN AREA (Sora Lobby + Calendar + 3-Tier KaTeX Exercise Bank) -->
   <div id="main-area" class="glass-panel">
+    <!-- Sora Sanctuary Lobby (v2.8) -->
+    <div id="sora-lobby-view" hidden>
+      <div id="sora-room-backdrop" aria-hidden="true"></div>
+      <div id="sora-room-vignette" aria-hidden="true"></div>
+
+      <div class="lobby-hud-top">
+        <div id="lobby-clock-card" class="lobby-glass-card">
+          <div class="lobby-zen-hideable">
+            <div id="lobby-clock">--:--</div>
+            <div id="lobby-date">...</div>
+            <div id="lobby-time-line">Em vẫn ở sảnh canh lịch giùm anh nè.</div>
+          </div>
+          <div class="lobby-hud-tools">
+            <button type="button" class="lobby-mini-btn" id="lobby-zen-btn" onclick="SoraLobby.toggleZenHud()" title="Ẩn/hiện các thẻ HUD">👁 Ẩn HUD</button>
+            <input type="file" id="lobby-chibi-file" accept="image/png,image/webp,image/jpeg" style="display:none" onchange="SoraLobby.handleCustomSpriteFile(this.files[0]);this.value=''">
+            <button type="button" class="lobby-mini-btn lobby-zen-hideable" onclick="document.getElementById('lobby-chibi-file').click()" title="Tải ảnh Chibi PNG tùy chỉnh">🖼 Chibi</button>
+            <button type="button" class="lobby-mini-btn lobby-zen-hideable" onclick="SoraLobby.clearCustomSprite()" title="Đặt lại Chibi Sora mặc định">↺</button>
+          </div>
+        </div>
+
+        <div id="lobby-upcoming-card" class="lobby-glass-card" onclick="switchMainView('calendar')" title="Nhấn để mở Lịch đầy đủ">
+          <div class="lobby-card-head">
+            <span>🎯 Sắp tới &amp; Radar thi</span>
+            <span class="lobby-card-link">Mở lịch →</span>
+          </div>
+          <div id="lobby-upcoming-list"></div>
+        </div>
+      </div>
+
+      <div id="sora-stage">
+        <div id="sora-actor-wrap">
+          <div id="sora-speech-bubble" role="status" aria-live="polite" data-mood="calm">
+            <div id="sora-bubble-vi"></div>
+            <div id="sora-bubble-ja" class="sora-ja-sub" hidden></div>
+          </div>
+          <div id="sora-sprite-box">
+            <div id="sora-particles" aria-hidden="true"></div>
+            <div id="sora-shadow" aria-hidden="true"></div>
+            <img id="sora-chibi-img" src="./images/chibi/sora-chibi-idle.png" alt="Chibi Sora Honda" onclick="SoraLobby.triggerPat()" title="Nhấn để xoa đầu Sora nha">
+          </div>
+        </div>
+      </div>
+
+      <div id="lobby-chat-dock">
+        <div id="lobby-chat-drawer" hidden>
+          <div id="lobby-chat-history"></div>
+        </div>
+        <div class="lobby-quick-chips">
+          <button type="button" class="lobby-chip-btn" onclick="SoraLobby.sendQuickChip('Hôm nay có gì?')">Hôm nay có gì?</button>
+          <button type="button" class="lobby-chip-btn" onclick="SoraLobby.sendQuickChip('Radar thi')">Radar thi</button>
+          <button type="button" class="lobby-chip-btn" onclick="SoraLobby.sendQuickChip('Rảnh lúc nào?')">Rảnh lúc nào?</button>
+        </div>
+        <form id="lobby-chat-form" onsubmit="SoraLobby.submitChatForm(event)">
+          <button type="button" id="lobby-chat-history-btn" onclick="SoraLobby.toggleChatDrawer()" title="Xem lịch sử trò chuyện 7 ngày gần nhất">💬</button>
+          <input id="lobby-chat-input" type="text" maxlength="1000" autocomplete="off" placeholder="💬 Nhắn với Sora... (Nhấn / để gõ nhanh)">
+          <button type="submit" id="lobby-chat-send">Gửi</button>
+        </form>
+      </div>
+    </div>
+
     <div id="calendar-view">
       <div id="cal-header">
         <div class="cal-nav-group">
@@ -2203,6 +2770,7 @@ body.mini-mode #mini-widget {
 <script src="./js/ics-parser.js"></script>
 <script src="./js/minimode.js"></script>
 <script src="./js/updater.js"></script>
+<script src="./js/sora-lobby.js"></script>
 <script>
 'use strict';
 /* =====================================================
@@ -2590,6 +3158,9 @@ function updateClock() {
   const s = String(now.getSeconds()).padStart(2, '0');
   document.getElementById('clock-display').textContent = `${h}:${m}:${s}`;
   document.getElementById('date-display').textContent = `${DOW_VI[now.getDay()]}, ${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear()}`;
+  if (typeof SoraLobby !== 'undefined' && typeof SoraLobby.refreshClock === 'function') {
+    SoraLobby.refreshClock();
+  }
   if (now.getSeconds() === 0) {
     renderCalendar();
   }
@@ -3586,6 +4157,9 @@ function updateUpcoming() {
     item.addEventListener('click',()=>openModal(ev.id)); ul.appendChild(item);
   });
   if(!list.length) ul.innerHTML='<div style="font-size:0.72rem;color:var(--text-muted);text-align:center;padding:14px 0">Không có sự kiện sắp tới ✨</div>';
+  if (typeof SoraLobby !== 'undefined' && typeof SoraLobby.refreshHud === 'function') {
+    SoraLobby.refreshHud();
+  }
 }
 
 function colorHex(c){
@@ -3722,14 +4296,23 @@ document.addEventListener('keydown',e=>{
     closeNoteEventModal();
     if(typeof SubjectsModule!=='undefined') SubjectsModule.closeEditModal();
     if(typeof ExerciseBank!=='undefined') ExerciseBank.closeModal();
+    if(typeof SoraLobby!=='undefined' && typeof SoraLobby.toggleChatDrawer==='function') SoraLobby.toggleChatDrawer(false);
     document.getElementById('suggest-modal-overlay').classList.remove('open');
     TelegramModule.closeSettings();
     return;
   }
   if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'||e.target.tagName==='SELECT') return;
+  if(k==='1'){ switchMainView('lobby'); return; }
+  if(k==='2'){ switchMainView('calendar'); return; }
+  if(k==='3'){ switchMainView('exercises'); return; }
+  if(k==='/' && State.mainView==='lobby'){
+    const chatInp=document.getElementById('lobby-chat-input');
+    if(chatInp){ e.preventDefault(); chatInp.focus(); }
+    return;
+  }
   if(k==='n'||k==='N'){
     if(State.mainView==='exercises' && typeof ExerciseBank!=='undefined') ExerciseBank.openModal();
-    else openModal();
+    else if(State.mainView==='calendar') openModal();
   }
   if(k===' '){ e.preventDefault(); sendSpotifyMedia('playpause'); }
   if(State.mainView==='calendar'){
@@ -3746,19 +4329,33 @@ document.addEventListener('keydown',e=>{
    VIEW SWITCHER (topbar nav)
    ===================================================== */
 function switchMainView(v) {
-  const mode = v === 'exercises' ? 'exercises' : 'calendar';
+  const mode = v === 'lobby' ? 'lobby' : v === 'exercises' ? 'exercises' : 'calendar';
   State.mainView = mode;
+  const lobbyView = document.getElementById('sora-lobby-view');
   const calView = document.getElementById('calendar-view');
   const exView = document.getElementById('exercise-bank-view');
+  const appEl = document.getElementById('app');
   const mainArea = document.getElementById('main-area');
+  const lobbyTab = document.getElementById('ws-tab-lobby');
   const calTab = document.getElementById('ws-tab-calendar');
   const exTab = document.getElementById('ws-tab-exercises');
+  if (lobbyView) lobbyView.hidden = mode !== 'lobby';
   if (calView) calView.hidden = mode !== 'calendar';
   if (exView) exView.hidden = mode !== 'exercises';
-  if (mainArea) mainArea.classList.toggle('exercises-mode', mode === 'exercises');
+  if (appEl) appEl.classList.toggle('lobby-mode', mode === 'lobby');
+  if (document.body && document.body.classList) document.body.classList.toggle('lobby-mode', mode === 'lobby');
+  if (mainArea) {
+    mainArea.classList.toggle('lobby-mode-panel', mode === 'lobby');
+    mainArea.classList.toggle('exercises-mode', mode === 'exercises');
+  }
+  if (lobbyTab) lobbyTab.classList.toggle('active', mode === 'lobby');
   if (calTab) calTab.classList.toggle('active', mode === 'calendar');
   if (exTab) exTab.classList.toggle('active', mode === 'exercises');
   if (mode === 'exercises' && typeof ExerciseBank !== 'undefined') ExerciseBank.render();
+  if (typeof SoraLobby !== 'undefined') {
+    if (mode === 'lobby' && typeof SoraLobby.onShow === 'function') SoraLobby.onShow();
+    else if (typeof SoraLobby.onHide === 'function') SoraLobby.onHide();
+  }
   try { localStorage.setItem('ls_main_view', mode); } catch (e) {}
 }
 
@@ -3776,6 +4373,7 @@ function init() {
   renderNotes();
   SubjectsModule.render();
   if (typeof ExerciseBank !== 'undefined') ExerciseBank.render();
+  if (typeof SoraLobby !== 'undefined' && typeof SoraLobby.init === 'function') SoraLobby.init();
   updateWorkload();
   updateUpcoming();
   handleResponsive();
@@ -3928,7 +4526,12 @@ function restoreMenuStates() {
     applyWallpaper(savedWallpaper || (theme === 'pastel' ? 'blush' : 'tanabata'), { persist: false });
     renderSoraLine(0);
     setRightTab(localStorage.getItem('ls_right_tab') || 'overview');
-    switchMainView(localStorage.getItem('ls_main_view') || 'calendar');
+    let initialView = localStorage.getItem('ls_main_view');
+    if (localStorage.getItem('ls_v28_lobby_defaulted') !== '1') {
+      initialView = 'lobby';
+      localStorage.setItem('ls_v28_lobby_defaulted', '1');
+    }
+    switchMainView(initialView || 'lobby');
     if (localStorage.getItem('ls_sidebar_collapsed') === '1') {
       document.getElementById('app').classList.add('sidebar-collapsed');
     }
