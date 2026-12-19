@@ -1642,3 +1642,301 @@ test('cleanEvents preserves allDay flag and sendUpcomingReminders skips all-day 
     globalThis.fetch = originalFetch;
   }
 });
+
+test('pruneChatMemory drops expired (>7 days), invalid entries, and caps at 24 turns', () => {
+  const now = new Date('2026-12-19T14:00:00+07:00').getTime();
+  const longText = 'a'.repeat(400);
+  const recent = Array.from({ length: 29 }, (_, idx) => ({
+    role: idx % 2 === 0 ? 'user' : 'assistant',
+    text: `turn-${idx + 1}`,
+    ts: now - (30 - idx) * 60_000,
+  }));
+  const input = [
+    { role: 'user', text: 'expired turn', ts: now - 8 * 86400 * 1000 },
+    { role: 'system', text: 123, ts: now - 1000 },
+    null,
+    { role: 'user', text: '   ', ts: now - 1000 },
+    { role: 'assistant', text: 'bad timestamp', ts: 'not-a-number' },
+    ...recent,
+    { role: 'user', text: longText, ts: now },
+  ];
+
+  const pruned = testUtils.pruneChatMemory(input, now);
+  assert.equal(pruned.length, 24);
+  assert.equal(pruned.some((m) => m.text === 'expired turn'), false);
+  assert.equal(pruned.some((m) => m.role === 'system'), false);
+  assert.equal(pruned.some((m) => m.text === 'turn-1'), false);
+  assert.equal(pruned[0].text, 'turn-7');
+  assert.equal(pruned[23].text.length, 300);
+  assert.equal(pruned[23].text, 'a'.repeat(300));
+  assert.ok(pruned.every((m) => m.text.length <= 300));
+  assert.deepEqual(testUtils.pruneChatMemory(null, now), []);
+});
+
+test('generateSoraAiReply uses env.AI with 7-day memory + read-only agenda without leaking secrets and falls back gracefully', async () => {
+  const now = new Date('2026-12-19T14:00:00+07:00').getTime();
+  const secretBotToken = '999888:ULTRA_SECRET_BOT_TOKEN_DO_NOT_LEAK';
+  const secretSync = 'ULTRA_SECRET_SYNC_TOKEN_32_CHARS_MINIMUM';
+  const secretEnc = Buffer.alloc(32, 99).toString('base64');
+  const secretWebhook = 'ULTRA_SECRET_WEBHOOK_TOKEN';
+  const state = {
+    botToken: secretBotToken,
+    chatId: '123456789',
+    events: [
+      {
+        id: 'ev-today',
+        title: 'Thực hành Cấu trúc dữ liệu',
+        date: '2026-12-19',
+        start: '15:00',
+        end: '17:00',
+        location: 'E3.2',
+        category: 'school',
+      },
+      {
+        id: 'ev-exam',
+        title: 'Thi Giải tích',
+        date: '2026-12-23',
+        start: '07:30',
+        end: '09:30',
+        location: 'B1.08',
+        category: 'exam',
+      },
+    ],
+    tasks: [
+      { id: 't-1', text: 'Nộp lab 4 CTDL', done: false, dueDate: '2026-12-20', diff: 3 },
+    ],
+    subjects: [],
+    chatMemory: [
+      { role: 'user', text: 'kí ức quá hạn 8 ngày', ts: now - 8 * 86400 * 1000 },
+      { role: 'user', text: 'hôm nay em lạnh không?', ts: now - 120_000 },
+      { role: 'assistant', text: 'Bình thường thôi anh.', ts: now - 60_000 },
+    ],
+  };
+
+  // 1. Inspect prompt payload + fallback from llama-3.1-8b to mistral-small-3.1-24b
+  const calls = [];
+  const envWithFallback = {
+    SYNC_SECRET: secretSync,
+    DATA_ENCRYPTION_KEY: secretEnc,
+    TELEGRAM_WEBHOOK_SECRET: secretWebhook,
+    AI: {
+      run: async (model, payload) => {
+        calls.push({ model, payload });
+        if (model === '@cf/meta/llama-3.1-8b-instruct') {
+          throw new Error('primary model down');
+        }
+        return { response: 'Trời lạnh thì anh mặc áo ấm vào đi, đừng để cảm rồi lại than với em.' };
+      },
+    },
+  };
+
+  const reply = await testUtils.generateSoraAiReply('hôm nay trời lạnh quá em ơi', state, envWithFallback, now);
+  assert.match(reply, /áo ấm/);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].model, '@cf/meta/llama-3.1-8b-instruct');
+  assert.equal(calls[1].model, '@cf/mistralai/mistral-small-3.1-24b-instruct');
+  assert.equal(calls[0].payload.max_tokens, 180);
+  assert.equal(calls[0].payload.temperature, 0.7);
+
+  const serialized = JSON.stringify(calls[0].payload.messages);
+  assert.equal(serialized.includes(secretBotToken), false);
+  assert.equal(serialized.includes(secretSync), false);
+  assert.equal(serialized.includes(secretEnc), false);
+  assert.equal(serialized.includes(secretWebhook), false);
+  assert.equal(serialized.includes('kí ức quá hạn 8 ngày'), false);
+  assert.match(serialized, /Thực hành Cấu trúc dữ liệu/);
+  assert.match(serialized, /Thi Giải tích/);
+  assert.match(serialized, /Nộp lab 4 CTDL/);
+  assert.match(serialized, /hôm nay em lạnh không\?/);
+  assert.match(serialized, /Bình thường thôi anh\./);
+
+  // 2. Both models fail -> returns ''
+  const envAllFail = {
+    AI: { run: async () => { throw new Error('all down'); } },
+  };
+  assert.equal(await testUtils.generateSoraAiReply('alo', state, envAllFail, now), '');
+
+  // 3. Empty model output -> returns ''
+  const envEmpty = {
+    AI: { run: async () => ({ response: '   ' }) },
+  };
+  assert.equal(await testUtils.generateSoraAiReply('alo', state, envEmpty, now), '');
+
+  // 4. Missing env.AI -> returns ''
+  assert.equal(await testUtils.generateSoraAiReply('alo', state, {}, now), '');
+});
+
+test('POST /api/chat requires auth, executes NLU mutations + AI chat, persists 7-day chatMemory, and returns mood + snapshot', async () => {
+  const { default: worker } = await import('./index.mjs');
+  const key = Buffer.alloc(32, 23).toString('base64');
+  const syncSecret = 'chat-endpoint-sync-secret-at-least-32-chars';
+  const initialState = {
+    botToken: '123456:secret_bot_token_never_exposed',
+    chatId: '123456789',
+    events: [],
+    tasks: [],
+    subjects: [],
+    tombstones: [],
+    pendingNotes: [],
+    chatMemory: [],
+  };
+  const sealed = await testUtils.encryptPayload(initialState, { DATA_ENCRYPTION_KEY: key });
+  const storedRow = {
+    id: 1,
+    ciphertext: sealed.ciphertext,
+    nonce: sealed.nonce,
+    morning_sent_date: null,
+    evening_sent_date: null,
+    last_update_id: 0,
+  };
+  let aiCalls = 0;
+  const env = {
+    DATA_ENCRYPTION_KEY: key,
+    SYNC_SECRET: syncSecret,
+    TELEGRAM_WEBHOOK_SECRET: 'webhook-secret-chat-123',
+    DB: {
+      prepare: (sql) => ({
+        first: async () => storedRow,
+        bind: (...args) => ({
+          run: async () => {
+            if (sql.includes('SET ciphertext = ?')) {
+              storedRow.ciphertext = args[0];
+              storedRow.nonce = args[1];
+            }
+          },
+        }),
+      }),
+    },
+    AI: {
+      run: async () => {
+        aiCalls += 1;
+        return { response: 'Trời lạnh thì nhớ pha ly nước ấm uống nha anh.' };
+      },
+    },
+  };
+
+  // 1. Unauthenticated -> 401
+  const unauthRes = await worker.fetch(
+    new Request('https://worker.example/api/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: 'chào Sora' }),
+    }),
+    env
+  );
+  assert.equal(unauthRes.status, 401);
+
+  // 2. Non-HTTPS non-localhost -> 400
+  const httpRes = await worker.fetch(
+    new Request('http://worker.example/api/chat', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${syncSecret}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ text: 'chào Sora' }),
+    }),
+    env
+  );
+  assert.equal(httpRes.status, 400);
+
+  // 3. Invalid text length -> 400
+  const emptyRes = await worker.fetch(
+    new Request('https://worker.example/api/chat', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${syncSecret}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ text: '   ' }),
+    }),
+    env
+  );
+  assert.equal(emptyRes.status, 400);
+
+  // 4. Deterministic NLU mutation (allDay event)
+  const mutateRes = await worker.fetch(
+    new Request('https://worker.example/api/chat', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${syncSecret}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ text: 'thêm lịch cả ngày 13/1 nhắc tui đăng kí học phần' }),
+    }),
+    env
+  );
+  assert.equal(mutateRes.status, 200);
+  const mutateText = await mutateRes.text();
+  assert.equal(mutateText.includes('secret_bot_token_never_exposed'), false);
+  assert.equal(mutateText.includes(syncSecret), false);
+  const mutateJson = JSON.parse(mutateText);
+  assert.equal(mutateJson.ok, true);
+  assert.equal(mutateJson.mutated, true);
+  assert.equal(mutateJson.replyJa, '');
+  assert.equal(mutateJson.mood, 'happy');
+  assert.equal(aiCalls, 0);
+  assert.equal(mutateJson.chatMemory.length, 2);
+  assert.equal(mutateJson.snapshot.events.length, 1);
+  assert.equal(mutateJson.snapshot.events[0].allDay, true);
+  assert.equal('botToken' in mutateJson.snapshot, false);
+  assert.equal('chatId' in mutateJson.snapshot, false);
+  assert.ok(Array.isArray(mutateJson.snapshot.pendingNotes));
+
+  // 5. Free-form chat invokes Workers AI, keeps mutated=false, persists 4 turns
+  const chatRes = await worker.fetch(
+    new Request('https://worker.example/api/chat', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${syncSecret}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ text: 'hôm nay trời lạnh quá em ơi' }),
+    }),
+    env
+  );
+  assert.equal(chatRes.status, 200);
+  const chatJson = await chatRes.json();
+  assert.equal(chatJson.ok, true);
+  assert.equal(chatJson.mutated, false);
+  assert.equal(chatJson.replyJa, '');
+  assert.equal('snapshot' in chatJson, false);
+  assert.equal(aiCalls, 1);
+  assert.match(chatJson.reply, /nước ấm/);
+  assert.ok(['calm', 'happy', 'blush', 'warn'].includes(chatJson.mood));
+  assert.equal(chatJson.chatMemory.length, 4);
+
+  const persisted = await testUtils.decryptPayload(storedRow, env);
+  assert.equal(persisted.chatMemory.length, 4);
+  assert.equal(persisted.events.length, 1);
+});
+
+test('SoraPersona exposes lobbyPatLine, lobbyIdleLine, and classifyMood', () => {
+  const persona = globalThis.SoraPersona;
+  assert.equal(typeof persona.lobbyPatLine, 'function');
+  assert.equal(typeof persona.lobbyIdleLine, 'function');
+  assert.equal(typeof persona.classifyMood, 'function');
+
+  const patSet = new Set([0, 1, 2, 3, 4, 5].map((i) => persona.lobbyPatLine(i)));
+  assert.ok(patSet.size >= 4);
+  assert.ok([...patSet].every((line) => typeof line === 'string' && line.length > 0));
+
+  const morning = persona.lobbyIdleLine(8, 1);
+  const night = persona.lobbyIdleLine(23, 1);
+  assert.ok(morning.length > 0 && night.length > 0);
+  assert.notEqual(morning, night);
+
+  assert.equal(persona.classifyMood('chat', 'affection', ''), 'blush');
+  assert.equal(persona.classifyMood('chat', 'thanks', ''), 'blush');
+  assert.equal(persona.classifyMood('pat', '', persona.lobbyPatLine(0)), 'blush');
+  assert.equal(persona.classifyMood('event', '', 'Em lên lịch rồi đó'), 'happy');
+  assert.equal(persona.classifyMood('event', '', '⚠️ Khoan đã... giờ này bị trùng'), 'warn');
+  assert.equal(persona.classifyMood('event', 'missing', 'Thiếu ngày rồi'), 'warn');
+  assert.equal(persona.classifyMood('task', 'error', 'Quá dài'), 'warn');
+  assert.equal(persona.classifyMood('task', '', 'Đã thêm'), 'happy');
+  assert.equal(persona.classifyMood('done', '', 'Xong rồi'), 'happy');
+  assert.equal(persona.classifyMood('chat', 'greeting', 'Sora đâyy'), 'happy');
+  assert.equal(persona.classifyMood('chat', 'goodmorning', 'Chào buổi sáng'), 'happy');
+  assert.equal(persona.classifyMood('chat', 'ack', 'Ừm'), 'happy');
+  assert.equal(persona.classifyMood('fallback', '', 'Trời hôm nay mát mẻ.'), 'calm');
+});

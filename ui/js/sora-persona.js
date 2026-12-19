@@ -540,6 +540,86 @@ globalThis.SoraPersona = (() => {
     return pick(pools[topic] || pools.fallback, seed);
   }
 
+  function lobbyPatLine(seed = '') {
+    return pick([
+      'Ư... tự nhiên xoa đầu em vậy anh? Được rồi, cho anh một lần này thôi đó.',
+      'Em không có giận đâu... chỉ hơi bất ngờ chút thôi.',
+      'Này, làm rối tóc em hết rồi kìa... nhưng mà thôi, đừng dừng vội.',
+      'Anh cứ như trẻ con ấy... thôi ngồi yên đi, em nghe anh nói đây.',
+      '...tay anh ấm thật. Đừng có cười đểu em nha.',
+      'Chỉ hôm nay thôi đó nha, đừng có quen tay rồi suốt ngày chọc em.',
+    ], seed);
+  }
+
+  function lobbyIdleLine(hour, seed = '') {
+    const rawHour = Number(hour);
+    const normalizedHour = Number.isFinite(rawHour)
+      ? ((Math.floor(rawHour) % 24) + 24) % 24
+      : 12;
+    if (normalizedHour >= 5 && normalizedHour < 12) {
+      return pick([
+        'Chào buổi sáng anh. Uống miếng nước rồi xem lịch hôm nay nha.',
+        'Sáng nay trời mát đấy, anh chuẩn bị đồ đi học thong thả thôi.',
+      ], seed);
+    }
+    if (normalizedHour >= 12 && normalizedHour < 18) {
+      return pick([
+        'Buổi chiều dễ buồn ngủ lắm đó, anh nghỉ mắt xíu rồi học tiếp nha.',
+        'Em vẫn ở sảnh canh lịch giùm anh nè. Cần gì cứ nhắn em.',
+      ], seed);
+    }
+    if (normalizedHour >= 18 && normalizedHour < 23) {
+      return pick([
+        'Tối rồi, anh ăn uống đàng hoàng chưa đó? Đừng có bỏ bữa nha.',
+        'Ôn nhẹ vài mục thôi anh, đừng ép bản thân quá sức.',
+      ], seed);
+    }
+    return pick([
+      'Khuya lắm rồi đó anh... làm nốt rồi đi ngủ sớm nha.',
+      'Qua giờ học rồi, tắt máy nghỉ chút đi kẻo mai mệt.',
+    ], seed);
+  }
+
+  function classifyMood(intent = '', topic = '', reply = '') {
+    const normIntent = String(intent || '').toLowerCase();
+    const normTopic = String(topic || '').toLowerCase();
+    const replyText = String(reply || '');
+
+    if (
+      replyText.includes('⚠️')
+      || normIntent === 'error'
+      || normIntent === 'validationerror'
+      || normIntent === 'missing'
+      || normTopic === 'error'
+      || normTopic === 'missing'
+    ) {
+      return 'warn';
+    }
+
+    if (
+      normIntent === 'pat'
+      || normTopic === 'pat'
+      || normTopic === 'affection'
+      || normTopic === 'thanks'
+      || /(?:xoa đầu|ngại chết|bất ngờ chút|cho anh một lần|rối tóc em|tay anh ấm)/i.test(replyText)
+    ) {
+      return 'blush';
+    }
+
+    if (
+      normIntent === 'done'
+      || normIntent === 'event'
+      || normIntent === 'task'
+      || normTopic === 'greeting'
+      || normTopic === 'goodmorning'
+      || normTopic === 'ack'
+    ) {
+      return 'happy';
+    }
+
+    return 'calm';
+  }
+
   return {
     agendaClosing,
     agendaIntro,
@@ -547,6 +627,7 @@ globalThis.SoraPersona = (() => {
     cancelled,
     chatReply,
     classReminder,
+    classifyMood,
     cloudNoteQueued,
     cloudNoteUnavailable,
     dateAgendaIntro,
@@ -559,6 +640,8 @@ globalThis.SoraPersona = (() => {
     examsAddedFromPhoto,
     examsDeletedReply,
     freeSlotsReply,
+    lobbyIdleLine,
+    lobbyPatLine,
     midnightClosing,
     midnightIntro,
     eventAdded,

@@ -350,14 +350,15 @@ globalThis.SoraNaturalLanguage = (() => {
       return { intent: 'note', text: cleanContent(input.slice(noteMatch.index + noteMatch[0].length)) };
     }
 
-    const date = extractDate(input, today, parseDate);
+    const allDayMatch = input.match(/(?:^|\s)(cả\s+ngày|ca\s+ngay|nguyên\s+ngày|nguyen\s+ngay|suốt\s+ngày|suot\s+ngay|all[\s-]?day)(?=$|\s|[,.!?])/i);
+    const inputForDate = allDayMatch ? removeText(input, allDayMatch[0].trim()) : input;
+    const date = extractDate(inputForDate, today, parseDate);
     const contextPeriod = date.period
       || ((/(?:buổi\s*)?chiều|buoi\s*chieu/i.test(input)) ? 'chieu'
         : (/(?:buổi\s*)?tối|buoi\s*toi/i.test(input)) ? 'toi'
           : (/(?:buổi\s*)?sáng|buoi\s*sang/i.test(input)) ? 'sang'
             : (/(?:buổi\s*)?trưa|buoi\s*trua/i.test(input)) ? 'trua' : '');
-    const withoutDate = removeText(input, date.match);
-    const allDayMatch = withoutDate.match(/(?:^|\s)(cả\s+ngày|ca\s+ngay|nguyên\s+ngày|nguyen\s+ngay|suốt\s+ngày|suot\s+ngay|all[\s-]?day)(?=$|\s|[,.!?])/i);
+    const withoutDate = removeText(inputForDate, date.match);
     const timeRange = extractTimeRange(withoutDate, contextPeriod, parseTime);
     const markers = timeRange ? [] : findTimeMarkers(withoutDate);
 
