@@ -942,6 +942,32 @@ const TelegramModule = {
     return this.limitTelegramMessage([globalThis.SoraPersona.deadlinesReply(pending, today)]);
   },
 
+  deleteMatchingExams({ mode = 'all', query = '', date = '' }) {
+    const exams = (State.events || []).filter((ev) => globalThis.SoraNaturalLanguage.isExamEvent(ev));
+    if (!exams.length) return 0;
+    let toRemove = [];
+    if (mode === 'all' || mode === 'old') {
+      toRemove = exams;
+    } else {
+      const needle = this.foldForMatch(query);
+      toRemove = exams.filter((ev) => {
+        if (date && ev.date !== date) return false;
+        if (!needle) return Boolean(date);
+        const hay = this.foldForMatch(`${ev.title || ''} ${ev.subjectCode || ''} ${ev.subjectName || ''} ${ev.location || ''}`);
+        return hay.includes(needle);
+      });
+    }
+    if (!toRemove.length) return 0;
+    const removeIds = new Set(toRemove.map((ev) => ev.id));
+    State.events = State.events.filter((ev) => !removeIds.has(ev.id));
+    saveToStorage();
+    renderCalendar();
+    renderMiniCal();
+    updateWorkload();
+    updateUpcoming();
+    return removeIds.size;
+  },
+
   buildExamRadarMessage(now = new Date()) {
     const today = fmtDate(now);
     const exams = globalThis.SoraNaturalLanguage.collectUpcomingExams(State.events || [], today);
@@ -1451,6 +1477,9 @@ const TelegramModule = {
         response = this.buildDeadlinesMessage(new Date());
       } else if (natural.intent === 'exams') {
         response = this.buildExamRadarMessage(new Date());
+      } else if (natural.intent === 'deleteExams') {
+        const removed = this.deleteMatchingExams(natural);
+        response = persona.examsDeletedReply(removed, natural.mode);
       } else if (natural.intent === 'completedToday') {
         response = this.buildEveningDigest();
         if (!response) response = persona.emptyCompletedToday();

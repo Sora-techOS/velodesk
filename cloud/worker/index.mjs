@@ -1091,10 +1091,22 @@ function normalizeExtractedExams(rawPayload, { now = new Date(), subjects = [], 
   const conflicts = [];
   let skipped = 0;
 
+  const extractBaseCode = (ev) => {
+    const fromField = foldForMatch(ev.subjectCode || '').split(/[.\s_-]/)[0];
+    if (fromField && fromField.length >= 4) return fromField;
+    const m = foldForMatch(ev.title || '').match(/\b([a-z]{2,5}\d{2,4})\b/);
+    return m ? m[1] : '';
+  };
+
   const isDuplicate = (candidate, pool) => {
     const candFold = foldForMatch(candidate.title).replace(/^thi\s+/, '');
+    const candCode = extractBaseCode(candidate);
+    const candLoc = foldForMatch(candidate.location || '');
     return pool.some((ev) => {
       if (!ev || ev.date !== candidate.date || ev.start !== candidate.start) return false;
+      if (candCode && extractBaseCode(ev) === candCode) return true;
+      if (candidate.subjectId && ev.subjectId && candidate.subjectId === ev.subjectId) return true;
+      if (candLoc && candLoc.length >= 3 && foldForMatch(ev.location || '') === candLoc) return true;
       const evFold = foldForMatch(ev.title).replace(/^thi\s+/, '');
       return evFold === candFold || (candFold.length >= 4 && (evFold.includes(candFold) || candFold.includes(evFold)));
     });
@@ -1186,6 +1198,7 @@ async function extractExamsFromImage(image, caption, env, now = new Date(), subj
     '{"exams":[{"kind":"exam hoặc event","title":"Tên môn / sự kiện đúng chính tả tiếng Việt","subjectCode":"Mã môn/mã lớp chính xác nếu có (VD IT001.R11.VMTN)","date":"YYYY-MM-DD","start":"HH:MM","end":"HH:MM","location":"Phòng/Tòa/Địa điểm nếu có","shift":"Ca 1..4 nếu có"}]}',
     'Quy tắc QUAN TRỌNG:',
     '- Chỉ trích xuất những lịch có thật trong ảnh, tuyệt đối không bịa thêm.',
+    '- ĐỌC KỸ NGÀY THI (DD/MM/YYYY) ở dòng dưới, TUYỆT ĐỐI KHÔNG nhầm con số thứ trong tuần (VD "Thứ 2, 04/01/2027" là ngày 2027-01-04 chứ KHÔNG phải 2027-01-02; "Thứ 6, 08/01/2027" là ngày 2027-01-08 chứ KHÔNG phải 2027-01-06). Tự kiểm tra lại thứ trong tuần khớp với ngày!',
     '- ĐỌC KỸ GIỜ BẮT ĐẦU VÀ GIỜ KẾT THÚC ĐƯỢC IN TRONG ẢNH (chú ý dòng giờ chữ nhỏ/mờ ngay dưới chữ Ca 1/2/3/4, ví dụ "09:30 - 11:30" thì PHẢI ghi start="09:30", end="11:30", tuyệt đối không rút gọn thành 11:00).',
     '- Chỉ dùng giờ mặc định theo Ca (Ca 1: 07:30-09:30, Ca 2: 09:30-11:30, Ca 3: 13:30-15:30, Ca 4: 15:30-17:30) khi trong ảnh KHÔNG in bất kỳ con số giờ nào.',
     '- Đặt kind="exam" nếu là lịch thi, kiểm tra, cuối kỳ, giữa kỳ, midterm, final, vấn đáp; đặt kind="event" nếu là lịch học bù, lịch họp hay sự kiện thường.',
@@ -1910,6 +1923,25 @@ function applyPhotoBatchCorrection(messageText, state, nowMs = Date.now()) {
     }
   }
 
+  // 2.5. Date correction: e.g. "sửa ngày môn Nhập môn lập trình thành 04/01" or "môn Giải tích thi ngày 08/01"
+  const dateCorrectionMatch = positiveText.match(
+    /(?:ngày|ngay|thành|thanh)\s*(\d{1,2}[/-]\d{1,2}(?:[/-]\d{4})?|\d{4}-\d{2}-\d{2})/i
+  );
+  if (dateCorrectionMatch && (targeted.length === 1 || (targeted.length > 0 && /ngay/.test(foldedPositive)))) {
+    const newDate = parseExamDateWithRollover(dateCorrectionMatch[1], new Date(nowMs));
+    if (newDate) {
+      targeted.forEach((ev) => {
+        ev.date = newDate;
+        ev.updatedAt = nowMs;
+      });
+      if (hasActiveBatch) state.lastPhotoBatch.expiresAt = nowMs + 10 * 60 * 1000;
+      return {
+        updated: targeted,
+        summary: `ngày thi thành ${globalThis.SoraPersona.formatDisplayDate(newDate)}`,
+      };
+    }
+  }
+
   // 3. Room / location correction: e.g. "đổi phòng môn Giải tích thành B2.05"
   const roomMatch = positiveText.match(
     /(?:đổi|doi|sửa|sua)?\s*(?:phòng|phong|tòa|toa|địa\s+điểm|dia\s+diem)(?:\s+.+?)?\s+(?:thành|thanh|là|la)\s+([A-Za-z0-9._\-\s\u00C0-\u1EF9]{1,80})$/i
@@ -1957,6 +1989,49 @@ function applyPhotoBatchCorrection(messageText, state, nowMs = Date.now()) {
   }
 
   return null;
+}
+
+function deleteMatchingExams(state, { mode = 'all', query = '', date = '' }, nowMs = Date.now()) {
+  const events = Array.isArray(state.events) ? state.events : [];
+  const exams = events.filter((ev) => globalThis.SoraNaturalLanguage.isExamEvent(ev));
+  if (!exams.length) return 0;
+
+  let toRemove = [];
+  if (mode === 'all') {
+    toRemove = exams;
+  } else if (mode === 'old') {
+    const batch = state.lastPhotoBatch;
+    const hasActiveBatch = batch && Array.isArray(batch.ids) && batch.ids.length > 0 && Number(batch.expiresAt) > nowMs;
+    if (hasActiveBatch) {
+      const keepIds = new Set(batch.ids);
+      const olderThanBatch = exams.filter((ev) => !keepIds.has(ev.id));
+      toRemove = olderThanBatch.length ? olderThanBatch : exams;
+    } else {
+      const timestamps = exams.map((ev) => Number(ev.updatedAt || 0));
+      const newest = Math.max(...timestamps);
+      const older = exams.filter((ev) => newest - Number(ev.updatedAt || 0) >= 60 * 1000);
+      toRemove = older.length ? older : exams;
+    }
+  } else {
+    const needle = foldForMatch(query);
+    toRemove = exams.filter((ev) => {
+      if (date && ev.date !== date) return false;
+      if (!needle) return Boolean(date);
+      const hay = foldForMatch(`${ev.title || ''} ${ev.subjectCode || ''} ${ev.subjectName || ''} ${ev.location || ''}`);
+      return hay.includes(needle);
+    });
+  }
+
+  if (!toRemove.length) return 0;
+  const removeIds = new Set(toRemove.map((ev) => ev.id));
+  state.events = events.filter((ev) => !removeIds.has(ev.id));
+  if (!Array.isArray(state.tombstones)) state.tombstones = [];
+  removeIds.forEach((id) => state.tombstones.push({ type: 'events', id, updatedAt: nowMs }));
+  if (state.lastPhotoBatch && Array.isArray(state.lastPhotoBatch.ids)) {
+    state.lastPhotoBatch.ids = state.lastPhotoBatch.ids.filter((id) => !removeIds.has(id));
+    if (!state.lastPhotoBatch.ids.length) delete state.lastPhotoBatch;
+  }
+  return removeIds.size;
 }
 
 async function handleAuthorizedUpdate(update, row, state, env) {
@@ -2263,6 +2338,9 @@ async function handleAuthorizedUpdate(update, row, state, env) {
       response = [buildDeadlinesMessage(new Date(now), state)];
     } else if (natural.intent === 'exams') {
       response = [buildExamRadarMessage(new Date(now), state)];
+    } else if (natural.intent === 'deleteExams') {
+      const removed = deleteMatchingExams(state, natural, now);
+      response = [persona.examsDeletedReply(removed, natural.mode)];
     } else if (natural.intent === 'completedToday') {
       response = [buildEveningDigest(new Date(now), state) || persona.emptyCompletedToday()];
     } else if (natural.intent === 'help') {

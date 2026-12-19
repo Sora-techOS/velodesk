@@ -357,6 +357,29 @@ globalThis.SoraNaturalLanguage = (() => {
     const markers = timeRange ? [] : findTimeMarkers(withoutDate);
 
     if (!eventMatch && !taskMatch) {
+      const deleteMatch = input.match(/(?:xóa|xoá|xoa|gỡ|go|bỏ|bo|dọn|don)\s+(?:giúp\s+(?:anh|mình|tao)\s+|giùm\s+(?:anh|mình|tao)\s+)?(.+)$/i);
+      if (deleteMatch && /(?:lich thi|mon thi|ky thi|lich)/.test(folded)) {
+        const restFold = fold(deleteMatch[1]);
+        const isExamScope = /(?:lich thi|mon thi|ky thi)/.test(folded);
+        if (isExamScope) {
+          const isOld = /\bcu\b|\btrung\b/.test(restFold);
+          const isAll = /\b(?:het|tat ca|toan bo|sach)\b/.test(restFold) && !isOld;
+          if (isOld) return { intent: 'deleteExams', mode: 'old', query: '', date: '' };
+          if (isAll || /^(?:mấy\s+|may\s+|các\s+|cac\s+)?(?:lịch\s+thi|lich\s+thi)(?:\s+(?:đi|di|i|nha|nhé|nhe|nè|ne))*\s*[.!?]*$/i.test(deleteMatch[1].trim())) {
+            return { intent: 'deleteExams', mode: 'all', query: '', date: '' };
+          }
+          const query = cleanContent(
+            removeText(deleteMatch[1], date.match)
+              .replace(/(?:^|\s+)(?:mấy|may|các|cac|lịch\s+thi|lich\s+thi|môn\s+thi|mon\s+thi|môn|mon|cũ|cu|đi|di|i)(?=$|\s+|[,.!?])/gi, ' ')
+              .replace(/(?:^|\s+)(?:lịch\s+thi|lich\s+thi|môn\s+thi|mon\s+thi|môn|mon|đi|di|i)(?=$|\s+|[,.!?])/gi, ' ')
+          );
+          if (query || date.date) {
+            return { intent: 'deleteExams', mode: 'match', query, date: date.date };
+          }
+          return { intent: 'deleteExams', mode: 'all', query: '', date: '' };
+        }
+      }
+
       if (/(?:tiet tiep theo|lich tiep theo|mon tiep theo|tiet toi|lich toi|sap toi hoc|sap toi co tiet|sap toi co lich|may gio toi tiet|may gio di hoc|may gio hoc tiep|hoc phong nao|hoc toa nao)/.test(folded)) {
         return { intent: 'nextEvent' };
       }
@@ -379,7 +402,8 @@ globalThis.SoraNaturalLanguage = (() => {
         }
       }
 
-      if (/(?:lich thi|khi nao thi|may ngay nua thi|con may ngay (?:nua )?thi|radar ky thi|radar thi|sap thi mon nao|thi mon gi|dem nguoc thi)/.test(folded)) {
+      if (/(?:lich thi|khi nao thi|may ngay nua thi|con may ngay (?:nua )?thi|radar ky thi|radar thi|sap thi mon nao|thi mon gi|dem nguoc thi)/.test(folded)
+        && !/(?:xoa|go|bo|huy|sua|doi)/.test(folded)) {
         return { intent: 'exams' };
       }
 

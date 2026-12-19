@@ -388,6 +388,16 @@ globalThis.SoraPersona = (() => {
     return `Ừm, em gỡ ${count} lịch thi vừa quét từ ảnh ra rồi đó. Nếu ảnh bị mờ thì anh chụp rõ hơn gửi lại nha.`;
   }
 
+  function examsDeletedReply(removedCount, mode = 'all') {
+    if (!removedCount) {
+      return 'Hiện không còn lịch thi nào khớp để xóa đâu anh. Trên radar đang gọn sẵn rồi.';
+    }
+    if (mode === 'old') {
+      return `Em dọn sạch ${removedCount} lịch thi cũ rồi đó anh. Để mấy lịch mới gọn gàng trên VeloDesk cho đỡ rối nha.`;
+    }
+    return `Ừm, em xóa ${removedCount} lịch thi rồi đó, lát app trên máy tính cũng tự cập nhật sạch sẽ theo luôn nha.`;
+  }
+
   function photoBatchUpdated({ updated = [], summary = '' }) {
     const lines = [`À ừm, em sửa lại ${summary} cho anh rồi đó. Lần này chuẩn chưa nè:`];
     updated.slice(0, 12).forEach((ev) => {
@@ -481,6 +491,7 @@ globalThis.SoraPersona = (() => {
     eveningIntro,
     examRadarReply,
     examsAddedFromPhoto,
+    examsDeletedReply,
     freeSlotsReply,
     midnightClosing,
     midnightIntro,

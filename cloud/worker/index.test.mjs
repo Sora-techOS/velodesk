@@ -1319,6 +1319,78 @@ test('exam OCR auto-corrects garbled titles from Subject Locker and supports nat
     );
     assert.equal(state.events[1].location, 'B2.05');
     assert.match(sentMessages[2], /B2\.05/);
+
+    // 4. User fixes date for one specific exam
+    await testUtils.handleAuthorizedUpdate(
+      update(4, 'sửa ngày môn Giải tích thành 09/01'),
+      row,
+      state,
+      env
+    );
+    assert.equal(state.events[1].date, '2027-01-09');
+    assert.match(sentMessages[3], /09\/01\/2027/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('cloud bot deletes old, specific, or all exams naturally with tombstones and deduplicates by code/room', async () => {
+  const originalFetch = globalThis.fetch;
+  const sentMessages = [];
+  globalThis.fetch = async (_url, options) => {
+    sentMessages.push(JSON.parse(options.body).text);
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+  const env = {
+    DATA_ENCRYPTION_KEY: Buffer.alloc(32, 15).toString('base64'),
+    DB: { prepare: () => ({ bind: () => ({ run: async () => {} }) }) },
+  };
+  const tOld = Date.now() - 10 * 60 * 1000;
+  const tNew = Date.now();
+  const state = {
+    botToken: '123456:example_bot_token',
+    chatId: '123456789',
+    events: [
+      { id: 'old-1', title: 'Thi MA003.R11.VMTN - Đại số tuyến tính', date: '2027-01-13', start: '09:30', end: '11:00', location: 'C202', category: 'exam', subjectCode: 'MA003.R11.VMTN', updatedAt: tOld },
+      { id: 'new-1', title: 'Thi Đại số tuyến tính (MA003.R11.VMTN)', date: '2027-01-13', start: '09:30', end: '11:30', location: 'C202', category: 'exam', subjectCode: 'MA003.R11.VMTN', updatedAt: tNew },
+      { id: 'new-2', title: 'Thi SS006.R13 - Pháp luật đại cương', date: '2027-01-07', start: '09:30', end: '11:30', location: 'B1.20', category: 'exam', subjectCode: 'SS006.R13', updatedAt: tNew },
+      { id: 'class-1', title: 'Nhập môn lập trình', date: '2026-12-22', start: '08:00', end: '10:00', location: 'E3.4', category: 'school', updatedAt: tOld },
+    ],
+    tasks: [],
+    subjects: [],
+    tombstones: [],
+    lastPhotoBatch: { ids: ['new-1', 'new-2'], expiresAt: tNew + 10 * 60 * 1000 },
+  };
+  const row = { last_update_id: 0 };
+  const update = (update_id, text) => ({
+    update_id,
+    message: { chat: { type: 'private', id: 123456789 }, text },
+  });
+
+  // Dedupe check: re-scanning MA003 with reversed title order must be skipped!
+  const dupCheck = testUtils.normalizeExtractedExams(
+    { exams: [{ title: 'Đại số tuyến tính', subjectCode: 'MA003', date: '13/01/2027', start: '09:30', end: '11:30', location: 'C202' }] },
+    { now: new Date('2026-12-19T14:46:00+07:00'), subjects: [], existingEvents: state.events }
+  );
+  assert.equal(dupCheck.added.length, 0);
+  assert.equal(dupCheck.skipped, 1);
+
+  try {
+    // 1. Delete old exams (exact user phrase!) -> removes old-1, keeps new-1, new-2, class-1
+    await testUtils.handleAuthorizedUpdate(update(1, 'xoá hết mấy lịch thi cũ i'), row, state, env);
+    assert.deepEqual(state.events.map((e) => e.id), ['new-1', 'new-2', 'class-1']);
+    assert.equal(state.tombstones.some((t) => t.id === 'old-1'), true);
+    assert.match(sentMessages[0], /dọn sạch 1 lịch thi cũ/);
+
+    // 2. Delete one specific exam by code
+    await testUtils.handleAuthorizedUpdate(update(2, 'xóa lịch thi SS006 đi'), row, state, env);
+    assert.deepEqual(state.events.map((e) => e.id), ['new-1', 'class-1']);
+    assert.match(sentMessages[1], /xóa 1 lịch thi/);
+
+    // 3. Delete all remaining exams -> keeps regular class-1 intact!
+    await testUtils.handleAuthorizedUpdate(update(3, 'xóa hết lịch thi đi'), row, state, env);
+    assert.deepEqual(state.events.map((e) => e.id), ['class-1']);
+    assert.match(sentMessages[2], /xóa 1 lịch thi/);
   } finally {
     globalThis.fetch = originalFetch;
   }
