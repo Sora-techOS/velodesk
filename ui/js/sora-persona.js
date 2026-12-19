@@ -333,13 +333,17 @@ globalThis.SoraPersona = (() => {
   }
 
   function examsAddedFromPhoto({ added = [], skipped = 0, conflicts = [], today = '' }) {
+    const hasExam = added.some((item) => item.category === 'exam');
+    const itemWord = hasExam ? 'lịch thi' : 'lịch';
     if (!added.length && skipped > 0) {
-      return `Mấy lịch thi trong ảnh này em đã ghi lên lịch sẵn cho anh trước đó rồi đó (${skipped} môn trùng). Không cần thêm lại đâu nha.`;
+      return `Mấy lịch trong ảnh này em đã ghi sẵn cho anh trước đó rồi đó (${skipped} mục trùng). Không cần thêm lại đâu nha.`;
     }
     const lines = [
       added.length === 1
-        ? 'Em đọc ảnh xong rồi, lên lịch thi cho anh rồi đó. Đừng có quên ngày thi nha:'
-        : `Em đọc ảnh xong rồi, tự lên ${added.length} lịch thi vào VeloDesk với Radar đếm ngược cho anh rồi đó:`,
+        ? `Em đọc ảnh xong rồi, lên ${itemWord} cho anh rồi đó. Đừng có quên nha:`
+        : (hasExam
+          ? `Em đọc ảnh xong rồi, tự lên ${added.length} lịch thi vào VeloDesk với Radar đếm ngược cho anh rồi đó:`
+          : `Em đọc ảnh xong rồi, tự thêm ${added.length} lịch vào VeloDesk cho anh rồi đó:`),
     ];
     added.slice(0, 12).forEach((exam) => {
       const daysLeft = today && exam.date

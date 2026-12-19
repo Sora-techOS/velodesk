@@ -1111,11 +1111,15 @@ function normalizeExtractedExams(rawPayload, { now = new Date(), subjects = [], 
     const clock = parseExamClockPair(item);
     if (!clock) continue;
 
+    const isExplicitEvent = String(item.kind || '').toLowerCase() === 'event'
+      && !globalThis.SoraNaturalLanguage.isExamEvent({ title: rawTitle })
+      && !/\bca\s*[1-4]\b/i.test(`${item.shift || ''} ${item.ca || ''}`);
+
     let displayTitle = rawTitle || rawCode;
     if (rawCode && rawTitle && !foldForMatch(rawTitle).includes(foldForMatch(rawCode))) {
       displayTitle = `${rawCode} - ${rawTitle}`;
     }
-    if (!globalThis.SoraNaturalLanguage.isExamEvent({ title: displayTitle })) {
+    if (!isExplicitEvent && !globalThis.SoraNaturalLanguage.isExamEvent({ title: displayTitle })) {
       displayTitle = `Thi ${displayTitle}`;
     }
     displayTitle = cleanString(displayTitle.replace(/\s+/g, ' ').trim(), 250);
@@ -1130,9 +1134,9 @@ function normalizeExtractedExams(rawPayload, { now = new Date(), subjects = [], 
       start: clock.start,
       end: clock.end,
       location,
-      color: 'ev-red',
-      category: 'exam',
-      diff: 5,
+      color: isExplicitEvent ? 'ev-teal' : 'ev-red',
+      category: isExplicitEvent ? 'event' : 'exam',
+      diff: isExplicitEvent ? 2 : 5,
       source: 'photo',
       recur: 'none',
       interval: 1,
@@ -1166,16 +1170,17 @@ async function extractExamsFromImage(image, caption, env, now = new Date()) {
   const today = dateKey(parts);
   const prompt = [
     `Hôm nay là ${today} (năm ${parts.year}, múi giờ UTC+7).`,
-    'Đọc toàn bộ lịch thi / lịch kiểm tra xuất hiện trong ảnh này (thường là bảng lịch thi đại học UIT / Việt Nam).',
+    'Đọc toàn bộ lịch thi, lịch kiểm tra, lịch học hoặc lịch hẹn xuất hiện trong ảnh này (thường là ảnh chụp bảng lịch thi/lịch học đại học UIT hoặc thông báo bằng tiếng Việt).',
     caption ? `Ghi chú kèm theo của người dùng: "${caption}".` : '',
     'Chỉ trả về DUY NHẤT một JSON object hợp lệ theo cấu trúc:',
-    '{"exams":[{"title":"Tên môn thi","subjectCode":"Mã môn nếu có","date":"YYYY-MM-DD","start":"HH:MM","end":"HH:MM","location":"Phòng/Tòa nếu có","shift":"Ca 1..4 nếu có","durationMins":90}]}',
+    '{"exams":[{"kind":"exam hoặc event","title":"Tên môn / sự kiện","subjectCode":"Mã môn nếu có","date":"YYYY-MM-DD","start":"HH:MM","end":"HH:MM","location":"Phòng/Tòa/Địa điểm nếu có","shift":"Ca 1..4 nếu có","durationMins":90}]}',
     'Quy tắc:',
-    '- Chỉ trích xuất những lịch thi có thật trong ảnh, tuyệt đối không bịa thêm.',
+    '- Chỉ trích xuất những lịch có thật trong ảnh, tuyệt đối không bịa thêm.',
+    '- Đặt kind="exam" nếu là lịch thi, kiểm tra, midterm, final, vấn đáp; đặt kind="event" nếu là lịch học bù, lịch họp hay sự kiện thường.',
     '- Nếu ảnh chỉ ghi ngày/tháng (VD 28/12 hoặc 05/01), tự điền năm gần nhất sắp tới dựa trên hôm nay.',
     '- Nếu chỉ có giờ bắt đầu (VD 07:30) mà không có giờ kết thúc, tính end = start + thời lượng (mặc định 90 phút).',
     '- Nếu chỉ có Ca thi không ghi giờ: Ca 1 = 07:30-09:00, Ca 2 = 09:30-11:00, Ca 3 = 13:30-15:00, Ca 4 = 15:30-17:00.',
-    '- Nếu ảnh không phải lịch thi hoặc không đọc được ngày giờ thi, trả về {"exams":[]}.',
+    '- Nếu ảnh không chứa ngày giờ lịch rõ ràng, trả về {"exams":[]}.',
   ].filter(Boolean).join('\n');
 
   let hasProvider = false;
