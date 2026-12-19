@@ -174,6 +174,7 @@ const TelegramModule = {
         until: event.until,
         diff: event.diff,
         updatedAt: event.updatedAt,
+        ...(event.allDay ? { allDay: true } : {}),
       })),
       tasks: State.tasks.map((task) => ({
         id: task.id,

@@ -737,6 +737,7 @@ function cleanEvents(events) {
       until: cleanString(event.until, 10),
       diff: Number.isFinite(Number(event.diff)) ? Number(event.diff) : 0,
       updatedAt: Number.isFinite(Number(event.updatedAt)) ? Number(event.updatedAt) : 0,
+      ...(event.allDay === true ? { allDay: true } : {}),
     };
   });
 }
@@ -2822,6 +2823,7 @@ async function sendUpcomingReminders(env, now = new Date()) {
   let sentCount = 0;
 
   for (const event of events) {
+    if (event.allDay === true) continue;
     const start = new Date(`${today}T${event.start}:00+07:00`);
     if (!Number.isFinite(start.getTime())) continue;
     const diffMs = start.getTime() - now.getTime();

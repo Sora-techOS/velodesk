@@ -482,3 +482,31 @@ test('UI removes all start-study / review-now buttons and bundles offline KaTeX 
   assert.equal(fs.existsSync('ui/vendor/katex/contrib/auto-render.min.js'), true);
   assert.ok(fs.readdirSync('ui/vendor/katex/fonts').filter((f) => f.endsWith('.woff2')).length >= 15);
 });
+
+test('desktop cloud snapshot preserves allDay flag on events', () => {
+  const sandbox = {
+    State: {
+      events: [{
+        id: 'allday-1',
+        title: 'Đăng kí học phần kì 2',
+        date: '2027-01-13',
+        start: '07:00',
+        end: '22:00',
+        allDay: true,
+      }],
+      tasks: [],
+      notes: [],
+      subjects: [],
+    },
+    URL,
+    localStorage: {
+      getItem: () => '[]',
+    },
+  };
+  vm.createContext(sandbox);
+  const source = fs.readFileSync('ui/js/telegram.js', 'utf8');
+  vm.runInContext(`${source}\nthis.telegram = TelegramModule;`, sandbox);
+  const snapshot = sandbox.telegram.cloudSnapshot();
+
+  assert.equal(snapshot.events[0].allDay, true);
+});

@@ -1566,3 +1566,79 @@ test('all-day Vietnamese events, DD/MM year rollover, tui pronoun, and oki ack w
   assert.match(reply, /13\/01\/2027 · Cả ngày \(07:00–22:00\)/);
   assert.match(reply, /đăng kí học phần cho kì 2/);
 });
+
+test('cleanEvents preserves allDay flag and sendUpcomingReminders skips all-day events', async () => {
+  const cleaned = testUtils.cleanEvents([{
+    id: 'allday-1',
+    title: 'Đăng kí học phần kì 2',
+    date: '2027-01-13',
+    start: '07:00',
+    end: '22:00',
+    allDay: true,
+  }]);
+  assert.equal(cleaned[0].allDay, true);
+
+  const conflicts = globalThis.SoraNaturalLanguage.findEventConflicts(
+    { id: 'class-1', start: '09:30', end: '11:30' },
+    cleaned
+  );
+  assert.deepEqual(conflicts, []);
+  assert.deepEqual(
+    globalThis.SoraNaturalLanguage.findEventConflicts(cleaned[0], [{ id: 'class-1', start: '09:30', end: '11:30' }]),
+    []
+  );
+
+  // Verify sendUpcomingReminders at 06:40+07:00 sends 0 pings for allDay event starting 07:00
+  const originalFetch = globalThis.fetch;
+  const sentMessages = [];
+  globalThis.fetch = async (_url, options) => {
+    sentMessages.push(JSON.parse(options.body).text);
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+
+  const key = Buffer.alloc(32, 17).toString('base64');
+  const initialState = {
+    botToken: '123456:example_bot_token',
+    chatId: '123456789',
+    events: cleaned,
+    tasks: [],
+    subjects: [],
+    sentReminders: {},
+  };
+  const sealed = await testUtils.encryptPayload(initialState, { DATA_ENCRYPTION_KEY: key });
+  const storedRow = {
+    id: 1,
+    ciphertext: sealed.ciphertext,
+    nonce: sealed.nonce,
+    morning_sent_date: '2027-01-13',
+    evening_sent_date: '2027-01-13',
+    last_update_id: 0,
+  };
+  const env = {
+    DATA_ENCRYPTION_KEY: key,
+    DB: {
+      prepare: (sql) => ({
+        first: async () => storedRow,
+        bind: (...args) => ({
+          run: async () => {
+            if (sql.includes('SET ciphertext = ?')) {
+              storedRow.ciphertext = args[0];
+              storedRow.nonce = args[1];
+            }
+          },
+        }),
+      }),
+    },
+  };
+
+  try {
+    const sentCount = await testUtils.sendUpcomingReminders(
+      env,
+      new Date('2027-01-13T06:40:00+07:00')
+    );
+    assert.equal(sentCount, 0);
+    assert.equal(sentMessages.length, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

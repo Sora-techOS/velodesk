@@ -264,12 +264,13 @@ globalThis.SoraNaturalLanguage = (() => {
   }
 
   function findEventConflicts(candidate, sameDayEvents) {
+    if (candidate && candidate.allDay === true) return [];
     const start = timeToMinutes(candidate && candidate.start);
     const end = timeToMinutes(candidate && candidate.end);
     if (start === null || end === null || start >= end || !Array.isArray(sameDayEvents)) return [];
     return sameDayEvents
       .filter((event) => {
-        if (!event || (candidate.id && event.id === candidate.id)) return false;
+        if (!event || event.allDay === true || (candidate.id && event.id === candidate.id)) return false;
         const evStart = timeToMinutes(event.start);
         const evEnd = timeToMinutes(event.end);
         return evStart !== null && evEnd !== null && start < evEnd && evStart < end;
