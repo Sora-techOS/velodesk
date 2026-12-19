@@ -1094,22 +1094,40 @@ const TelegramModule = {
     let year;
     let month;
     let day;
+    let inferredYear = false;
+    const now = new Date();
     const isoDate = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (isoDate) {
       year = Number(isoDate[1]);
       month = Number(isoDate[2]);
       day = Number(isoDate[3]);
     } else {
-      const localDate = value.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/);
+      const localDate = value.match(/^(\d{1,2})[/-](\d{1,2})(?:[/-](\d{4}))?$/);
       if (!localDate) return null;
       day = Number(localDate[1]);
       month = Number(localDate[2]);
-      year = localDate[3] ? Number(localDate[3]) : new Date().getFullYear();
+      if (localDate[3]) {
+        year = Number(localDate[3]);
+      } else {
+        year = now.getFullYear();
+        inferredYear = true;
+      }
     }
 
-    const date = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    const dateValue = new Date(`${date}T00:00:00`);
-    return Number.isFinite(dateValue.getTime()) && fmtDate(dateValue) === date ? date : null;
+    let date = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    let dateValue = new Date(`${date}T00:00:00`);
+    if (!Number.isFinite(dateValue.getTime()) || fmtDate(dateValue) !== date) return null;
+    if (inferredYear) {
+      const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const daysBehind = Math.round((todayMidnight.getTime() - dateValue.getTime()) / 86400000);
+      if (daysBehind > 60) {
+        year += 1;
+        date = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        dateValue = new Date(`${date}T00:00:00`);
+        if (!Number.isFinite(dateValue.getTime()) || fmtDate(dateValue) !== date) return null;
+      }
+    }
+    return date;
   },
 
   parseEventTime(value) {
@@ -1483,6 +1501,7 @@ const TelegramModule = {
             diff: 2,
             note: '',
             source: 'manual',
+            ...(natural.allDay ? { allDay: true } : {}),
           };
           State.events.push(newEvent);
           State.viewDate = new Date(`${natural.date}T00:00:00`);

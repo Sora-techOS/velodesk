@@ -1521,3 +1521,48 @@ test('cloud bot extracts homework tasks and study notes from photos, supports un
     globalThis.fetch = originalFetch;
   }
 });
+
+test('all-day Vietnamese events, DD/MM year rollover, tui pronoun, and oki ack work cleanly', () => {
+  const now = new Date('2026-12-19T17:32:00+07:00');
+  const allDayNoYear = testUtils.parseNaturalMessage(
+    'thêm lịch cả ngày vào ngày 13/1 nhắc tui đăng kí học phần cho kì 2 nha',
+    now
+  );
+  assert.deepEqual(allDayNoYear, {
+    intent: 'event',
+    title: 'đăng kí học phần cho kì 2',
+    date: '2027-01-13',
+    start: '07:00',
+    end: '22:00',
+    location: '',
+    recur: 'none',
+    interval: 1,
+    until: '',
+    needs: [],
+    error: '',
+    allDay: true,
+  });
+
+  const allDayWithYear = testUtils.parseNaturalMessage(
+    'thêm lịch cả ngày vào ngày 13/1/2027 nhắc tui đăng kí học phần cho kì 2 nha',
+    now
+  );
+  assert.equal(allDayWithYear.date, '2027-01-13');
+  assert.equal(allDayWithYear.title, 'đăng kí học phần cho kì 2');
+  assert.deepEqual(allDayWithYear.needs, []);
+  assert.equal(allDayWithYear.allDay, true);
+
+  const tuiTask = testUtils.parseNaturalMessage('nhắc tui đăng kí học phần ngày 13/1', now);
+  assert.deepEqual(tuiTask, {
+    intent: 'task',
+    text: 'đăng kí học phần',
+    dueDate: '2027-01-13',
+  });
+
+  const ack = testUtils.parseNaturalMessage('oki', now);
+  assert.deepEqual(ack, { intent: 'chat', topic: 'ack' });
+
+  const reply = globalThis.SoraPersona.eventAdded(allDayNoYear, 1);
+  assert.match(reply, /13\/01\/2027 · Cả ngày \(07:00–22:00\)/);
+  assert.match(reply, /đăng kí học phần cho kì 2/);
+});

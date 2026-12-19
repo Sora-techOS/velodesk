@@ -31,7 +31,7 @@ globalThis.SoraNaturalLanguage = (() => {
   }
 
   function extractDate(text, today, parseDate) {
-    const explicit = text.match(/(?:ngày\s*)?(\d{1,2}[/-]\d{1,2}(?:[/-]\d{4})?|\d{4}-\d{2}-\d{2})/i);
+    const explicit = text.match(/(?:(?:vào|vao)\s+)?(?:ngày\s*)?(\d{1,2}[/-]\d{1,2}(?:[/-]\d{4})?|\d{4}-\d{2}-\d{2})/i);
     if (explicit) {
       const date = parseDate(explicit[1]);
       return { date, match: explicit[0], invalid: !date, period: '' };
@@ -83,9 +83,9 @@ globalThis.SoraNaturalLanguage = (() => {
     do {
       prev = text;
       text = text
-        .replace(/^\s*(?:(?:giúp|giup|giùm|gium|hộ|ho|cho)\s+(?:mình|minh|anh|tao|tớ|to)|cái\s+này|cai\s+nay|điều\s+này|dieu\s+nay|là)(?=$|\s|[:,-])\s*/i, '')
+        .replace(/^\s*(?:(?:giúp|giup|giùm|gium|hộ|ho|cho)\s+(?:mình|minh|anh|tao|tui|tớ|to)|cái\s+này|cai\s+nay|điều\s+này|dieu\s+nay|là)(?=$|\s|[:,-])\s*/i, '')
         .replace(/^\s*[:,-]+\s*/, '')
-        .replace(/(?:^|\s+)(?:(?:giúp|giup|giùm|gium|hộ|ho|cho)\s+(?:mình|minh|anh|tao|tớ|to)|cái\s+này|cai\s+nay|với\s+nha|voi\s+nha|nha\s+em|nhé\s+em|nhe\s+em|nhé\s+sora|nha\s+sora|nhé|nhe|nha|nè|ne|với|voi|đi|di)\s*[.!?]*$/i, '')
+        .replace(/(?:^|\s+)(?:(?:giúp|giup|giùm|gium|hộ|ho|cho)\s+(?:mình|minh|anh|tao|tui|tớ|to)|cái\s+này|cai\s+nay|với\s+nha|voi\s+nha|nha\s+em|nhé\s+em|nhe\s+em|nhé\s+sora|nha\s+sora|nhé|nhe|nha|nè|ne|với|voi|đi|di)\s*[.!?]*$/i, '')
         .trim();
     } while (text !== prev);
 
@@ -197,6 +197,9 @@ globalThis.SoraNaturalLanguage = (() => {
     }
     if (/(?:doi qua|di an day|an com chua|em an chua|chua an gi|di an com)/.test(clean)) {
       return 'hungry';
+    }
+    if (/^(?:ok|oki|oke|okey|okay|okie|okela|u|um|uk|ukm|uhm|uh|da|vang|duoc roi|biet roi|ro roi)(?:\s+(?:em|sora|nha|nhe|ne))*$/.test(clean)) {
+      return 'ack';
     }
     if (/^(?:alo|hello|helo|hi|hey|yo|chao|chao em|chao sora|sora|sora oi|em oi|co do khong|em dau roi|sora dau roi)(?:\s+(?:sora|em|oi|a|ne|nha))*$/.test(clean)) {
       return 'greeting';
@@ -336,7 +339,7 @@ globalThis.SoraNaturalLanguage = (() => {
     const folded = fold(input);
     const eventMatch = input.match(/lên\s+lịch|len\s+lich|đặt\s+lịch|dat\s+lich|thêm\s+lịch|them\s+lich|tạo\s+lịch|tao\s+lich/i);
     const taskMatch = input.match(
-      /thêm\s+(?:task|việc)|them\s+(?:task|viec)|tạo\s+(?:task|việc)|tao\s+(?:task|viec)|nhắc\s+(?:mình|anh|tao|tớ)|nhac\s+(?:minh|anh|tao|to)/i
+      /thêm\s+(?:task|việc)|them\s+(?:task|viec)|tạo\s+(?:task|việc)|tao\s+(?:task|viec)|nhắc\s+(?:mình|anh|tao|tui|tớ)|nhac\s+(?:minh|anh|tao|tui|to)/i
     );
     const noteMatch = input.match(
       /ghi\s+chú|ghi\s+chu|\bnote(?:\s+lại|\s+lai)?\b|lưu\s+(?:lại|giúp|giùm)|luu\s+(?:lai|giup|gium)|ghi\s+(?:lại|nhớ)|ghi\s+(?:lai|nho)|nhớ\s+(?:giúp|giùm|hộ)|nho\s+(?:giup|gium|ho)/i
@@ -353,6 +356,7 @@ globalThis.SoraNaturalLanguage = (() => {
           : (/(?:buổi\s*)?sáng|buoi\s*sang/i.test(input)) ? 'sang'
             : (/(?:buổi\s*)?trưa|buoi\s*trua/i.test(input)) ? 'trua' : '');
     const withoutDate = removeText(input, date.match);
+    const allDayMatch = withoutDate.match(/(?:^|\s)(cả\s+ngày|ca\s+ngay|nguyên\s+ngày|nguyen\s+ngay|suốt\s+ngày|suot\s+ngay|all[\s-]?day)(?=$|\s|[,.!?])/i);
     const timeRange = extractTimeRange(withoutDate, contextPeriod, parseTime);
     const markers = timeRange ? [] : findTimeMarkers(withoutDate);
 
@@ -425,7 +429,7 @@ globalThis.SoraNaturalLanguage = (() => {
       }
     }
 
-    if (taskMatch && !timeRange && !markers.length) {
+    if (taskMatch && !eventMatch && !allDayMatch && !timeRange && !markers.length) {
       let task = input.slice(taskMatch.index + taskMatch[0].length);
       task = cleanContent(removeText(task, date.match), { stripDeadlineWord: Boolean(date.match) });
       if (date.invalid) return { intent: 'task', error: 'date' };
@@ -438,12 +442,13 @@ globalThis.SoraNaturalLanguage = (() => {
     const hasLocationHint = /(?:^|\s)(?:ở|o|tại|tai)\s+(?:tòa|toa|phòng|phong|trường|truong|thư\s+viện|thu\s+vien)/i.test(input);
     if (
       eventMatch
-      || (taskMatch && (timeRange || markers.length))
-      || (date.date && (timeRange || markers.length) && (scheduledActivity || hasLocationHint))
+      || (taskMatch && (allDayMatch || timeRange || markers.length))
+      || (date.date && (allDayMatch || timeRange || markers.length) && (scheduledActivity || hasLocationHint))
     ) {
       let start = '';
       let end = '';
       let error = '';
+      let isAllDay = false;
       if (timeRange) {
         start = timeRange.start;
         end = timeRange.end;
@@ -456,6 +461,10 @@ globalThis.SoraNaturalLanguage = (() => {
           : '';
         if (!start || (markers.length > 1 && !end)) error = 'time';
         else if (end && start >= end) error = 'order';
+      } else if (allDayMatch) {
+        start = '07:00';
+        end = '22:00';
+        isAllDay = true;
       }
 
       const untilWeekdayMatch = recurrenceMatch
@@ -474,6 +483,7 @@ globalThis.SoraNaturalLanguage = (() => {
       details = removeText(details, recurrenceRange && recurrenceRange[0]);
       details = removeText(details, recurrenceMatch && recurrenceMatch[0]);
       details = removeText(details, date.match);
+      if (allDayMatch) details = removeText(details, allDayMatch[0].trim());
       if (timeRange) {
         details = removeText(details, timeRange.match);
       } else {
@@ -483,6 +493,7 @@ globalThis.SoraNaturalLanguage = (() => {
       }
       details = details.replace(/(?:buổi\s*)?(?:sáng|trưa|chiều|tối)/gi, ' ');
       details = cleanContent(details);
+      details = details.replace(/^\s*(?:để\s+|de\s+)?(?:nhắc|nhac)\s+(?:mình|minh|anh|tao|tui|tớ|to)\s+/i, '');
       if (!triggerMatch) {
         details = details
           .replace(/^\s*sora\b[\s,:-]*/i, '')
@@ -509,6 +520,7 @@ globalThis.SoraNaturalLanguage = (() => {
         until,
         needs,
         error,
+        ...(isAllDay ? { allDay: true } : {}),
       };
     }
 

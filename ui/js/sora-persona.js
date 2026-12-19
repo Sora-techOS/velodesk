@@ -38,9 +38,10 @@ globalThis.SoraPersona = (() => {
     ], seed);
     const dateText = formatDisplayDate(event.date);
     const location = event.location ? ` · ${event.location}` : '';
+    const timeText = event.allDay ? `Cả ngày (${event.start}–${event.end})` : `${event.start}–${event.end}`;
     const lines = [
       lead,
-      `📅 ${dateText} · ${event.start}–${event.end}`,
+      `📅 ${dateText} · ${timeText}`,
       `📌 ${event.title}${location}`,
     ];
     if (event.recur === 'daily') {
@@ -525,6 +526,11 @@ globalThis.SoraPersona = (() => {
       hungry: [
         'Đói rồi thì đi ăn liền đi anh, bỏ bữa rồi lát lại kêu mệt cho xem.',
         'Đi ăn cho đàng hoàng vào nha. Không phải em lo gì đâu... chỉ là anh mà xỉu ra đấy thì ai nhắn tin với em.',
+      ],
+      ack: [
+        'Ừm, có gì cứ gọi em nha.',
+        'Ok, em vẫn ở đây trông lịch cho anh đó.',
+        'Ừm, cần em nhắc thêm gì thì nhắn liền nha.',
       ],
       fallback: [
         'Em nghe đây. Anh muốn em lên lịch, nhớ giùm việc gì hay chỉ muốn nói chuyện chút thì cứ nói thẳng ra đi.',

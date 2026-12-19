@@ -1856,21 +1856,39 @@ function parseEventDate(value, now = new Date()) {
   let year;
   let month;
   let day;
+  let inferredYear = false;
   const iso = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (iso) {
     year = Number(iso[1]);
     month = Number(iso[2]);
     day = Number(iso[3]);
   } else {
-    const local = value.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/);
+    const local = value.match(/^(\d{1,2})[/-](\d{1,2})(?:[/-](\d{4}))?$/);
     if (!local) return null;
     day = Number(local[1]);
     month = Number(local[2]);
-    year = local[3] ? Number(local[3]) : Number(localDateParts(now).year);
+    if (local[3]) {
+      year = Number(local[3]);
+    } else {
+      year = Number(localDateParts(now).year);
+      inferredYear = true;
+    }
   }
-  const date = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-  const parsed = new Date(`${date}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date ? date : null;
+  let date = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  let parsed = new Date(`${date}T00:00:00Z`);
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) return null;
+  if (inferredYear) {
+    const today = dateKey(localDateParts(now));
+    const todayDate = new Date(`${today}T00:00:00Z`);
+    const daysBehind = Math.round((todayDate.getTime() - parsed.getTime()) / 86400000);
+    if (daysBehind > 60) {
+      year += 1;
+      date = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      parsed = new Date(`${date}T00:00:00Z`);
+      if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) return null;
+    }
+  }
+  return date;
 }
 
 function parseEventTime(value) {
@@ -2500,6 +2518,7 @@ async function handleAuthorizedUpdate(update, row, state, env) {
           recur: natural.recur,
           interval: natural.interval,
           until: natural.until,
+          ...(natural.allDay ? { allDay: true } : {}),
           updatedAt: now,
         };
         state.events.push(newEvent);
