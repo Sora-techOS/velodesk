@@ -1940,3 +1940,192 @@ test('SoraPersona exposes lobbyPatLine, lobbyIdleLine, and classifyMood', () => 
   assert.equal(persona.classifyMood('chat', 'ack', 'Ừm'), 'happy');
   assert.equal(persona.classifyMood('fallback', '', 'Trời hôm nay mát mẻ.'), 'calm');
 });
+
+test('generateSoraAiReply enforces shared timeout budget and absorbs late rejections without unhandledRejection', async () => {
+  const now = new Date('2026-12-19T14:00:00+07:00').getTime();
+  const unhandled = [];
+  const onUnhandled = (reason) => unhandled.push(reason);
+  process.on('unhandledRejection', onUnhandled);
+
+  let aiCalls = 0;
+  let rejectTimer = null;
+  const env = {
+    AI: {
+      run: () => {
+        aiCalls += 1;
+        return new Promise((_resolve, reject) => {
+          rejectTimer = setTimeout(() => reject(new Error('late AI failure after timeout')), 120);
+        });
+      },
+    },
+  };
+
+  try {
+    const started = Date.now();
+    const reply = await testUtils.generateSoraAiReply(
+      'hôm nay trời lạnh quá',
+      { events: [], tasks: [], subjects: [], chatMemory: [] },
+      env,
+      now,
+      { timeoutMs: 50 }
+    );
+    const elapsed = Date.now() - started;
+
+    assert.equal(reply, '');
+    assert.equal(aiCalls, 1);
+    assert.ok(elapsed < 100, `expected shared timeout < 100ms, got ${elapsed}ms`);
+
+    // Wait past the late rejection to confirm guarded.catch absorbed it cleanly
+    await new Promise((resolve) => setTimeout(resolve, 160));
+    assert.equal(unhandled.length, 0);
+  } finally {
+    if (rejectTimer !== null) clearTimeout(rejectTimer);
+    process.off('unhandledRejection', onUnhandled);
+  }
+});
+
+test('processSoraMessage falls back to SoraPersona.chatReply("fallback", seed) when Workers AI fails or times out', async () => {
+  const now = new Date('2026-12-19T14:00:00+07:00').getTime();
+  const expected = globalThis.SoraPersona.chatReply('fallback', 77);
+
+  const failState = { events: [], tasks: [], subjects: [], tombstones: [], chatMemory: [] };
+  const failRes = await testUtils.processSoraMessage(
+    'chuyện vu vơ không khớp NLU đâu',
+    failState,
+    { AI: { run: async () => { throw new Error('ai down'); } } },
+    { now, seed: 77, cloudMode: true }
+  );
+  assert.equal(failRes.intent, 'fallback');
+  assert.equal(failRes.mutated, false);
+  assert.equal(failRes.replies[0], expected);
+  assert.equal(failState.chatMemory.length, 2);
+
+  const timeoutState = { events: [], tasks: [], subjects: [], tombstones: [], chatMemory: [] };
+  let timer = null;
+  try {
+    const timeoutRes = await testUtils.processSoraMessage(
+      'chuyện vu vơ bị timeout nè',
+      timeoutState,
+      { AI: { run: () => new Promise((resolve) => { timer = setTimeout(() => resolve({ response: 'too late' }), 200); }) } },
+      { now, seed: 77, cloudMode: true, aiTimeoutMs: 40 }
+    );
+    assert.equal(timeoutRes.intent, 'fallback');
+    assert.equal(timeoutRes.mutated, false);
+    assert.equal(timeoutRes.replies[0], expected);
+    assert.equal(timeoutState.chatMemory.length, 2);
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+});
+
+test('POST /api/chat and handleAuthorizedUpdate reload latest D1 state on non-mutating AI chat to avoid lost updates', async () => {
+  const { default: worker } = await import('./index.mjs');
+  const key = Buffer.alloc(32, 31).toString('base64');
+  const syncSecret = 'race-fix-sync-secret-at-least-32-characters';
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: true }), { status: 200 });
+
+  const initialState = {
+    botToken: '123456:example_bot_token',
+    chatId: '123456789',
+    events: [{ id: 'ev-initial', title: 'Ban đầu', date: '2026-12-19', start: '08:00', end: '09:00', updatedAt: 1 }],
+    tasks: [],
+    subjects: [],
+    tombstones: [],
+    pendingNotes: [],
+    chatMemory: [],
+  };
+  const sealed = await testUtils.encryptPayload(initialState, { DATA_ENCRYPTION_KEY: key });
+  const storedRow = {
+    id: 1,
+    ciphertext: sealed.ciphertext,
+    nonce: sealed.nonce,
+    morning_sent_date: null,
+    evening_sent_date: null,
+    last_update_id: 0,
+  };
+
+  let concurrentWriter = null;
+  const env = {
+    DATA_ENCRYPTION_KEY: key,
+    SYNC_SECRET: syncSecret,
+    TELEGRAM_WEBHOOK_SECRET: 'webhook-race-secret-123',
+    DB: {
+      prepare: (sql) => ({
+        first: async () => storedRow,
+        bind: (...args) => ({
+          run: async () => {
+            if (sql.includes('SET ciphertext = ?')) {
+              storedRow.ciphertext = args[0];
+              storedRow.nonce = args[1];
+              if (sql.includes('last_update_id = ?')) storedRow.last_update_id = args[3];
+            }
+          },
+        }),
+      }),
+    },
+    AI: {
+      run: async () => {
+        if (concurrentWriter) await concurrentWriter();
+        return { response: 'Em vẫn đang nghe đây anh.' };
+      },
+    },
+  };
+
+  try {
+    // 1. Concurrent /api/sync write during POST /api/chat AI await must NOT be lost
+    concurrentWriter = async () => {
+      const latest = await testUtils.decryptPayload(storedRow, env);
+      latest.events.push({ id: 'ev-concurrent-sync', title: 'Từ sync', date: '2026-12-20', start: '10:00', end: '11:00', updatedAt: 2 });
+      latest.chatMemory.push({ role: 'user', text: 'turn từ tab khác', ts: Date.now() });
+      const nextSealed = await testUtils.encryptPayload(latest, env);
+      storedRow.ciphertext = nextSealed.ciphertext;
+      storedRow.nonce = nextSealed.nonce;
+    };
+
+    const chatRes = await worker.fetch(
+      new Request('https://worker.example/api/chat', {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${syncSecret}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ text: 'hôm nay trời gió nhẹ quá' }),
+      }),
+      env
+    );
+    assert.equal(chatRes.status, 200);
+    const chatJson = await chatRes.json();
+    const afterChat = await testUtils.decryptPayload(storedRow, env);
+    assert.equal(afterChat.events.some((ev) => ev.id === 'ev-concurrent-sync'), true);
+    assert.equal(afterChat.chatMemory.some((m) => m.text === 'turn từ tab khác'), true);
+    assert.equal(afterChat.chatMemory.some((m) => m.text === 'hôm nay trời gió nhẹ quá'), true);
+    assert.equal(afterChat.chatMemory.some((m) => m.text === 'Em vẫn đang nghe đây anh.'), true);
+    assert.equal(chatJson.chatMemory.length, afterChat.chatMemory.length);
+
+    // 2. Concurrent write during handleAuthorizedUpdate AI await must NOT be lost
+    const staleState = await testUtils.decryptPayload(storedRow, env);
+    concurrentWriter = async () => {
+      const latest = await testUtils.decryptPayload(storedRow, env);
+      latest.events.push({ id: 'ev-concurrent-tg', title: 'Từ webhook khác', date: '2026-12-21', start: '13:00', end: '14:00', updatedAt: 3 });
+      const nextSealed = await testUtils.encryptPayload(latest, env);
+      storedRow.ciphertext = nextSealed.ciphertext;
+      storedRow.nonce = nextSealed.nonce;
+    };
+    await testUtils.handleAuthorizedUpdate(
+      {
+        update_id: 10,
+        message: { chat: { type: 'private', id: 123456789 }, text: 'mây chiều nay đẹp quá em ơi' },
+      },
+      storedRow,
+      staleState,
+      env
+    );
+    const afterTg = await testUtils.decryptPayload(storedRow, env);
+    assert.equal(afterTg.events.some((ev) => ev.id === 'ev-concurrent-tg'), true);
+    assert.equal(afterTg.chatMemory.some((m) => m.text === 'mây chiều nay đẹp quá em ơi'), true);
+    assert.equal(storedRow.last_update_id, 10);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

@@ -2265,15 +2265,23 @@ function buildReadOnlyAgendaContext(state, nowMs = Date.now()) {
 
 function runWithTimeout(promise, timeoutMs) {
   let timerId = null;
+  const guarded = Promise.resolve(promise);
+  guarded.catch(() => {});
   const timeoutPromise = new Promise((_, reject) => {
     timerId = setTimeout(() => reject(new Error('AI timeout')), timeoutMs);
   });
-  return Promise.race([promise, timeoutPromise]).finally(() => {
+  return Promise.race([guarded, timeoutPromise]).finally(() => {
     if (timerId !== null) clearTimeout(timerId);
   });
 }
 
-async function generateSoraAiReply(messageText, state, env, nowMs = Date.now()) {
+async function generateSoraAiReply(
+  messageText,
+  state,
+  env,
+  nowMs = Date.now(),
+  { timeoutMs = CHAT_AI_TIMEOUT_MS } = {}
+) {
   if (!env?.AI || typeof env.AI.run !== 'function') return '';
   const userMessage = typeof messageText === 'string' ? messageText.trim().slice(0, 1000) : '';
   if (!userMessage) return '';
@@ -2296,7 +2304,13 @@ async function generateSoraAiReply(messageText, state, env, nowMs = Date.now()) 
     { role: 'user', content: userMessage },
   ];
 
+  const rawBudget = Number(timeoutMs);
+  const budgetMs = Number.isFinite(rawBudget) && rawBudget > 0 ? rawBudget : CHAT_AI_TIMEOUT_MS;
+  const deadline = Date.now() + budgetMs;
+
   for (const model of CHAT_AI_MODELS) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) break;
     try {
       const result = await runWithTimeout(
         env.AI.run(model, {
@@ -2304,7 +2318,7 @@ async function generateSoraAiReply(messageText, state, env, nowMs = Date.now()) 
           max_tokens: CHAT_AI_MAX_TOKENS,
           temperature: 0.7,
         }),
-        CHAT_AI_TIMEOUT_MS
+        remainingMs
       );
       const raw = typeof result === 'string'
         ? result
@@ -2312,13 +2326,36 @@ async function generateSoraAiReply(messageText, state, env, nowMs = Date.now()) 
       const reply = typeof raw === 'string' ? raw.trim() : '';
       if (reply) return reply.slice(0, 800);
     } catch {
-      // Try next chat model in fallback list
+      // Try next chat model in fallback list while total timeout budget remains
     }
   }
   return '';
 }
 
-async function processSoraMessage(text, state, env, { now = Date.now(), seed = '', cloudMode = true } = {}) {
+async function reloadStateForNonMutatingReply(env, fallbackState, userText, replyText, nowMs) {
+  const statement = env?.DB?.prepare?.(
+    'SELECT ciphertext, nonce, updated_at, morning_sent_date, evening_sent_date, last_update_id FROM bot_state WHERE id = 1'
+  );
+  if (!statement || typeof statement.first !== 'function') {
+    return { disconnected: false, state: fallbackState };
+  }
+  const latestRow = await statement.first();
+  if (!latestRow) {
+    return { disconnected: true, state: null };
+  }
+  const latestState = await decryptPayload(latestRow, env);
+  if (replyText) {
+    appendChatMemory(latestState, userText, replyText, nowMs);
+  }
+  return { disconnected: false, state: latestState };
+}
+
+async function processSoraMessage(
+  text,
+  state,
+  env,
+  { now = Date.now(), seed = '', cloudMode = true, aiTimeoutMs } = {}
+) {
   if (!state || typeof state !== 'object') {
     return { replies: [], mood: 'calm', mutated: false, intent: 'empty' };
   }
@@ -2659,7 +2696,13 @@ async function processSoraMessage(text, state, env, { now = Date.now(), seed = '
       response = [persona.chatReply(natural.topic, pickSeed)];
     } else {
       intent = 'fallback';
-      const aiReply = await generateSoraAiReply(messageText, state, env, nowMs);
+      const aiReply = await generateSoraAiReply(
+        messageText,
+        state,
+        env,
+        nowMs,
+        aiTimeoutMs !== undefined ? { timeoutMs: aiTimeoutMs } : undefined
+      );
       response = [aiReply || persona.chatReply('fallback', pickSeed)];
     }
   } else {
@@ -2774,9 +2817,23 @@ async function handleAuthorizedUpdate(update, row, state, env) {
   });
   if (!result.replies.length) return;
 
-  await saveWebhookUpdate(env, state, update.update_id);
+  let stateToSave = state;
+  if (!result.mutated) {
+    const reloaded = await reloadStateForNonMutatingReply(
+      env,
+      state,
+      message.text,
+      result.replies.join('\n\n'),
+      now
+    );
+    if (reloaded.disconnected) return;
+    stateToSave = reloaded.state;
+    state.chatMemory = stateToSave.chatMemory;
+  }
+
+  await saveWebhookUpdate(env, stateToSave, update.update_id);
   for (const text of result.replies) {
-    if (!(await sendMessage(state.botToken, state.chatId, text))) {
+    if (!(await sendMessage(stateToSave.botToken, stateToSave.chatId, text))) {
       throw new Error('Telegram send failed.');
     }
   }
@@ -2908,23 +2965,33 @@ async function handleApi(request, env, cors) {
     const { row, state } = await loadState(env);
     if (!row || !state) return jsonResponse({ error: 'Cloud bot is not configured.' }, 409, cors);
     const nowMs = Date.now();
-    const result = await processSoraMessage(input.text.trim(), state, env, {
+    const userText = input.text.trim();
+    const result = await processSoraMessage(userText, state, env, {
       now: nowMs,
       seed: nowMs,
       cloudMode: true,
     });
-    const sealed = await encryptPayload(state, env);
+    const reply = result.replies.join('\n\n');
+    let stateToSave = state;
+    if (!result.mutated) {
+      const reloaded = await reloadStateForNonMutatingReply(env, state, userText, reply, nowMs);
+      if (reloaded.disconnected) {
+        return jsonResponse({ error: 'Cloud bot is not configured.' }, 409, cors);
+      }
+      stateToSave = reloaded.state;
+    }
+    const sealed = await encryptPayload(stateToSave, env);
     await env.DB.prepare(
       'UPDATE bot_state SET ciphertext = ?, nonce = ?, updated_at = ? WHERE id = 1'
     ).bind(sealed.ciphertext, sealed.nonce, nowMs).run();
     return jsonResponse({
       ok: true,
-      reply: result.replies.join('\n\n'),
+      reply,
       replyJa: '',
       mood: result.mood,
       mutated: result.mutated,
-      chatMemory: state.chatMemory || [],
-      ...(result.mutated ? { snapshot: buildClientSnapshot(state) } : {}),
+      chatMemory: stateToSave.chatMemory || [],
+      ...(result.mutated ? { snapshot: buildClientSnapshot(stateToSave) } : {}),
     }, 200, cors);
   }
 
