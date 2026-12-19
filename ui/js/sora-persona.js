@@ -30,7 +30,7 @@ globalThis.SoraPersona = (() => {
     return lines.join('\n');
   }
 
-  function eventAdded(event, seed) {
+  function eventAdded(event, seed, conflicts = []) {
     const lead = pick([
       'Em lên lịch rồi đó. Đừng có quên nha, em không muốn phải nhắc tới lần thứ hai đâu... thôi được rồi, gần tới giờ em vẫn nhắc.',
       'Em lên lịch rồi đó. Đừng có quên, quên là phải nghe em một yêu cầu đấy.',
@@ -46,6 +46,13 @@ globalThis.SoraPersona = (() => {
     if (event.recur === 'daily') {
       const untilText = event.until ? ` đến ${formatDisplayDate(event.until)}` : '';
       lines.push(`🔁 Lặp mỗi ngày${untilText}. Em sẽ canh nhắc anh đều đó, đừng có bỏ ngang.`);
+    }
+    if (Array.isArray(conflicts) && conflicts.length) {
+      const summary = conflicts
+        .slice(0, 2)
+        .map((ev) => `${ev.start}–${ev.end} ${ev.title}${ev.location ? ` (${ev.location})` : ''}`)
+        .join(', ');
+      lines.push(`⚠️ Khoan đã... giờ này bị trùng với ${summary} đó. Anh coi lại kẻo tới lúc đó chạy không kịp.`);
     }
     return lines.join('\n');
   }
@@ -211,6 +218,188 @@ globalThis.SoraPersona = (() => {
     return `⏰ Nhắc nhẹ đó: còn ${minsLeft} phút nữa (${event.start}) là tới lịch ${event.title}${loc}. Đừng có quên nha.`;
   }
 
+  function dateAgendaIntro(dateLabel, summary, { isTomorrow = false } = {}) {
+    const dayPrefix = isTomorrow ? `ngày mai (${dateLabel})` : dateLabel;
+    return [
+      `Sora đâyy, lịch ${dayPrefix} của anh nè.`,
+      summary
+        ? `Có ${summary} đó. Chuẩn bị trước đi, đừng để sát giờ mới vội.`
+        : 'Ngày này trống trơn luôn. Anh tranh thủ nghỉ hoặc tự học môn nào cần ôn nha.',
+    ];
+  }
+
+  function weekIntro(rangeLabel, totalEvents) {
+    return [
+      `Sora gom lịch tuần (${rangeLabel}) cho anh rồi nè.`,
+      totalEvents
+        ? `Tổng cộng có ${totalEvents} lịch đó, xem trước để đỡ bị bất ngờ nha.`
+        : 'Tuần này chưa thấy lịch cố định nào cả. Rảnh thì coi lại mấy việc cần làm nha.',
+    ];
+  }
+
+  function formatCountdown(minsLeft) {
+    if (minsLeft < 60) return `${minsLeft} phút`;
+    const hours = Math.floor(minsLeft / 60);
+    const rem = minsLeft % 60;
+    return rem ? `${hours} giờ ${rem} phút` : `${hours} giờ`;
+  }
+
+  function nextEventReply(event, minsLeft, { ongoing = false } = {}) {
+    if (!event) {
+      return 'Hôm nay hết lịch rồi anh ơi. Không phải em đuổi đâu... nhưng anh nghỉ ngơi chút đi, hoặc làm nốt mấy việc nhẹ thôi.';
+    }
+    const loc = event.location ? `\n📍 ${event.location}` : '';
+    if (ongoing) {
+      return [
+        `Đang tới giờ ${event.title} rồi đó anh. Tập trung vào đi, đừng lướt điện thoại nữa.`,
+        `📅 ${event.start}–${event.end}${event.location ? ` · ${event.location}` : ''}`,
+      ].join('\n');
+    }
+    const nudge = minsLeft <= 45
+      ? 'Gần tới giờ rồi, chuẩn bị đồ đi kẻo trễ nha.'
+      : 'Vẫn còn dư thời gian, anh cứ thong thả chuẩn bị trước đi.';
+    return [
+      `Tiết tiếp theo của anh còn ${formatCountdown(minsLeft)} nữa đó:`,
+      `📅 ${event.start}–${event.end} · ${event.title}${loc}`,
+      nudge,
+    ].join('\n');
+  }
+
+  function freeSlotsReply(dateLabel, slots, suggestedSubject = null) {
+    if (!slots || !slots.length) {
+      return `Em soi kỹ lịch ${dateLabel} rồi mà không còn khoảng trống nào đủ dài nữa đâu anh. Hôm đó cứ theo lịch sẵn thôi, đừng cố nhồi thêm kẻo quá sức.`;
+    }
+    const lines = [`Em xem lịch ${dateLabel} rồi, anh còn mấy khoảng trống này nè:`];
+    slots.slice(0, 5).forEach((slot) => {
+      const hours = Math.floor(slot.durationMins / 60);
+      const mins = slot.durationMins % 60;
+      const dur = hours && mins ? `${hours}g${mins}p` : hours ? `${hours} tiếng` : `${mins} phút`;
+      lines.push(`• ${slot.start}–${slot.end} (${dur})`);
+    });
+    if (suggestedSubject && suggestedSubject.name) {
+      const why = suggestedSubject.reason ? ` (${suggestedSubject.reason})` : '';
+      lines.push('', `Gợi ý của em: tranh thủ ôn ${suggestedSubject.name}${why} trước đi, để sát hạn lại cuống.`);
+    }
+    lines.push('', 'Muốn em xếp giờ nào vào lịch thì cứ nhắn thẳng giờ đó cho em nha.');
+    return lines.join('\n');
+  }
+
+  function subjectLinksReply(subject) {
+    const links = Array.isArray(subject && subject.links)
+      ? subject.links.filter((link) => link && typeof link.url === 'string' && /^https?:\/\/\S+$/i.test(link.url.trim()))
+      : [];
+    const header = `${subject.name}${subject.code ? ` (${subject.code})` : ''}`;
+    if (!links.length) {
+      return `Môn ${header} có trong Tủ Môn Học nhưng anh chưa gắn link nào cả. Bữa nào rảnh thêm vào trên máy đi nha.`;
+    }
+    const lines = [`Tài liệu môn ${header} em gom sẵn cho anh đây:`];
+    links.slice(0, 8).forEach((link) => {
+      lines.push(`• ${link.label || 'Tài liệu'}: ${link.url.trim()}`);
+    });
+    lines.push('', 'Mở lên học đàng hoàng nha, đừng mở xong lại để tab đó chơi.');
+    return lines.join('\n');
+  }
+
+  function subjectNotFoundForLinks(query) {
+    return `Em tìm trong Tủ Môn Học không thấy môn “${query}” đâu anh. Anh kiểm tra lại tên môn hoặc nhập thời khóa biểu trên máy trước nha.`;
+  }
+
+  function formatExamCountdown(daysLeft) {
+    if (daysLeft <= 0) return 'hôm nay';
+    if (daysLeft === 1) return 'ngày mai';
+    return `còn ${daysLeft} ngày`;
+  }
+
+  function examRadarReply(exams) {
+    if (!exams || !exams.length) {
+      return 'Hiện chưa có lịch thi nào sắp tới trên radar đâu anh. Lúc nào trường ra lịch thi cứ chụp ảnh gửi thẳng qua đây, em tự quét rồi lên lịch cho.';
+    }
+    const lines = [`🎯 Radar kỳ thi của anh đây (${exams.length} môn sắp thi):`];
+    exams.slice(0, 12).forEach((exam) => {
+      const countdown = formatExamCountdown(exam.daysLeft);
+      const badge = exam.daysLeft <= 3 ? '🔴' : exam.daysLeft <= 7 ? '🟠' : '🟣';
+      const loc = exam.location ? ` · 📍 ${exam.location}` : '';
+      lines.push(`${badge} ${exam.title} — ${countdown} (${formatDisplayDate(exam.date)} · ${exam.start}–${exam.end}${loc})`);
+    });
+    if (exams.length > 12) lines.push(`… và ${exams.length - 12} môn nữa.`);
+    const urgent = exams[0] && exams[0].daysLeft <= 3;
+    lines.push(
+      '',
+      urgent
+        ? 'Có môn sát ngày lắm rồi đó anh... lo ôn trước đi, đừng có để nước tới chân mới nhảy nha.'
+        : 'Em canh sẵn trên radar rồi, cứ chia nhỏ ra ôn từ từ là ổn thôi.'
+    );
+    return lines.join('\n');
+  }
+
+  function examsAddedFromPhoto({ added = [], skipped = 0, conflicts = [], today = '' }) {
+    if (!added.length && skipped > 0) {
+      return `Mấy lịch thi trong ảnh này em đã ghi lên lịch sẵn cho anh trước đó rồi đó (${skipped} môn trùng). Không cần thêm lại đâu nha.`;
+    }
+    const lines = [
+      added.length === 1
+        ? 'Em đọc ảnh xong rồi, lên lịch thi cho anh rồi đó. Đừng có quên ngày thi nha:'
+        : `Em đọc ảnh xong rồi, tự lên ${added.length} lịch thi vào VeloDesk với Radar đếm ngược cho anh rồi đó:`,
+    ];
+    added.slice(0, 12).forEach((exam) => {
+      const daysLeft = today && exam.date
+        ? Math.round((new Date(`${exam.date}T00:00:00Z`) - new Date(`${today}T00:00:00Z`)) / 86400000)
+        : null;
+      const countdown = daysLeft !== null && daysLeft >= 0 ? ` (${formatExamCountdown(daysLeft)})` : '';
+      const loc = exam.location ? ` · 📍 ${exam.location}` : '';
+      lines.push(`• ${formatDisplayDate(exam.date)} · ${exam.start}–${exam.end} — ${exam.title}${loc}${countdown}`);
+    });
+    if (added.length > 12) lines.push(`… và ${added.length - 12} môn nữa.`);
+    if (skipped > 0) {
+      lines.push(`(${skipped} môn đã có sẵn trên lịch nên em bỏ qua cho khỏi trùng.)`);
+    }
+    if (conflicts.length) {
+      const summary = conflicts
+        .slice(0, 2)
+        .map((c) => `${formatDisplayDate(c.date)} ${c.start}–${c.end} ${c.title}`)
+        .join(', ');
+      lines.push(`⚠️ Có lịch bị trùng giờ với ${summary} đó, anh mở VeloDesk xem lại chút nha.`);
+    }
+    lines.push('', 'Nếu em đọc nhầm chỗ nào thì nhắn “hủy” trong 10 phút để em gỡ ra nha.');
+    return lines.join('\n');
+  }
+
+  function photoNoExamsFound() {
+    return 'Em nhìn kỹ ảnh đó rồi mà không thấy ngày giờ thi rõ ràng đâu anh... anh chụp rõ phần bảng môn thi, ngày thi với giờ thi rồi gửi lại cho em nha.';
+  }
+
+  function photoReadFailed() {
+    return 'Lúc nãy em hơi lag chưa đọc được ảnh đó rồi... anh gửi lại giùm em một lần nữa nha.';
+  }
+
+  function photoTooLarge() {
+    return 'Ảnh này nặng quá tay rồi anh, anh gửi ảnh nén bình thường (dưới 6MB) để em đọc cho lẹ nha.';
+  }
+
+  function photoAiUnavailable() {
+    return 'Tính năng đọc ảnh của em chưa được bật trên Worker đó anh. Anh chạy deploy lại Worker có cấu hình AI là em đọc được liền.';
+  }
+
+  function photoUndoDone(count) {
+    return `Ừm, em gỡ ${count} lịch thi vừa quét từ ảnh ra rồi đó. Nếu ảnh bị mờ thì anh chụp rõ hơn gửi lại nha.`;
+  }
+
+  function deadlinesReply(tasks, today) {
+    if (!tasks || !tasks.length) {
+      return 'Không còn việc hay deadline nào đang chờ hết đó anh. Gọn gàng vậy là tốt lắm rồi, nghỉ ngơi đi.';
+    }
+    const lines = [`Em gom mấy việc anh chưa làm xong đây (${tasks.length} việc):`];
+    tasks.slice(0, 12).forEach((task, idx) => {
+      const due = task.dueDate
+        ? ` — ${task.dueDate < today ? `quá hạn ${formatDisplayDate(task.dueDate)}` : task.dueDate === today ? 'hạn hôm nay' : `hạn ${formatDisplayDate(task.dueDate)}`}`
+        : '';
+      lines.push(`${idx + 1}. ${task.text}${due}`);
+    });
+    if (tasks.length > 12) lines.push(`… và ${tasks.length - 12} việc khác.`);
+    lines.push('', 'Làm xong cái nào cứ báo em gạch cho, đừng có tự ôm một mình.');
+    return lines.join('\n');
+  }
+
   function chatReply(topic, seed = '') {
     const pools = {
       greeting: [
@@ -270,26 +459,41 @@ globalThis.SoraPersona = (() => {
     chatReply,
     classReminder,
     cloudNoteUnavailable,
+    dateAgendaIntro,
+    deadlinesReply,
     emptyAgenda,
     emptyCompletedToday,
     eveningClosing,
     eveningIntro,
+    examRadarReply,
+    examsAddedFromPhoto,
+    freeSlotsReply,
     midnightClosing,
     midnightIntro,
     eventAdded,
     eventReminder,
     formatDisplayDate,
+    formatExamCountdown,
     greeting,
     missingEventDetail,
     missingNoteText,
     missingTaskText,
+    nextEventReply,
     noteSaved,
     noteToEvent,
     noteToTask,
+    photoAiUnavailable,
+    photoNoExamsFound,
+    photoReadFailed,
+    photoTooLarge,
+    photoUndoDone,
     resourcesIntro,
     studyLimitReminder,
+    subjectLinksReply,
+    subjectNotFoundForLinks,
     taskAdded,
     taskDone,
     validationError,
+    weekIntro,
   };
 })();

@@ -201,3 +201,121 @@ test('cloud initialization keeps auto-refresh active even if startup sync fails 
   await sandbox.globalThis.TelegramModule.initialize();
   assert.equal(intervalMs, 10_000);
 });
+
+test('desktop Sora answers subject links, detects conflicts, prioritizes acronym subjects, and formats MiniMode timer', async () => {
+  const sent = [];
+  const storage = new Map();
+  const sandbox = {
+    State: {
+      events: [
+        {
+          id: 'ev-1',
+          title: 'Nhập môn lập trình',
+          date: '2026-12-16',
+          start: '08:00',
+          end: '10:00',
+          location: 'Tòa E',
+          source: 'ics',
+        },
+      ],
+      tasks: [
+        { id: 't-1', text: 'NMLT học lại vòng lặp', done: false, dueDate: '2026-12-17', diff: 5 },
+      ],
+      notes: [],
+      subjects: [
+        {
+          id: 's-1',
+          name: 'Nhập môn lập trình',
+          code: 'IT001',
+          links: [{ label: 'Courses UIT', url: 'https://courses.uit.edu.vn/course/search.php?q=IT001' }],
+        },
+      ],
+    },
+    URL,
+    Date,
+    localStorage: {
+      getItem: (key) => (storage.has(key) ? storage.get(key) : null),
+      setItem: (key, value) => storage.set(key, String(value)),
+    },
+    fmtDate: (date) => {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    },
+    getEventsForDate: (dateStr) => sandbox.State.events.filter((e) => e.date === dateStr),
+    uid: () => `id-${sent.length + 1}`,
+    saveToStorage: () => {},
+    renderCalendar: () => {},
+    renderMiniCal: () => {},
+    renderTasks: () => {},
+    updateWorkload: () => {},
+    updateUpcoming: () => {},
+    document: {
+      body: { classList: { add: () => {}, remove: () => {} } },
+      getElementById: () => null,
+    },
+    setInterval: () => 1,
+    clearInterval: () => {},
+    window: {
+      electronAPI: {
+        sendTelegramMessage: async (text) => { sent.push(text); },
+        setMiniMode: () => {},
+      },
+    },
+  };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  for (const file of [
+    'ui/js/natural-language.js',
+    'ui/js/sora-persona.js',
+    'ui/js/telegram.js',
+    'ui/js/ics-parser.js',
+    'ui/js/minimode.js',
+  ]) {
+    vm.runInContext(fs.readFileSync(file, 'utf8'), sandbox);
+  }
+  vm.runInContext('this.telegram = TelegramModule; this.ics = IcsParser; this.mini = MiniMode;', sandbox);
+
+  await sandbox.telegram.handleCommand({
+    updateId: 1,
+    command: 'message',
+    argument: 'Lấy link môn NMLT giúp anh',
+  });
+  await sandbox.telegram.handleCommand({
+    updateId: 2,
+    command: 'message',
+    argument: 'Sora thêm lịch tự học ngày 16/12/2026 9h-11h ở thư viện',
+  });
+
+  assert.match(sent[0], /Nhập môn lập trình/);
+  assert.match(sent[0], /courses\.uit\.edu\.vn/);
+  assert.match(sent[1], /trùng với 08:00–10:00 Nhập môn lập trình/);
+
+  const prioritized = sandbox.ics.getPrioritizedSubjects('2026-12-16');
+  assert.equal(prioritized[0].name, 'Nhập môn lập trình');
+  assert.ok(prioritized[0].score >= 90);
+
+  assert.equal(sandbox.mini.formatElapsed(65_000), '01:05');
+  assert.equal(sandbox.mini.formatElapsed(3_661_000), '1:01:01');
+
+  const in5Days = sandbox.fmtDate(new Date(Date.now() + 5 * 86400000));
+  sandbox.State.events.push({
+    id: 'exam-1',
+    title: 'Thi IT001 - Nhập môn lập trình',
+    date: in5Days,
+    start: '07:30',
+    end: '09:00',
+    location: 'E3.4',
+    category: 'exam',
+    source: 'photo',
+  });
+  await sandbox.telegram.handleCommand({
+    updateId: 3,
+    command: 'message',
+    argument: 'Lịch thi sắp tới có gì vậy em?',
+  });
+  assert.match(sent[2], /Radar kỳ thi/);
+  assert.match(sent[2], /Thi IT001/);
+  assert.match(sent[2], /E3\.4/);
+});

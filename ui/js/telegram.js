@@ -663,7 +663,19 @@ const TelegramModule = {
     } else {
       lines.push('• Chưa có việc nào cần xử lý.');
     }
-    lines.push('', persona ? persona.agendaClosing(Boolean(events.length || tasks.length)) : 'Cố lên nha anh 💜');
+    const soonExams = (globalThis.SoraNaturalLanguage && typeof globalThis.SoraNaturalLanguage.collectUpcomingExams === 'function')
+      ? globalThis.SoraNaturalLanguage.collectUpcomingExams(State.events || [], today, 7)
+      : [];
+    if (soonExams.length) {
+      lines.push('', `🎯 Radar kỳ thi (7 ngày tới — ${soonExams.length} môn):`);
+      soonExams.slice(0, 4).forEach((exam) => {
+        const countdown = persona ? persona.formatExamCountdown(exam.daysLeft) : `còn ${exam.daysLeft} ngày`;
+        const loc = exam.location ? ` · ${exam.location}` : '';
+        const dateText = persona ? persona.formatDisplayDate(exam.date) : exam.date;
+        lines.push(`• ${exam.title} — ${countdown} (${dateText} ${exam.start}${loc})`);
+      });
+    }
+    lines.push('', persona ? persona.agendaClosing(Boolean(events.length || tasks.length || soonExams.length)) : 'Cố lên nha anh 💜');
     return this.limitTelegramMessage(lines);
   },
 
@@ -780,6 +792,160 @@ const TelegramModule = {
 
   todayMessage(now = new Date()) {
     return this.buildTodayMessages(now, true);
+  },
+
+  addDaysToDateKey(dateStr, deltaDays) {
+    const date = new Date(`${dateStr}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + deltaDays);
+    return date.toISOString().slice(0, 10);
+  },
+
+  dateLabelFromKey(dateStr) {
+    const date = new Date(`${dateStr}T00:00:00Z`);
+    const weekdays = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+    return `${weekdays[date.getUTCDay()]}, ngày ${date.getUTCDate()} tháng ${date.getUTCMonth() + 1}`;
+  },
+
+  pickSuggestedSubject(today) {
+    const subjects = Array.isArray(State.subjects) ? State.subjects : [];
+    if (!subjects.length || !globalThis.SoraNaturalLanguage) return null;
+    const pending = globalThis.SoraNaturalLanguage.sortPendingTasks(
+      (State.tasks || []).filter((task) => !task.done),
+      today
+    );
+    for (const task of pending) {
+      const matched = globalThis.SoraNaturalLanguage.findSubjectForRecord(task, subjects);
+      if (matched) {
+        const reason = task.dueDate
+          ? (task.dueDate < today ? 'có việc quá hạn' : task.dueDate === today ? 'hạn hôm nay' : `hạn ${globalThis.SoraPersona.formatDisplayDate(task.dueDate)}`)
+          : 'đang có bài cần làm';
+        return { name: matched.name, reason };
+      }
+    }
+    return null;
+  },
+
+  buildDateAgendaMessage(targetDate, now = new Date()) {
+    const today = fmtDate(now);
+    const isTomorrow = targetDate === this.addDaysToDateKey(today, 1);
+    const events = getEventsForDate(targetDate).sort((a, b) => a.start.localeCompare(b.start));
+    const tasks = globalThis.SoraNaturalLanguage.sortPendingTasks(
+      (State.tasks || []).filter((task) => !task.done && task.dueDate === targetDate),
+      today
+    );
+    const summary = [
+      events.length ? `${events.length} lịch` : '',
+      tasks.length ? `${tasks.length} việc tới hạn` : '',
+    ].filter(Boolean).join(' và ');
+    const lines = [
+      ...globalThis.SoraPersona.dateAgendaIntro(this.dateLabelFromKey(targetDate), summary, { isTomorrow }),
+    ];
+    if (events.length) {
+      lines.push('', `📅 Lịch (${events.length}):`);
+      events.slice(0, 12).forEach((event) => {
+        const location = event.location ? ` · ${event.location}` : '';
+        lines.push(`• ${event.start}–${event.end} ${event.title}${location}`);
+      });
+      if (events.length > 12) lines.push(`… và ${events.length - 12} lịch khác.`);
+    }
+    if (tasks.length) {
+      lines.push('', `📌 Việc tới hạn (${tasks.length}):`);
+      tasks.slice(0, 12).forEach((task) => lines.push(`• ${task.text}`));
+      if (tasks.length > 12) lines.push(`… và ${tasks.length - 12} việc khác.`);
+    }
+    return this.limitTelegramMessage(lines);
+  },
+
+  buildWeekMessage(now = new Date(), offsetDays = 0) {
+    const today = fmtDate(now);
+    const startDate = this.addDaysToDateKey(today, offsetDays);
+    const endDate = this.addDaysToDateKey(startDate, 6);
+    const dayBlocks = [];
+    let totalEvents = 0;
+
+    for (let i = 0; i < 7; i += 1) {
+      const dStr = this.addDaysToDateKey(startDate, i);
+      const events = getEventsForDate(dStr).sort((a, b) => a.start.localeCompare(b.start));
+      if (!events.length) continue;
+      totalEvents += events.length;
+      dayBlocks.push(`📅 ${this.dateLabelFromKey(dStr)}:`);
+      events.slice(0, 6).forEach((event) => {
+        const location = event.location ? ` · ${event.location}` : '';
+        dayBlocks.push(`• ${event.start}–${event.end} ${event.title}${location}`);
+      });
+      if (events.length > 6) dayBlocks.push(`• … và ${events.length - 6} lịch khác.`);
+    }
+
+    const rangeLabel = `${globalThis.SoraPersona.formatDisplayDate(startDate)} – ${globalThis.SoraPersona.formatDisplayDate(endDate)}`;
+    const lines = [...globalThis.SoraPersona.weekIntro(rangeLabel, totalEvents)];
+    if (dayBlocks.length) lines.push('', ...dayBlocks);
+    return this.limitTelegramMessage(lines);
+  },
+
+  buildNextEventMessage(now = new Date()) {
+    const today = fmtDate(now);
+    const events = getEventsForDate(today).sort((a, b) => a.start.localeCompare(b.start));
+    for (const event of events) {
+      const start = new Date(`${today}T${event.start}:00`);
+      const end = new Date(`${today}T${event.end}:00`);
+      if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) continue;
+      if (now >= start && now < end) {
+        return globalThis.SoraPersona.nextEventReply(event, 0, { ongoing: true });
+      }
+      if (now < start) {
+        const minsLeft = Math.max(1, Math.ceil((start.getTime() - now.getTime()) / 60000));
+        return globalThis.SoraPersona.nextEventReply(event, minsLeft, { ongoing: false });
+      }
+    }
+    return globalThis.SoraPersona.nextEventReply(null, 0);
+  },
+
+  buildFreeSlotsMessage(targetDate, now = new Date()) {
+    const today = fmtDate(now);
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    const slots = globalThis.SoraNaturalLanguage.findFreeSlotsForDate({
+      dateStr: targetDate,
+      events: getEventsForDate(targetDate),
+      todayStr: today,
+      nowMinutes,
+      slotLen: 60,
+    });
+    const label = targetDate === today
+      ? 'hôm nay'
+      : targetDate === this.addDaysToDateKey(today, 1)
+        ? 'ngày mai'
+        : this.dateLabelFromKey(targetDate);
+    return globalThis.SoraPersona.freeSlotsReply(label, slots, this.pickSuggestedSubject(today));
+  },
+
+  buildSubjectLinksMessage(query) {
+    const subjects = Array.isArray(State.subjects) ? State.subjects : [];
+    const matched = globalThis.SoraNaturalLanguage.findSubjectForRecord({ title: query }, subjects)
+      || subjects.find((subject) => {
+        const needle = this.foldForMatch(query);
+        if (!needle) return false;
+        const name = this.foldForMatch(subject && subject.name);
+        const code = this.foldForMatch(subject && subject.code);
+        return (name && (name.includes(needle) || needle.includes(name)))
+          || (code && (code.includes(needle) || needle.includes(code)));
+      });
+    if (!matched) return globalThis.SoraPersona.subjectNotFoundForLinks(query);
+    return globalThis.SoraPersona.subjectLinksReply(matched);
+  },
+
+  buildDeadlinesMessage(now = new Date()) {
+    const today = fmtDate(now);
+    const pending = globalThis.SoraNaturalLanguage.sortPendingTasks(
+      (State.tasks || []).filter((task) => !task.done),
+      today
+    );
+    return this.limitTelegramMessage([globalThis.SoraPersona.deadlinesReply(pending, today)]);
+  },
+
+  buildExamRadarMessage(now = new Date()) {
+    const today = fmtDate(now);
+    const exams = globalThis.SoraNaturalLanguage.collectUpcomingExams(State.events || [], today);
+    return this.limitTelegramMessage([globalThis.SoraPersona.examRadarReply(exams)]);
   },
 
   getPendingNotes() {
@@ -1103,6 +1269,10 @@ const TelegramModule = {
         }[event.error] || 'eventUsage';
         response = persona.validationError(errorKey);
       } else {
+        const sameDayEvents = typeof getEventsForDate === 'function' ? getEventsForDate(event.date) : [];
+        const conflicts = globalThis.SoraNaturalLanguage
+          ? globalThis.SoraNaturalLanguage.findEventConflicts(event, sameDayEvents)
+          : [];
         const newEvent = {
           id: uid(),
           title: event.title,
@@ -1127,7 +1297,7 @@ const TelegramModule = {
         renderMiniCal();
         updateWorkload();
         updateUpcoming();
-        response = persona.eventAdded(newEvent, payload.updateId);
+        response = persona.eventAdded(newEvent, payload.updateId, conflicts);
       }
     } else if (payload.command === 'done') {
       const ordinalText = (payload.argument || '').trim();
@@ -1232,6 +1402,10 @@ const TelegramModule = {
                 : 'tên lịch';
           response = persona.missingEventDetail(missing);
         } else {
+          const sameDayEvents = typeof getEventsForDate === 'function' ? getEventsForDate(natural.date) : [];
+          const conflicts = globalThis.SoraNaturalLanguage
+            ? globalThis.SoraNaturalLanguage.findEventConflicts(natural, sameDayEvents)
+            : [];
           const newEvent = {
             id: uid(),
             title: natural.title,
@@ -1256,11 +1430,27 @@ const TelegramModule = {
           renderMiniCal();
           updateWorkload();
           updateUpcoming();
-          response = persona.eventAdded(newEvent, payload.updateId);
+          response = persona.eventAdded(newEvent, payload.updateId, conflicts);
         }
       } else if (natural.intent === 'today') {
         response = this.todayMessage();
         if (!response || !response.length) response = persona.emptyAgenda();
+      } else if (natural.intent === 'scheduleDate') {
+        response = this.buildDateAgendaMessage(natural.date);
+      } else if (natural.intent === 'week') {
+        response = this.buildWeekMessage(new Date(), natural.offsetDays || 0);
+      } else if (natural.intent === 'nextEvent') {
+        response = this.buildNextEventMessage(new Date());
+      } else if (natural.intent === 'freeSlots') {
+        response = natural.error === 'date'
+          ? persona.validationError('date')
+          : this.buildFreeSlotsMessage(natural.date, new Date());
+      } else if (natural.intent === 'subjectLinks') {
+        response = this.buildSubjectLinksMessage(natural.query);
+      } else if (natural.intent === 'deadlines') {
+        response = this.buildDeadlinesMessage(new Date());
+      } else if (natural.intent === 'exams') {
+        response = this.buildExamRadarMessage(new Date());
       } else if (natural.intent === 'completedToday') {
         response = this.buildEveningDigest();
         if (!response) response = persona.emptyCompletedToday();

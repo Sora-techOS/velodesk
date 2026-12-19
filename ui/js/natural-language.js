@@ -243,23 +243,105 @@ globalThis.SoraNaturalLanguage = (() => {
     return null;
   }
 
+  function timeToMinutes(value) {
+    if (typeof value !== 'string') return null;
+    const match = value.trim().match(/^(\d{1,2}):(\d{2})$/);
+    if (!match) return null;
+    const hour = Number(match[1]);
+    const minute = Number(match[2]);
+    if (hour > 23 || minute > 59) return null;
+    return hour * 60 + minute;
+  }
+
+  function minutesToTime(totalMinutes) {
+    const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.floor(totalMinutes)));
+    const h = Math.floor(clamped / 60);
+    const m = clamped % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  }
+
+  function findEventConflicts(candidate, sameDayEvents) {
+    const start = timeToMinutes(candidate && candidate.start);
+    const end = timeToMinutes(candidate && candidate.end);
+    if (start === null || end === null || start >= end || !Array.isArray(sameDayEvents)) return [];
+    return sameDayEvents
+      .filter((event) => {
+        if (!event || (candidate.id && event.id === candidate.id)) return false;
+        const evStart = timeToMinutes(event.start);
+        const evEnd = timeToMinutes(event.end);
+        return evStart !== null && evEnd !== null && start < evEnd && evStart < end;
+      })
+      .sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')));
+  }
+
+  function findFreeSlotsForDate({
+    dateStr,
+    events = [],
+    todayStr = '',
+    nowMinutes = 0,
+    slotLen = 60,
+    minStart = 8 * 60,
+    maxEnd = 22 * 60,
+    bufferMins = 15,
+  }) {
+    if (!dateStr || (todayStr && dateStr < todayStr)) return [];
+    const intervals = events
+      .map((event) => {
+        const s = timeToMinutes(event && event.start);
+        const e = timeToMinutes(event && event.end);
+        return s !== null && e !== null && e > s ? { s, e } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.s - b.s);
+
+    const merged = [];
+    intervals.forEach((iv) => {
+      if (!merged.length || iv.s > merged[merged.length - 1].e) {
+        merged.push({ ...iv });
+      } else {
+        merged[merged.length - 1].e = Math.max(merged[merged.length - 1].e, iv.e);
+      }
+    });
+
+    const roundedNow = Math.ceil((nowMinutes + 15) / 15) * 15;
+    let cursor = dateStr === todayStr ? Math.max(minStart, roundedNow) : minStart;
+    if (cursor >= maxEnd) return [];
+
+    const rawGaps = [];
+    merged.forEach((block) => {
+      if (block.e <= cursor) return;
+      if (block.s > cursor) {
+        rawGaps.push({ s: cursor, e: Math.min(block.s, maxEnd) });
+      }
+      cursor = Math.max(cursor, block.e + bufferMins);
+    });
+    if (cursor < maxEnd) {
+      rawGaps.push({ s: cursor, e: maxEnd });
+    }
+
+    const toSlot = (gap) => ({
+      start: minutesToTime(gap.s),
+      end: minutesToTime(gap.e),
+      durationMins: gap.e - gap.s,
+    });
+    const exact = rawGaps.filter((gap) => gap.e - gap.s >= slotLen).map(toSlot);
+    if (exact.length || slotLen <= 45) return exact;
+    return rawGaps.filter((gap) => gap.e - gap.s >= 45).map(toSlot);
+  }
+
   function parseNaturalMessage(text, { today, parseDate, parseTime }) {
     const input = typeof text === 'string' ? text.trim() : '';
     if (!input) return { intent: 'help' };
 
     const folded = fold(input);
-    if (folded.includes('hom nay') && !/(?:em|sora)\s+(?:the nao|khoe khong)/.test(folded)) {
-      if (/(da lam|lam xong|hoan thanh|da nop|xong viec|da hoc)/.test(folded)) {
-        return { intent: 'completedToday' };
-      }
-      if (/(lich|viec|task|co gi|the nao|schedule|today)/.test(folded)) {
-        return { intent: 'today' };
-      }
-    }
-
+    const eventMatch = input.match(/lên\s+lịch|len\s+lich|đặt\s+lịch|dat\s+lich|thêm\s+lịch|them\s+lich|tạo\s+lịch|tao\s+lich/i);
+    const taskMatch = input.match(
+      /thêm\s+(?:task|việc)|them\s+(?:task|viec)|tạo\s+(?:task|việc)|tao\s+(?:task|viec)|nhắc\s+(?:mình|anh|tao|tớ)|nhac\s+(?:minh|anh|tao|to)/i
+    );
     const noteMatch = input.match(
       /ghi\s+chú|ghi\s+chu|\bnote(?:\s+lại|\s+lai)?\b|lưu\s+(?:lại|giúp|giùm)|luu\s+(?:lai|giup|gium)|ghi\s+(?:lại|nhớ)|ghi\s+(?:lai|nho)|nhớ\s+(?:giúp|giùm|hộ)|nho\s+(?:giup|gium|ho)/i
     );
+
     if (noteMatch) {
       return { intent: 'note', text: cleanContent(input.slice(noteMatch.index + noteMatch[0].length)) };
     }
@@ -274,9 +356,51 @@ globalThis.SoraNaturalLanguage = (() => {
     const timeRange = extractTimeRange(withoutDate, contextPeriod, parseTime);
     const markers = timeRange ? [] : findTimeMarkers(withoutDate);
 
-    const taskMatch = input.match(
-      /thêm\s+(?:task|việc)|them\s+(?:task|viec)|tạo\s+(?:task|việc)|tao\s+(?:task|viec)|nhắc\s+(?:mình|anh|tao|tớ)|nhac\s+(?:minh|anh|tao|to)/i
-    );
+    if (!eventMatch && !taskMatch) {
+      if (/(?:tiet tiep theo|lich tiep theo|mon tiep theo|tiet toi|lich toi|sap toi hoc|sap toi co tiet|sap toi co lich|may gio toi tiet|may gio di hoc|may gio hoc tiep|hoc phong nao|hoc toa nao)/.test(folded)) {
+        return { intent: 'nextEvent' };
+      }
+
+      if (/(?:ranh luc nao|ranh gio nao|ranh khi nao|ranh may gio|gio trong|khung gio trong|goi y (?:gio |khung gio )?tu hoc|tu hoc luc nao|khi nao tu hoc)/.test(folded)) {
+        if (date.invalid) return { intent: 'freeSlots', date: '', error: 'date' };
+        return { intent: 'freeSlots', date: date.date || today, error: '' };
+      }
+
+      const subjectLinkMatch = input.match(
+        /(?:(?:lấy|lay|xem|mở|mo|gửi|gui|tìm|tim|cho\s+(?:anh|mình|tao)(?:\s+xin)?)\s+)?(?:link|tài\s+liệu|tai\s+lieu|tài\s+nguyên|tai\s+nguyen|notebooklm|courses)\s+(?:của\s+|cua\s+)?(?:môn\s+|mon\s+)?(.+)$/i
+      ) || input.match(
+        /(?:môn|mon)\s+(.+?)\s+(?:có\s+|co\s+)?(?:link|tài\s+liệu|tai\s+lieu|tài\s+nguyên|tai\s+nguyen)(?:\s+(?:gì|gi|nào|nao|không|khong))?\s*[.!?]*$/i
+      );
+      if (subjectLinkMatch) {
+        const query = cleanContent(subjectLinkMatch[1]
+          .replace(/\s+(?:gì|gi|nào|nao|không|khong|đâu|dau|vậy|vay)$/i, ''));
+        if (query && !/^(?:hôm\s+nay|hom\s+nay)$/i.test(query)) {
+          return { intent: 'subjectLinks', query };
+        }
+      }
+
+      if (/(?:lich thi|khi nao thi|may ngay nua thi|con may ngay (?:nua )?thi|radar ky thi|radar thi|sap thi mon nao|thi mon gi|dem nguoc thi)/.test(folded)) {
+        return { intent: 'exams' };
+      }
+
+      if (/(?:tuan nay|tuan toi).*(?:co gi|co lich|lich|hoc gi|the nao|co tiet)|(?:lich|xem lich)\s+(?:tuan nay|tuan toi)/.test(folded)) {
+        return { intent: 'week', offsetDays: folded.includes('tuan toi') ? 7 : 0 };
+      }
+
+      if (/(?:con\s+)?(?:viec gi|task gi|deadline nao|bai nao)\s+(?:chua lam|chua xong|sap toi|gap|can lam)|(?:deadline|han)\s+(?:sap toi|tuan nay|gan nhat|nao)|^(?:xem\s+|cho anh xem\s+)?(?:danh sach\s+)?(?:deadline|viec can lam|viec chua xong|task chua xong)\b/.test(folded)) {
+        return { intent: 'deadlines' };
+      }
+    }
+
+    if (folded.includes('hom nay') && !/(?:em|sora)\s+(?:the nao|khoe khong)/.test(folded)) {
+      if (/(da lam|lam xong|hoan thanh|da nop|xong viec|da hoc)/.test(folded)) {
+        return { intent: 'completedToday' };
+      }
+      if (/(lich|viec|task|co gi|the nao|schedule|today)/.test(folded)) {
+        return { intent: 'today' };
+      }
+    }
+
     if (taskMatch && !timeRange && !markers.length) {
       let task = input.slice(taskMatch.index + taskMatch[0].length);
       task = cleanContent(removeText(task, date.match), { stripDeadlineWord: Boolean(date.match) });
@@ -285,7 +409,6 @@ globalThis.SoraNaturalLanguage = (() => {
       return { intent: 'task', text: task, dueDate: date.date };
     }
 
-    const eventMatch = input.match(/lên\s+lịch|len\s+lich|đặt\s+lịch|dat\s+lich|thêm\s+lịch|them\s+lich|tạo\s+lịch|tao\s+lich/i);
     const recurrenceMatch = input.match(/(?:mỗi|moi|hằng|hang|hàng)\s+(?:ngày|ngay)/i);
     const scheduledActivity = /học|hoc|họp|hop|thi|làm|lam|gặp|gap|đi|di|khám|kham|tập|tap|lên\s+lớp|len\s+lop/i.test(input);
     const hasLocationHint = /(?:^|\s)(?:ở|o|tại|tai)\s+(?:tòa|toa|phòng|phong|trường|truong|thư\s+viện|thu\s+vien)/i.test(input);
@@ -365,6 +488,17 @@ globalThis.SoraNaturalLanguage = (() => {
       };
     }
 
+    if (
+      date.date
+      && !timeRange
+      && !markers.length
+      && /(?:co gi|co lich|lich|hoc gi|may tiet|co tiet|co hoc|may gio hoc|the nao|lam gi|co viec)/.test(folded)
+    ) {
+      return date.date === today
+        ? { intent: 'today' }
+        : { intent: 'scheduleDate', date: date.date };
+    }
+
     const doneIntent = parseDoneIntent(input, folded);
     if (doneIntent) return doneIntent;
 
@@ -421,6 +555,37 @@ globalThis.SoraNaturalLanguage = (() => {
     }) || null;
   }
 
+  function isExamEvent(event) {
+    if (!event || typeof event !== 'object') return false;
+    if (event.category === 'exam') return true;
+    const title = fold(String(event.title || ''));
+    return /(?:^|[^a-z0-9])(?:thi|kiem tra|midterm|final|van dap)(?=$|[^a-z0-9])/.test(title);
+  }
+
+  function daysBetweenDateKeys(fromDate, toDate) {
+    const a = new Date(`${fromDate}T00:00:00Z`);
+    const b = new Date(`${toDate}T00:00:00Z`);
+    if (!Number.isFinite(a.getTime()) || !Number.isFinite(b.getTime())) return 0;
+    return Math.round((b.getTime() - a.getTime()) / 86400000);
+  }
+
+  function collectUpcomingExams(events, today, maxDays = 180) {
+    if (!Array.isArray(events) || !today) return [];
+    const items = [];
+    for (const event of events) {
+      if (!isExamEvent(event) || !event.date) continue;
+      if (event.date < today) continue;
+      const daysLeft = daysBetweenDateKeys(today, event.date);
+      if (daysLeft < 0 || daysLeft > maxDays) continue;
+      items.push({ ...event, daysLeft });
+    }
+    return items.sort((a, b) => (
+      a.date !== b.date
+        ? a.date.localeCompare(b.date)
+        : String(a.start || '').localeCompare(String(b.start || ''))
+    ));
+  }
+
   function sortPendingTasks(tasks, today) {
     const priorityGroup = (task) => {
       if (task.dueDate && task.dueDate < today) return 0; // overdue
@@ -443,9 +608,16 @@ globalThis.SoraNaturalLanguage = (() => {
   }
 
   return {
+    collectUpcomingExams,
+    daysBetweenDateKeys,
     parseNaturalMessage,
+    findEventConflicts,
+    findFreeSlotsForDate,
     findSubjectForRecord,
+    isExamEvent,
     matchesSubjectText,
+    minutesToTime,
     sortPendingTasks,
+    timeToMinutes,
   };
 })();

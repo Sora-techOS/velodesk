@@ -634,12 +634,13 @@ html, body {
 .task-difficulty { display: flex; gap: 1px; flex-shrink: 0; }
 .diff-star { cursor: pointer; font-size: 0.66rem; color: var(--text-muted); transition: color 0.15s; opacity: 0.55; }
 .diff-star.active, .diff-star:hover { color: var(--accent-warn); opacity: 1; }
-.task-delete {
+.task-delete, .task-schedule {
   background: none; border: none; color: var(--text-muted); cursor: pointer;
   font-size: 0.72rem; opacity: 0; transition: opacity 0.15s, color 0.15s; padding: 1px 3px; flex-shrink: 0;
 }
-.task-item:hover .task-delete { opacity: 1; }
+.task-item:hover .task-delete, .task-item:hover .task-schedule { opacity: 1; }
 .task-delete:hover { color: var(--accent-danger); }
+.task-schedule:hover { color: var(--accent); }
 .task-meta { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 3px; }
 .task-due-badge {
   font-size: 0.6rem; padding: 2px 6px; border-radius: 99px;
@@ -897,6 +898,38 @@ html, body {
 .warn-title { font-size: 0.74rem; font-weight: 750; color: var(--accent-warn); margin-bottom: 2px; }
 .warn-desc { font-size: 0.68rem; color: var(--text-soft); line-height: 1.45; }
 
+#exam-radar-section { padding: 14px; border-bottom: 1px solid var(--border); }
+.exam-radar-card {
+  padding: 10px 11px; border-radius: 12px; background: var(--bg-card);
+  border: 1px solid var(--border); border-left: 3px solid var(--accent-danger);
+  margin-bottom: 7px; cursor: pointer; transition: all 0.2s;
+}
+.exam-radar-card.warn { border-left-color: var(--accent-warn); }
+.exam-radar-card.calm { border-left-color: var(--accent); }
+.exam-radar-card:hover { background: var(--bg-glass-hover); transform: translateX(2px); }
+.exam-radar-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+.exam-radar-title { font-size: 0.77rem; font-weight: 700; color: var(--text-main); line-height: 1.3; }
+.exam-countdown-pill {
+  font-size: 0.6rem; font-weight: 750; padding: 2px 7px; border-radius: 99px;
+  white-space: nowrap; flex-shrink: 0;
+  background: rgba(244, 63, 94, 0.16); color: var(--accent-danger);
+}
+.exam-countdown-pill.warn { background: rgba(245, 158, 11, 0.16); color: var(--accent-warn); }
+.exam-countdown-pill.calm { background: rgba(139, 92, 246, 0.16); color: var(--accent); }
+.exam-radar-meta { font-size: 0.67rem; color: var(--text-muted); margin-top: 3px; font-variant-numeric: tabular-nums; }
+.exam-radar-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 6px; }
+.exam-radar-tasks { font-size: 0.62rem; color: var(--text-soft); }
+.exam-study-btn {
+  background: rgba(52, 211, 153, 0.14); border: 1px solid rgba(52, 211, 153, 0.32);
+  color: var(--accent3); border-radius: 7px; padding: 2px 8px; cursor: pointer;
+  font-size: 0.62rem; font-family: inherit; font-weight: 700; transition: all 0.15s;
+}
+.exam-study-btn:hover { background: var(--accent3); color: #0f172a; }
+.exam-radar-empty {
+  font-size: 0.69rem; color: var(--text-muted); line-height: 1.45;
+  padding: 6px 2px 2px;
+}
+
 #upcoming-section { padding: 14px; border-bottom: 1px solid var(--border); }
 .upcoming-item {
   padding: 10px 11px; border-radius: 12px; background: var(--bg-card);
@@ -963,6 +996,12 @@ html, body {
 .subj-link-edit-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
 
 /* ==================== MINI-MODE WIDGET (380x75px) ==================== */
+#mini-timer {
+  font-family: 'JetBrains Mono', monospace; font-size: 0.66rem; font-weight: 700;
+  color: var(--accent3); background: rgba(52, 211, 153, 0.12);
+  border: 1px solid rgba(52, 211, 153, 0.28); border-radius: 99px;
+  padding: 2px 7px; flex-shrink: 0;
+}
 #mini-widget { display: none; }
 body.mini-mode #app,
 body.mini-mode #rain-overlay,
@@ -1192,6 +1231,7 @@ body.mini-mode #mini-widget {
     <div id="mini-subj-note">Đang tập trung</div>
   </div>
   <div class="mini-w-actions">
+    <span id="mini-timer" title="Thời gian đang tập trung">00:00</span>
     <button id="mini-task-btn" onclick="MiniMode.completeCurrentTask()">✓ Task</button>
     <button class="mini-icon-btn" onclick="MiniMode.togglePlayPause()" title="Phát / Tạm dừng nhạc">⏯</button>
     <button class="mini-icon-btn" onclick="MiniMode.exit()" title="Mở rộng giao diện đầy đủ">⤢</button>
@@ -1367,9 +1407,15 @@ body.mini-mode #mini-widget {
         <input class="form-input" id="ev-end" type="time" />
       </div>
     </div>
-    <div class="form-row">
-      <label class="form-label">Ngày</label>
-      <input class="form-input" id="ev-date" type="date" />
+    <div class="form-row-2">
+      <div>
+        <label class="form-label">Ngày</label>
+        <input class="form-input" id="ev-date" type="date" />
+      </div>
+      <div>
+        <label class="form-label">Phòng / Địa điểm</label>
+        <input class="form-input" id="ev-location" maxlength="100" placeholder="VD: Tòa E, B3.12..." />
+      </div>
     </div>
     <div class="form-row">
       <label class="form-label">Màu sắc</label>
@@ -1587,6 +1633,10 @@ body.mini-mode #mini-widget {
     </div>
 
     <div id="right-overview-view">
+      <div id="exam-radar-section">
+        <div class="panel-title">🎯 Radar kỳ thi <span class="badge" id="exam-radar-badge">0</span></div>
+        <div id="exam-radar-list"></div>
+      </div>
       <div id="upcoming-section">
         <div class="panel-title">🔔 Sắp tới</div>
         <div id="upcoming-list"></div>
@@ -2058,6 +2108,7 @@ function checkTriggers() {
 
     const isSchool = ev.source === 'ics';
     const isGeneralEvent = ev.category === 'event' || (ev.category === 'school' && !isSchool);
+    const cloudHandlesTelegramReminders = Boolean(TelegramModule.readConfig().cloudUrl);
 
     if (isSchool) {
       // School schedule: remind 30 minutes before start
@@ -2074,11 +2125,13 @@ function checkTriggers() {
           actionUrl: 'https://courses.uit.edu.vn',
           actionLabel: 'Mở Courses UIT',
         });
-        TelegramModule.sendReminder(
-          globalThis.SoraPersona
-            ? globalThis.SoraPersona.classReminder(ev, minsLeft)
-            : `⏰ Anh ơi, còn ${minsLeft} phút nữa (${ev.start}) là tới tiết ${ev.title}${loc}${noteLine} rồi đó! Chuẩn bị đi học kẻo trễ nha 🌸`
-        );
+        if (!cloudHandlesTelegramReminders) {
+          TelegramModule.sendReminder(
+            globalThis.SoraPersona
+              ? globalThis.SoraPersona.classReminder(ev, minsLeft)
+              : `⏰ Anh ơi, còn ${minsLeft} phút nữa (${ev.start}) là tới tiết ${ev.title}${loc}${noteLine} rồi đó! Chuẩn bị đi học kẻo trễ nha 🌸`
+          );
+        }
       }
     } else if (isGeneralEvent) {
       const key30 = `${ev.id}_${dateStr}_event30`;
@@ -2088,11 +2141,13 @@ function checkTriggers() {
         const loc = ev.location ? ` • ${ev.location}` : '';
         const body = `Sắp đến lịch: ${ev.title} (${minsLeft} phút nữa • ${ev.start})${loc}`;
         showToast('📅', 'Sắp đến lịch', body, 'warn', { notify: true });
-        TelegramModule.sendReminder(
-          globalThis.SoraPersona
-            ? globalThis.SoraPersona.eventReminder(ev, minsLeft)
-            : `⏰ Nhắc nhẹ nè anh ơi! Còn ${minsLeft} phút nữa (${ev.start}) là tới lịch ${ev.title}${loc} rồi đó, đừng quên nha ✨`
-        );
+        if (!cloudHandlesTelegramReminders) {
+          TelegramModule.sendReminder(
+            globalThis.SoraPersona
+              ? globalThis.SoraPersona.eventReminder(ev, minsLeft)
+              : `⏰ Nhắc nhẹ nè anh ơi! Còn ${minsLeft} phút nữa (${ev.start}) là tới lịch ${ev.title}${loc} rồi đó, đừng quên nha ✨`
+          );
+        }
       }
     } else {
       // Self-study / Deadline / Exam: remind right at start time
@@ -2170,7 +2225,7 @@ function renderWeekView(c) {
   const totalH=HOUR_H*24;
   // Header
   const hdr=document.createElement('div'); hdr.className='week-header';
-  hdr.style.display='grid'; hdr.style.gridTemplateColumns='50px repeat(7,1fr)';
+  hdr.style.display='grid'; hdr.style.gridTemplateColumns='52px repeat(7,1fr)';
   hdr.innerHTML='<div class="time-col-header"></div>'+days.map(d=>{
     const isT=fmtDate(d)===fmtDate(State.now);
     return `<div class="week-header-cell"><div class="wh-dow">${DOW_SHORT[d.getDay()]}</div><div class="wh-day${isT?' today':''}">${d.getDate()}</div></div>`;
@@ -2350,6 +2405,7 @@ function openModal(eventId=null, dateStr=null, timeStr=null) {
     document.getElementById('ev-start').value=ev.start;
     document.getElementById('ev-end').value=ev.end;
     document.getElementById('ev-date').value=ev.date;
+    document.getElementById('ev-location').value=ev.location||'';
     document.getElementById('ev-note').value=ev.note||'';
     setMColor(ev.color); setMRecur(ev.recur||'none'); setMDiff(ev.diff||0); setMCat(ev.category||'school');
   } else {
@@ -2363,6 +2419,7 @@ function openModal(eventId=null, dateStr=null, timeStr=null) {
     document.getElementById('ev-start').value=timeStr||'08:00';
     document.getElementById('ev-end').value=endStr;
     document.getElementById('ev-date').value=dateStr||fmtDate(State.now);
+    document.getElementById('ev-location').value='';
     document.getElementById('ev-note').value='';
     setMColor('ev-teal'); setMRecur('none'); setMDiff(0); setMCat('event');
   }
@@ -2408,19 +2465,30 @@ function saveEvent() {
     recur: State.selectedRecur,
     interval: prev ? (prev.interval || 1) : 1,
     until: prev ? (prev.until || '') : '',
-    location: prev ? (prev.location || '') : '',
+    location: document.getElementById('ev-location').value.trim(),
     diff:  State.selectedDiff,
     note:  document.getElementById('ev-note').value,
     source: prev ? (prev.source || 'manual') : 'manual',
+    subjectId: prev ? (prev.subjectId || '') : '',
+    subjectName: prev ? (prev.subjectName || '') : '',
+    subjectCode: prev ? (prev.subjectCode || '') : '',
   };
   if(ev.start>=ev.end){ showToast('⚠️','Lỗi','Giờ bắt đầu phải trước giờ kết thúc.','warn'); return; }
+  const conflicts = (globalThis.SoraNaturalLanguage && typeof globalThis.SoraNaturalLanguage.findEventConflicts === 'function')
+    ? globalThis.SoraNaturalLanguage.findEventConflicts(ev, getEventsForDate(ev.date))
+    : [];
   if(State.editingEventId) {
     State.events=State.events.map(e=>e.id===State.editingEventId?ev:e);
   } else {
     State.events.push(ev);
   }
   saveToStorage(); closeModal(); renderCalendar(); renderMiniCal(); updateWorkload(); updateUpcoming();
-  showToast('✅','Đã lưu',`"${title}" đã thêm vào lịch.`,'success');
+  if (conflicts.length) {
+    const names = conflicts.slice(0, 2).map((c) => `${c.start}–${c.end} ${c.title}`).join(', ');
+    showToast('⚠️', 'Đã lưu (có trùng giờ)', `"${title}" trùng giờ với ${names}.`, 'warn');
+  } else {
+    showToast('✅','Đã lưu',`"${title}" đã thêm vào lịch.`,'success');
+  }
 }
 
 function deleteCurrentEvent() {
@@ -2477,9 +2545,13 @@ function getTaskDueBadge(task, todayStr) {
     else if (days === 0) html += `<span class="task-due-badge today">Hôm nay!</span>`;
     else html += `<span class="task-due-badge">Còn ${days} ngày</span>`;
   }
-  // Check UNTIL warning if task mentions a subject in Tủ Môn Học
+  // Check UNTIL warning if task is linked to or mentions a subject in Tủ Môn Học (including acronyms)
   const lower = task.text.toLowerCase();
-  const matchedSubj = State.subjects.find(
+  const matchedSubj = (
+    globalThis.SoraNaturalLanguage
+    && typeof globalThis.SoraNaturalLanguage.findSubjectForRecord === 'function'
+    && globalThis.SoraNaturalLanguage.findSubjectForRecord(task, State.subjects.filter((s) => s.until))
+  ) || State.subjects.find(
     (s) => s.until && (lower.includes(s.name.toLowerCase()) || (s.code && lower.includes(s.code.toLowerCase())))
   );
   if (matchedSubj) {
@@ -2528,11 +2600,58 @@ function renderTasks() {
         ${metaHtml ? `<div class="task-meta">${metaHtml}</div>` : ''}
       </div>
       <div class="task-difficulty">${[1,2,3,4,5].map((i) => `<span class="diff-star${i <= task.diff ? ' active' : ''}" onclick="setTaskDiff('${task.id}',${i})">★</span>`).join('')}</div>
+      ${task.done ? '' : `<button class="task-schedule" onclick="scheduleTask('${task.id}')" title="Xếp thành khung giờ trên lịch">📅</button>`}
       <button class="task-delete" onclick="deleteTask('${task.id}')" title="Xóa">✕</button>
     `;
     list.appendChild(item);
   });
   document.getElementById('task-badge').textContent = pending.length;
+  if (typeof renderExamRadar === 'function') renderExamRadar();
+}
+
+function scheduleTask(taskId) {
+  const task = State.tasks.find((t) => t.id === taskId);
+  if (!task) return;
+  const now = new Date();
+  const todayStr = fmtDate(now);
+  const targetDate = task.dueDate && task.dueDate >= todayStr ? task.dueDate : todayStr;
+  const nowMins = now.getHours() * 60 + now.getMinutes();
+  const slots = (globalThis.SoraNaturalLanguage && typeof globalThis.SoraNaturalLanguage.findFreeSlotsForDate === 'function')
+    ? globalThis.SoraNaturalLanguage.findFreeSlotsForDate({
+        dateStr: targetDate,
+        events: getEventsForDate(targetDate),
+        todayStr,
+        nowMinutes: nowMins,
+        slotLen: 60,
+      })
+    : [];
+
+  let startStr = '09:00';
+  let endStr = '10:00';
+  if (slots.length) {
+    startStr = slots[0].start;
+    const startMins = globalThis.SoraNaturalLanguage.timeToMinutes(startStr);
+    const dur = Math.min(90, Math.max(60, slots[0].durationMins));
+    endStr = globalThis.SoraNaturalLanguage.minutesToTime(startMins + dur);
+  } else {
+    const nextHour = Math.min(22, Math.max(8, now.getHours() + 1));
+    startStr = `${String(nextHour).padStart(2, '0')}:00`;
+    endStr = `${String(Math.min(23, nextHour + 1)).padStart(2, '0')}:00`;
+  }
+
+  const matchedSubject = (globalThis.SoraNaturalLanguage && typeof globalThis.SoraNaturalLanguage.findSubjectForRecord === 'function')
+    ? globalThis.SoraNaturalLanguage.findSubjectForRecord(task, State.subjects)
+    : null;
+
+  openModal(null, targetDate, startStr);
+  document.getElementById('ev-title').value = task.text.slice(0, 250);
+  document.getElementById('ev-end').value = endStr;
+  if (matchedSubject && matchedSubject.location) {
+    document.getElementById('ev-location').value = matchedSubject.location;
+  }
+  setMCat('self');
+  setMColor('ev-green');
+  setMDiff(task.diff || 2);
 }
 
 function refreshTaskSubjectOptions() {
@@ -2772,7 +2891,76 @@ function setTaskDiff(id,d){ const t=State.tasks.find(t=>t.id===id); if(t)t.diff=
 /* =====================================================
    UPCOMING & WORKLOAD
    ===================================================== */
+function renderExamRadar() {
+  const listEl = document.getElementById('exam-radar-list');
+  const badgeEl = document.getElementById('exam-radar-badge');
+  if (!listEl || !badgeEl) return;
+
+  const todayStr = fmtDate(State.now);
+  const exams = (globalThis.SoraNaturalLanguage && typeof globalThis.SoraNaturalLanguage.collectUpcomingExams === 'function')
+    ? globalThis.SoraNaturalLanguage.collectUpcomingExams(State.events, todayStr)
+    : [];
+
+  badgeEl.textContent = exams.length;
+  listEl.innerHTML = '';
+
+  if (!exams.length) {
+    listEl.innerHTML = '<div class="exam-radar-empty">Chưa có lịch thi sắp tới — chụp ảnh lịch thi gửi cho Sora trên Telegram để tự lên radar nha 📸</div>';
+    return;
+  }
+
+  const pendingTasks = (State.tasks || []).filter((t) => !t.done);
+  exams.slice(0, 5).forEach((exam) => {
+    const urgency = exam.daysLeft <= 3 ? 'urgent' : exam.daysLeft <= 7 ? 'warn' : 'calm';
+    const countdownText = exam.daysLeft <= 0
+      ? 'Hôm nay!'
+      : exam.daysLeft === 1
+        ? 'Ngày mai'
+        : `Còn ${exam.daysLeft} ngày`;
+    const [, mo, dd] = exam.date.split('-');
+    const dateShort = `${dd}/${mo}`;
+    const matchedSubject = (globalThis.SoraNaturalLanguage && typeof globalThis.SoraNaturalLanguage.findSubjectForRecord === 'function')
+      ? globalThis.SoraNaturalLanguage.findSubjectForRecord(exam, State.subjects)
+      : null;
+    const relatedTasks = matchedSubject
+      ? pendingTasks.filter((t) => globalThis.SoraNaturalLanguage.findSubjectForRecord(t, [matchedSubject]))
+      : [];
+
+    const card = document.createElement('div');
+    card.className = `exam-radar-card${urgency !== 'urgent' ? ` ${urgency}` : ''}`;
+    const loc = exam.location ? ` · 📍 ${escHtml(exam.location)}` : '';
+    const taskInfo = relatedTasks.length
+      ? `📌 Còn ${relatedTasks.length} việc cần ôn`
+      : (exam.source === 'photo' ? '📸 Quét từ ảnh' : '📝 Lịch thi');
+    card.innerHTML = `
+      <div class="exam-radar-head">
+        <div class="exam-radar-title">${escHtml(exam.title)}</div>
+        <span class="exam-countdown-pill${urgency !== 'urgent' ? ` ${urgency}` : ''}">${countdownText}</span>
+      </div>
+      <div class="exam-radar-meta">${dateShort} · ${exam.start}–${exam.end}${loc}</div>
+      <div class="exam-radar-foot">
+        <span class="exam-radar-tasks">${taskInfo}</span>
+        <button type="button" class="exam-study-btn" title="Mở tài liệu & vào Mini-Mode">▶ Ôn ngay</button>
+      </div>
+    `;
+    card.querySelector('.exam-study-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      SubjectsModule.startStudyByEvent(exam);
+    });
+    card.addEventListener('click', () => openModal(exam.id));
+    listEl.appendChild(card);
+  });
+
+  if (exams.length > 5) {
+    const more = document.createElement('div');
+    more.className = 'exam-radar-empty';
+    more.textContent = `… và ${exams.length - 5} môn thi khác trên lịch.`;
+    listEl.appendChild(more);
+  }
+}
+
 function updateUpcoming() {
+  renderExamRadar();
   const now=State.now, todayStr=fmtDate(now);
   const tmrStr=fmtDate(new Date(now.getTime()+86400000));
   const list=[];
@@ -2925,10 +3113,17 @@ function handleResponsive() {
    KEYBOARD SHORTCUTS
    ===================================================== */
 document.addEventListener('keydown',e=>{
-  if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA') return;
   const k=e.key;
+  if(k==='Escape'){
+    closeModal();
+    closeNoteEventModal();
+    if(typeof SubjectsModule!=='undefined') SubjectsModule.closeEditModal();
+    document.getElementById('suggest-modal-overlay').classList.remove('open');
+    TelegramModule.closeSettings();
+    return;
+  }
+  if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'||e.target.tagName==='SELECT') return;
   if(k==='n'||k==='N') openModal();
-  if(k==='Escape'){ closeModal(); document.getElementById('suggest-modal-overlay').classList.remove('open'); TelegramModule.closeSettings(); }
   if(k===' '){ e.preventDefault(); sendSpotifyMedia('playpause'); }
   if(k==='w') setView('week');
   if(k==='d') setView('day');

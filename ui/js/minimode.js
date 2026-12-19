@@ -7,13 +7,36 @@ const MiniMode = {
   active: false,
   subjectName: 'VeloDesk',
   note: 'Đang tập trung',
+  startedAt: 0,
+  timerInterval: null,
+
+  formatElapsed(ms) {
+    const totalSec = Math.max(0, Math.floor(ms / 1000));
+    const hrs = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    if (hrs > 0) {
+      return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  },
+
+  updateTimer() {
+    const timerEl = document.getElementById('mini-timer');
+    if (!timerEl || !this.startedAt) return;
+    timerEl.textContent = this.formatElapsed(Date.now() - this.startedAt);
+  },
 
   enter(info = {}) {
     this.active = true;
     this.subjectName = info.subjectName || 'VeloDesk';
     this.note = info.note || 'Đang tập trung';
+    this.startedAt = Date.now();
     document.body.classList.add('mini-mode');
     this.render();
+    this.updateTimer();
+    if (this.timerInterval) clearInterval(this.timerInterval);
+    this.timerInterval = setInterval(() => this.updateTimer(), 1000);
     if (window.electronAPI && typeof window.electronAPI.setMiniMode === 'function') {
       window.electronAPI.setMiniMode(true);
     }
@@ -22,6 +45,11 @@ const MiniMode = {
   exit() {
     if (!this.active) return;
     this.active = false;
+    this.startedAt = 0;
+    if (this.timerInterval) {
+      clearInterval(this.timerInterval);
+      this.timerInterval = null;
+    }
     document.body.classList.remove('mini-mode');
     if (window.electronAPI && typeof window.electronAPI.setMiniMode === 'function') {
       window.electronAPI.setMiniMode(false);

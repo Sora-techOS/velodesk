@@ -14,8 +14,9 @@
 - Back up and restore app data as JSON.
 - Capture quick notes from the left sidebar or Telegram.
 - Turn quick notes into tasks or calendar events, optionally link them to a course, and mark notes as processed.
-- Connect a private Telegram bot to check today’s schedule, add calendar events, manage tasks, and receive reminders.
-- Receive an automatic midnight recap + next-day schedule preview at 00:00 and a morning tasks & smart course-resources briefing at 05:30.
+- Connect a private Telegram bot to check today/tomorrow/weekly schedules, ask for next class, free study slots, subject links, exam countdowns, add calendar events with conflict warnings, manage tasks, and receive 24/7 pre-class reminders.
+- Send a screenshot or photo of an exam timetable directly to Sora on Telegram so Cloudflare Workers AI extracts exam dates, shifts, and rooms directly onto your calendar and automatic **Exam Countdown Radar** (images are processed in memory and never stored).
+- Receive an automatic midnight recap + next-day schedule preview at 00:00, a morning tasks & smart course-resources briefing (with 7-day exam alerts) at 05:30, and 30-minute pre-class/pre-exam Telegram reminders 24/7 while the desktop is closed.
 - Optionally run the Telegram bot 24/7 on a private Cloudflare Worker, even while the desktop is closed.
 
 ## Smart Inbox & Daily Briefings

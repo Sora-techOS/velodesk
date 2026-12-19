@@ -247,11 +247,14 @@ const IcsParser = {
       const nameLow = subj.name.toLowerCase();
       const codeLow = (subj.code || '').toLowerCase();
 
-      // 1. Check pending tasks with dueDate mentioning this subject
+      // 1. Check pending tasks with dueDate linked to or mentioning this subject (including acronyms/codes)
       State.tasks.forEach((t) => {
         if (t.done || !t.dueDate) return;
+        const matched = globalThis.SoraNaturalLanguage && typeof globalThis.SoraNaturalLanguage.findSubjectForRecord === 'function'
+          ? globalThis.SoraNaturalLanguage.findSubjectForRecord(t, [subj])
+          : null;
         const txt = t.text.toLowerCase();
-        if (txt.includes(nameLow) || (codeLow && txt.includes(codeLow))) {
+        if (matched || txt.includes(nameLow) || (codeLow && txt.includes(codeLow))) {
           const d = daysBetween(t.dueDate);
           const pts = d <= 0 ? 120 : d <= 3 ? 100 - d * 5 : d <= 7 ? 70 - d * 3 : 25;
           if (pts > score) {
@@ -265,8 +268,11 @@ const IcsParser = {
       State.events.forEach((ev) => {
         if (ev.category !== 'deadline' && ev.category !== 'exam') return;
         if (!ev.date || ev.date < todayStr) return;
+        const matched = globalThis.SoraNaturalLanguage && typeof globalThis.SoraNaturalLanguage.findSubjectForRecord === 'function'
+          ? globalThis.SoraNaturalLanguage.findSubjectForRecord(ev, [subj])
+          : null;
         const evTxt = `${ev.title} ${ev.subjectName || ''} ${ev.subjectCode || ''}`.toLowerCase();
-        if (evTxt.includes(nameLow) || (codeLow && evTxt.includes(codeLow))) {
+        if (matched || evTxt.includes(nameLow) || (codeLow && evTxt.includes(codeLow))) {
           const d = daysBetween(ev.date);
           const pts = d <= 3 ? 95 - d * 5 : d <= 7 ? 65 - d * 3 : 20;
           if (pts > score) {

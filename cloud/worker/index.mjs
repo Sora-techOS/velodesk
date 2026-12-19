@@ -2,10 +2,16 @@ import '../../ui/js/natural-language.js';
 import '../../ui/js/sora-persona.js';
 
 const MAX_REQUEST_BYTES = 256 * 1024;
+const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 const MAX_EVENTS = 5000;
 const MAX_TASKS = 1000;
 const MAX_SUBJECTS = 500;
 const TIME_ZONE = 'Asia/Ho_Chi_Minh';
+const VISION_MODELS = [
+  '@cf/mistralai/mistral-small-3.1-24b-instruct',
+  '@cf/meta/llama-4-scout-17b-16e-instruct',
+  '@cf/meta/llama-3.2-11b-vision-instruct',
+];
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -902,6 +908,349 @@ async function telegramCall(token, method, body) {
   return result.ok === true;
 }
 
+async function telegramCallData(token, method, body) {
+  const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) return null;
+  const result = await response.json();
+  return result.ok === true ? result.result : null;
+}
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function extractImageDescriptor(message) {
+  if (!message || typeof message !== 'object') return null;
+  const caption = typeof message.caption === 'string' ? message.caption.trim() : '';
+  if (Array.isArray(message.photo) && message.photo.length) {
+    const valid = message.photo.filter((p) => p && typeof p.file_id === 'string');
+    if (!valid.length) return null;
+    const withinLimit = valid.filter((p) => !p.file_size || p.file_size <= MAX_IMAGE_BYTES);
+    const chosen = withinLimit.length ? withinLimit[withinLimit.length - 1] : valid[valid.length - 1];
+    return {
+      fileId: chosen.file_id,
+      mimeType: 'image/jpeg',
+      caption,
+      tooLarge: Boolean(chosen.file_size && chosen.file_size > MAX_IMAGE_BYTES),
+    };
+  }
+  const doc = message.document;
+  if (doc && typeof doc.file_id === 'string' && typeof doc.mime_type === 'string') {
+    const mime = doc.mime_type.toLowerCase();
+    if (/^image\/(jpeg|jpg|png|webp)$/.test(mime)) {
+      return {
+        fileId: doc.file_id,
+        mimeType: mime === 'image/jpg' ? 'image/jpeg' : mime,
+        caption,
+        tooLarge: Boolean(doc.file_size && doc.file_size > MAX_IMAGE_BYTES),
+      };
+    }
+  }
+  return null;
+}
+
+async function downloadTelegramImage(token, descriptor) {
+  const fileInfo = await telegramCallData(token, 'getFile', { file_id: descriptor.fileId });
+  const filePath = fileInfo && typeof fileInfo.file_path === 'string' ? fileInfo.file_path : '';
+  if (!filePath || filePath.includes('..') || !/^[A-Za-z0-9_./-]+$/.test(filePath)) {
+    return null;
+  }
+  const res = await fetch(`https://api.telegram.org/file/bot${token}/${filePath}`);
+  if (!res.ok) return null;
+  const contentLen = Number(res.headers.get('content-length') || 0);
+  if (contentLen > MAX_IMAGE_BYTES) return { tooLarge: true };
+  const buffer = await res.arrayBuffer();
+  if (buffer.byteLength === 0 || buffer.byteLength > MAX_IMAGE_BYTES) {
+    return buffer.byteLength > MAX_IMAGE_BYTES ? { tooLarge: true } : null;
+  }
+  let mimeType = descriptor.mimeType || 'image/jpeg';
+  if (filePath.toLowerCase().endsWith('.png')) mimeType = 'image/png';
+  else if (filePath.toLowerCase().endsWith('.webp')) mimeType = 'image/webp';
+  const base64 = arrayBufferToBase64(buffer);
+  return { base64, mimeType, dataUrl: `data:${mimeType};base64,${base64}` };
+}
+
+function extractJsonPayload(raw) {
+  if (!raw) return null;
+  if (typeof raw === 'object') return raw;
+  const text = String(raw).trim();
+  if (!text) return null;
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : text;
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    // Try extracting the outermost JSON object or array
+  }
+  const firstBrace = candidate.indexOf('{');
+  const lastBrace = candidate.lastIndexOf('}');
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    try {
+      return JSON.parse(candidate.slice(firstBrace, lastBrace + 1));
+    } catch {
+      // fall through
+    }
+  }
+  const firstBracket = candidate.indexOf('[');
+  const lastBracket = candidate.lastIndexOf(']');
+  if (firstBracket >= 0 && lastBracket > firstBracket) {
+    try {
+      return JSON.parse(candidate.slice(firstBracket, lastBracket + 1));
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function parseExamDateWithRollover(rawDate, now = new Date()) {
+  if (typeof rawDate !== 'string' || !rawDate.trim()) return null;
+  const clean = rawDate.trim().replace(/-/g, (m, idx, str) => (/^\d{4}-\d{2}-\d{2}$/.test(str) ? m : '/'));
+  const hasExplicitYear = /^\d{4}-\d{2}-\d{2}$/.test(clean) || /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(clean);
+  let parsed = parseEventDate(clean, now);
+  if (!parsed) return null;
+  if (!hasExplicitYear) {
+    const today = dateKey(localDateParts(now));
+    const diff = globalThis.SoraNaturalLanguage.daysBetweenDateKeys(today, parsed);
+    if (diff < -60) {
+      const [y, mo, d] = parsed.split('-').map(Number);
+      parsed = `${String(y + 1).padStart(4, '0')}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+  }
+  return parsed;
+}
+
+function parseExamClockPair(item) {
+  const nl = globalThis.SoraNaturalLanguage;
+  const parseSingle = (val) => {
+    if (typeof val !== 'string' || !val.trim()) return '';
+    const m = val.trim().match(/^(\d{1,2})(?:[:gh](\d{1,2}))?$/i);
+    if (!m) return '';
+    const hh = Number(m[1]);
+    const mm = Number(m[2] || 0);
+    if (hh > 23 || mm > 59) return '';
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  };
+
+  let start = parseSingle(item.start || item.startTime || '');
+  let end = parseSingle(item.end || item.endTime || '');
+
+  const rawTime = String(item.time || item.shift || item.ca || '').trim();
+  if (!start && rawTime) {
+    const range = rawTime.match(/(\d{1,2}(?:[:gh]\d{1,2})?)\s*(?:-|–|—|đến|to)\s*(\d{1,2}(?:[:gh]\d{1,2})?)/i);
+    if (range) {
+      start = parseSingle(range[1]);
+      end = parseSingle(range[2]);
+    } else {
+      const single = rawTime.match(/(\d{1,2}[:gh]\d{1,2})/i);
+      if (single) start = parseSingle(single[1]);
+    }
+  }
+
+  if (!start) {
+    const shiftSource = `${item.shift || ''} ${item.ca || ''} ${item.time || ''} ${item.note || ''}`;
+    const shiftMatch = shiftSource.match(/\bca\s*([1-4])\b/i);
+    const shiftDefaults = {
+      1: ['07:30', '09:00'],
+      2: ['09:30', '11:00'],
+      3: ['13:30', '15:00'],
+      4: ['15:30', '17:00'],
+    };
+    if (shiftMatch && shiftDefaults[shiftMatch[1]]) {
+      [start, end] = shiftDefaults[shiftMatch[1]];
+    }
+  }
+
+  if (!start) return null;
+  const startMins = nl.timeToMinutes(start);
+  if (startMins === null) return null;
+  let endMins = end ? nl.timeToMinutes(end) : null;
+  if (endMins === null || endMins <= startMins) {
+    const duration = Number(item.durationMins || item.duration || 90);
+    const safeDuration = Number.isFinite(duration) && duration >= 15 && duration <= 360 ? duration : 90;
+    endMins = Math.min(23 * 60 + 59, startMins + safeDuration);
+  }
+  return { start, end: nl.minutesToTime(endMins) };
+}
+
+function normalizeExtractedExams(rawPayload, { now = new Date(), subjects = [], existingEvents = [], nowMs = Date.now() } = {}) {
+  const list = Array.isArray(rawPayload)
+    ? rawPayload
+    : (rawPayload && Array.isArray(rawPayload.exams) ? rawPayload.exams : []);
+  const added = [];
+  const conflicts = [];
+  let skipped = 0;
+
+  const isDuplicate = (candidate, pool) => {
+    const candFold = foldForMatch(candidate.title).replace(/^thi\s+/, '');
+    return pool.some((ev) => {
+      if (!ev || ev.date !== candidate.date || ev.start !== candidate.start) return false;
+      const evFold = foldForMatch(ev.title).replace(/^thi\s+/, '');
+      return evFold === candFold || (candFold.length >= 4 && (evFold.includes(candFold) || candFold.includes(evFold)));
+    });
+  };
+
+  for (const item of list.slice(0, 30)) {
+    if (!item || typeof item !== 'object') continue;
+    const rawTitle = cleanString(String(item.title || item.subject || item.course || item.name || '').trim(), 240);
+    const rawCode = cleanString(String(item.subjectCode || item.code || '').trim(), 64);
+    if (!rawTitle && !rawCode) continue;
+
+    const date = parseExamDateWithRollover(String(item.date || item.examDate || ''), now);
+    if (!date) continue;
+    const clock = parseExamClockPair(item);
+    if (!clock) continue;
+
+    let displayTitle = rawTitle || rawCode;
+    if (rawCode && rawTitle && !foldForMatch(rawTitle).includes(foldForMatch(rawCode))) {
+      displayTitle = `${rawCode} - ${rawTitle}`;
+    }
+    if (!globalThis.SoraNaturalLanguage.isExamEvent({ title: displayTitle })) {
+      displayTitle = `Thi ${displayTitle}`;
+    }
+    displayTitle = cleanString(displayTitle.replace(/\s+/g, ' ').trim(), 250);
+
+    const location = cleanString(String(item.location || item.room || item.phong || '').replace(/\s+/g, ' ').trim(), 100);
+    const matchedSubject = findSubject({ title: displayTitle, subjectCode: rawCode, subjectName: rawTitle }, subjects);
+
+    const candidate = {
+      id: crypto.randomUUID(),
+      title: displayTitle,
+      date,
+      start: clock.start,
+      end: clock.end,
+      location,
+      color: 'ev-red',
+      category: 'exam',
+      diff: 5,
+      source: 'photo',
+      recur: 'none',
+      interval: 1,
+      until: '',
+      subjectId: matchedSubject ? matchedSubject.id : '',
+      subjectName: matchedSubject ? matchedSubject.name : (rawTitle || ''),
+      subjectCode: matchedSubject ? (matchedSubject.code || rawCode) : rawCode,
+      updatedAt: nowMs,
+    };
+
+    if (isDuplicate(candidate, existingEvents) || isDuplicate(candidate, added)) {
+      skipped += 1;
+      continue;
+    }
+
+    const sameDayExisting = existingEvents.filter((ev) => isEventOnDate(ev, candidate.date));
+    const itemConflicts = globalThis.SoraNaturalLanguage.findEventConflicts(candidate, sameDayExisting);
+    itemConflicts.forEach((c) => {
+      if (!conflicts.some((seen) => seen.id === c.id && seen.date === candidate.date)) {
+        conflicts.push({ ...c, date: candidate.date });
+      }
+    });
+    added.push(candidate);
+  }
+
+  return { added, skipped, conflicts };
+}
+
+async function extractExamsFromImage(image, caption, env, now = new Date()) {
+  const parts = localDateParts(now);
+  const today = dateKey(parts);
+  const prompt = [
+    `Hôm nay là ${today} (năm ${parts.year}, múi giờ UTC+7).`,
+    'Đọc toàn bộ lịch thi / lịch kiểm tra xuất hiện trong ảnh này (thường là bảng lịch thi đại học UIT / Việt Nam).',
+    caption ? `Ghi chú kèm theo của người dùng: "${caption}".` : '',
+    'Chỉ trả về DUY NHẤT một JSON object hợp lệ theo cấu trúc:',
+    '{"exams":[{"title":"Tên môn thi","subjectCode":"Mã môn nếu có","date":"YYYY-MM-DD","start":"HH:MM","end":"HH:MM","location":"Phòng/Tòa nếu có","shift":"Ca 1..4 nếu có","durationMins":90}]}',
+    'Quy tắc:',
+    '- Chỉ trích xuất những lịch thi có thật trong ảnh, tuyệt đối không bịa thêm.',
+    '- Nếu ảnh chỉ ghi ngày/tháng (VD 28/12 hoặc 05/01), tự điền năm gần nhất sắp tới dựa trên hôm nay.',
+    '- Nếu chỉ có giờ bắt đầu (VD 07:30) mà không có giờ kết thúc, tính end = start + thời lượng (mặc định 90 phút).',
+    '- Nếu chỉ có Ca thi không ghi giờ: Ca 1 = 07:30-09:00, Ca 2 = 09:30-11:00, Ca 3 = 13:30-15:00, Ca 4 = 15:30-17:00.',
+    '- Nếu ảnh không phải lịch thi hoặc không đọc được ngày giờ thi, trả về {"exams":[]}.',
+  ].filter(Boolean).join('\n');
+
+  let hasProvider = false;
+  if (env.AI && typeof env.AI.run === 'function') {
+    hasProvider = true;
+    for (const model of VISION_MODELS) {
+      try {
+        const result = await env.AI.run(model, {
+          messages: [
+            {
+              role: 'system',
+              content: 'You are an accurate Vietnamese academic exam schedule OCR extractor. Always respond with strict JSON only, no markdown commentary.',
+            },
+            {
+              role: 'user',
+              content: [
+                { type: 'text', text: prompt },
+                { type: 'image_url', image_url: { url: image.dataUrl } },
+              ],
+            },
+          ],
+          max_tokens: 1200,
+          temperature: 0.1,
+        });
+        const content = typeof result === 'string'
+          ? result
+          : (result?.response ?? result?.choices?.[0]?.message?.content ?? result);
+        const parsed = extractJsonPayload(content);
+        if (parsed && (Array.isArray(parsed) || Array.isArray(parsed.exams))) {
+          return { ok: true, payload: parsed };
+        }
+      } catch {
+        // Try next vision model in fallback list
+      }
+    }
+  }
+
+  if (typeof env.GEMINI_API_KEY === 'string' && env.GEMINI_API_KEY.trim()) {
+    hasProvider = true;
+    try {
+      const geminiRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY.trim())}`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { text: prompt },
+                { inline_data: { mime_type: image.mimeType, data: image.base64 } },
+              ],
+            }],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              temperature: 0.1,
+            },
+          }),
+        }
+      );
+      if (geminiRes.ok) {
+        const data = await geminiRes.json();
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const parsed = extractJsonPayload(text);
+        if (parsed && (Array.isArray(parsed) || Array.isArray(parsed.exams))) {
+          return { ok: true, payload: parsed };
+        }
+      }
+    } catch {
+      // Fall through to error
+    }
+  }
+
+  return { ok: false, unavailable: !hasProvider, payload: null };
+}
+
 function localDateParts(now = new Date()) {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: TIME_ZONE,
@@ -972,9 +1321,183 @@ function eventStatus(event, today, now) {
 }
 
 function previousDateKey(todayKey) {
-  const date = new Date(`${todayKey}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() - 1);
+  return addDaysToDateKey(todayKey, -1);
+}
+
+function addDaysToDateKey(dateStr, deltaDays) {
+  const date = new Date(`${dateStr}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + deltaDays);
   return date.toISOString().slice(0, 10);
+}
+
+function dateLabelFromKey(dateStr) {
+  const date = new Date(`${dateStr}T00:00:00Z`);
+  const weekdays = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+  return `${weekdays[date.getUTCDay()]}, ngày ${date.getUTCDate()} tháng ${date.getUTCMonth() + 1}`;
+}
+
+function pickSuggestedSubject(state, today) {
+  const subjects = Array.isArray(state.subjects) ? state.subjects : [];
+  if (!subjects.length) return null;
+  const pending = globalThis.SoraNaturalLanguage.sortPendingTasks(
+    (state.tasks || []).filter((task) => !task.done),
+    today
+  );
+  for (const task of pending) {
+    const matched = findSubject(task, subjects);
+    if (matched) {
+      const reason = task.dueDate
+        ? (task.dueDate < today ? 'có việc quá hạn' : task.dueDate === today ? 'hạn hôm nay' : `hạn ${globalThis.SoraPersona.formatDisplayDate(task.dueDate)}`)
+        : 'đang có bài cần làm';
+      return { name: matched.name, reason };
+    }
+  }
+  const upcomingExams = (state.events || [])
+    .filter((ev) => (ev.category === 'exam' || ev.category === 'deadline') && ev.date && ev.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  for (const ev of upcomingExams) {
+    const matched = findSubject(ev, subjects);
+    if (matched) {
+      const kind = ev.category === 'exam' ? 'sắp thi' : 'sắp tới hạn';
+      return { name: matched.name, reason: `${kind} ${globalThis.SoraPersona.formatDisplayDate(ev.date)}` };
+    }
+  }
+  return null;
+}
+
+function buildDateAgendaMessage(targetDate, now, state) {
+  const today = dateKey(localDateParts(now));
+  const isTomorrow = targetDate === addDaysToDateKey(today, 1);
+  const events = (state.events || [])
+    .filter((event) => isEventOnDate(event, targetDate))
+    .sort((a, b) => a.start.localeCompare(b.start));
+  const tasks = globalThis.SoraNaturalLanguage.sortPendingTasks(
+    (state.tasks || []).filter((task) => !task.done && task.dueDate === targetDate),
+    today
+  );
+  const summary = [
+    events.length ? `${events.length} lịch` : '',
+    tasks.length ? `${tasks.length} việc tới hạn` : '',
+  ].filter(Boolean).join(' và ');
+
+  const lines = [
+    ...globalThis.SoraPersona.dateAgendaIntro(dateLabelFromKey(targetDate), summary, { isTomorrow }),
+  ];
+  if (events.length) {
+    lines.push('', `📅 Lịch (${events.length}):`);
+    events.slice(0, 12).forEach((event) => {
+      const location = event.location ? ` · ${event.location}` : '';
+      lines.push(`• ${event.start}–${event.end} ${event.title}${location}`);
+    });
+    if (events.length > 12) lines.push(`… và ${events.length - 12} lịch khác.`);
+  }
+  if (tasks.length) {
+    lines.push('', `📌 Việc tới hạn (${tasks.length}):`);
+    tasks.slice(0, 12).forEach((task) => lines.push(`• ${task.text}`));
+    if (tasks.length > 12) lines.push(`… và ${tasks.length - 12} việc khác.`);
+  }
+  return limitMessage(lines);
+}
+
+function buildWeekMessage(now, state, offsetDays = 0) {
+  const today = dateKey(localDateParts(now));
+  const startDate = addDaysToDateKey(today, offsetDays);
+  const endDate = addDaysToDateKey(startDate, 6);
+  const dayBlocks = [];
+  let totalEvents = 0;
+
+  for (let i = 0; i < 7; i += 1) {
+    const dStr = addDaysToDateKey(startDate, i);
+    const events = (state.events || [])
+      .filter((event) => isEventOnDate(event, dStr))
+      .sort((a, b) => a.start.localeCompare(b.start));
+    if (!events.length) continue;
+    totalEvents += events.length;
+    dayBlocks.push(`📅 ${dateLabelFromKey(dStr)}:`);
+    events.slice(0, 6).forEach((event) => {
+      const location = event.location ? ` · ${event.location}` : '';
+      dayBlocks.push(`• ${event.start}–${event.end} ${event.title}${location}`);
+    });
+    if (events.length > 6) dayBlocks.push(`• … và ${events.length - 6} lịch khác.`);
+  }
+
+  const rangeLabel = `${globalThis.SoraPersona.formatDisplayDate(startDate)} – ${globalThis.SoraPersona.formatDisplayDate(endDate)}`;
+  const lines = [...globalThis.SoraPersona.weekIntro(rangeLabel, totalEvents)];
+  if (dayBlocks.length) lines.push('', ...dayBlocks);
+  return limitMessage(lines);
+}
+
+function buildNextEventMessage(now, state) {
+  const parts = localDateParts(now);
+  const today = dateKey(parts);
+  const events = (state.events || [])
+    .filter((event) => isEventOnDate(event, today))
+    .sort((a, b) => a.start.localeCompare(b.start));
+
+  for (const event of events) {
+    const start = new Date(`${today}T${event.start}:00+07:00`);
+    const end = new Date(`${today}T${event.end}:00+07:00`);
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) continue;
+    if (now >= start && now < end) {
+      return globalThis.SoraPersona.nextEventReply(event, 0, { ongoing: true });
+    }
+    if (now < start) {
+      const minsLeft = Math.max(1, Math.ceil((start.getTime() - now.getTime()) / 60000));
+      return globalThis.SoraPersona.nextEventReply(event, minsLeft, { ongoing: false });
+    }
+  }
+  return globalThis.SoraPersona.nextEventReply(null, 0);
+}
+
+function buildFreeSlotsMessage(targetDate, now, state) {
+  const parts = localDateParts(now);
+  const today = dateKey(parts);
+  const nowMinutes = Number(parts.hour) * 60 + Number(parts.minute);
+  const dayEvents = (state.events || []).filter((event) => isEventOnDate(event, targetDate));
+  const slots = globalThis.SoraNaturalLanguage.findFreeSlotsForDate({
+    dateStr: targetDate,
+    events: dayEvents,
+    todayStr: today,
+    nowMinutes,
+    slotLen: 60,
+  });
+  const label = targetDate === today
+    ? 'hôm nay'
+    : targetDate === addDaysToDateKey(today, 1)
+      ? 'ngày mai'
+      : dateLabelFromKey(targetDate);
+  const suggested = pickSuggestedSubject(state, today);
+  return globalThis.SoraPersona.freeSlotsReply(label, slots, suggested);
+}
+
+function buildSubjectLinksMessage(query, state) {
+  const subjects = Array.isArray(state.subjects) ? state.subjects : [];
+  const matched = findSubject({ title: query }, subjects)
+    || subjects.find((subject) => {
+      const needle = foldForMatch(query);
+      if (!needle) return false;
+      const name = foldForMatch(subject && subject.name);
+      const code = foldForMatch(subject && subject.code);
+      return (name && (name.includes(needle) || needle.includes(name)))
+        || (code && (code.includes(needle) || needle.includes(code)));
+    });
+  if (!matched) return globalThis.SoraPersona.subjectNotFoundForLinks(query);
+  return globalThis.SoraPersona.subjectLinksReply(matched);
+}
+
+function buildDeadlinesMessage(now, state) {
+  const today = dateKey(localDateParts(now));
+  const pending = globalThis.SoraNaturalLanguage.sortPendingTasks(
+    (state.tasks || []).filter((task) => !task.done),
+    today
+  );
+  return limitMessage([globalThis.SoraPersona.deadlinesReply(pending, today)]);
+}
+
+function buildExamRadarMessage(now, state) {
+  const today = dateKey(localDateParts(now));
+  const exams = globalThis.SoraNaturalLanguage.collectUpcomingExams(state.events || [], today);
+  return limitMessage([globalThis.SoraPersona.examRadarReply(exams)]);
 }
 
 function buildAgendaMessage(now, state, includeAllTasks) {
@@ -987,7 +1510,8 @@ function buildAgendaMessage(now, state, includeAllTasks) {
     .filter((task) => !task.done)
     .filter((task) => includeAllTasks || (task.dueDate && task.dueDate <= today));
   const tasks = globalThis.SoraNaturalLanguage.sortPendingTasks(rawTasks, today);
-  if (!events.length && !tasks.length) return '';
+  const soonExams = globalThis.SoraNaturalLanguage.collectUpcomingExams(state.events || [], today, 7);
+  if (!events.length && !tasks.length && !soonExams.length) return '';
 
   const summary = [
     events.length ? `${events.length} lịch` : '',
@@ -1022,7 +1546,15 @@ function buildAgendaMessage(now, state, includeAllTasks) {
   } else {
     lines.push('• Chưa có việc nào cần xử lý.');
   }
-  lines.push('', globalThis.SoraPersona.agendaClosing(Boolean(events.length || tasks.length)));
+  if (soonExams.length) {
+    lines.push('', `🎯 Radar kỳ thi (7 ngày tới — ${soonExams.length} môn):`);
+    soonExams.slice(0, 4).forEach((exam) => {
+      const countdown = globalThis.SoraPersona.formatExamCountdown(exam.daysLeft);
+      const loc = exam.location ? ` · ${exam.location}` : '';
+      lines.push(`• ${exam.title} — ${countdown} (${globalThis.SoraPersona.formatDisplayDate(exam.date)} ${exam.start}${loc})`);
+    });
+  }
+  lines.push('', globalThis.SoraPersona.agendaClosing(Boolean(events.length || tasks.length || soonExams.length)));
   return limitMessage(lines);
 }
 
@@ -1278,29 +1810,95 @@ async function handleAuthorizedUpdate(update, row, state, env) {
   const message = update.message;
   if (!message || message.chat?.type !== 'private' || String(message.chat.id) !== state.chatId) return;
   if (update.update_id <= Number(row.last_update_id || 0)) return;
+
+  const persona = globalThis.SoraPersona;
+  const now = Date.now();
+  const imageDescriptor = extractImageDescriptor(message);
+  if (imageDescriptor) {
+    delete state.pendingNaturalRequest;
+    let photoReply = '';
+    if (imageDescriptor.tooLarge) {
+      photoReply = persona.photoTooLarge();
+    } else {
+      await telegramCall(state.botToken, 'sendChatAction', { chat_id: state.chatId, action: 'typing' });
+      const downloaded = await downloadTelegramImage(state.botToken, imageDescriptor);
+      if (downloaded && downloaded.tooLarge) {
+        photoReply = persona.photoTooLarge();
+      } else if (!downloaded) {
+        photoReply = persona.photoReadFailed();
+      } else {
+        const extracted = await extractExamsFromImage(downloaded, imageDescriptor.caption, env, new Date(now));
+        if (!extracted.ok) {
+          photoReply = extracted.unavailable ? persona.photoAiUnavailable() : persona.photoReadFailed();
+        } else {
+          const today = dateKey(localDateParts(new Date(now)));
+          const { added, skipped, conflicts } = normalizeExtractedExams(extracted.payload, {
+            now: new Date(now),
+            subjects: state.subjects || [],
+            existingEvents: state.events || [],
+            nowMs: now,
+          });
+          if (!added.length && !skipped) {
+            photoReply = persona.photoNoExamsFound();
+          } else {
+            if (added.length) {
+              if (!Array.isArray(state.events)) state.events = [];
+              state.events.push(...added);
+              state.lastPhotoBatch = {
+                ids: added.map((ev) => ev.id),
+                expiresAt: now + 10 * 60 * 1000,
+              };
+            }
+            photoReply = persona.examsAddedFromPhoto({ added, skipped, conflicts, today });
+          }
+        }
+      }
+    }
+    await saveWebhookUpdate(env, state, update.update_id);
+    if (!(await sendMessage(state.botToken, state.chatId, photoReply))) {
+      throw new Error('Telegram send failed.');
+    }
+    return;
+  }
+
   const parsed = parseCommand(message.text);
   if (!parsed) return;
 
   let response = [];
-  const persona = globalThis.SoraPersona;
-  const now = Date.now();
   let messageText = parsed.argument;
   let cancelledPendingRequest = false;
+  let undoPhotoCount = 0;
   if (parsed.command !== 'message') {
     delete state.pendingNaturalRequest;
   } else {
     const pending = state.pendingNaturalRequest;
     delete state.pendingNaturalRequest;
+    const isCancelPhrase = /^(?:hủy|huy|thôi|thoi|bỏ qua|bo qua|xóa vừa rồi|xoa vua roi|nhầm rồi|nham roi)[.! ]*$/i.test(messageText);
     if (
       pending
       && typeof pending.text === 'string'
       && Number(pending.expiresAt) > now
     ) {
-      if (/^(?:hủy|huy|thôi|thoi|bỏ qua|bo qua)[.! ]*$/i.test(messageText)) {
+      if (isCancelPhrase) {
         cancelledPendingRequest = true;
       } else if (shouldMergePending(parseNaturalMessage(messageText, new Date(now)))) {
         messageText = `${pending.text} ${messageText}`.trim();
       }
+    } else if (
+      isCancelPhrase
+      && state.lastPhotoBatch
+      && Array.isArray(state.lastPhotoBatch.ids)
+      && Number(state.lastPhotoBatch.expiresAt) > now
+    ) {
+      const idSet = new Set(state.lastPhotoBatch.ids);
+      const before = (state.events || []).length;
+      state.events = (state.events || []).filter((ev) => !idSet.has(ev.id));
+      undoPhotoCount = before - state.events.length;
+      if (undoPhotoCount > 0) {
+        if (!Array.isArray(state.tombstones)) state.tombstones = [];
+        idSet.forEach((id) => state.tombstones.push({ type: 'events', id, updatedAt: now }));
+      }
+      delete state.lastPhotoBatch;
     }
   }
   if (parsed.command === '/start' || parsed.command === '/help') {
@@ -1354,6 +1952,8 @@ async function handleAuthorizedUpdate(update, row, state, env) {
       }[event.error] || 'eventUsage';
       response = [persona.validationError(errorKey)];
     } else {
+      const sameDayEvents = (state.events || []).filter((ev) => isEventOnDate(ev, event.date));
+      const conflicts = globalThis.SoraNaturalLanguage.findEventConflicts(event, sameDayEvents);
       const newEvent = {
         ...event,
         id: crypto.randomUUID(),
@@ -1367,13 +1967,17 @@ async function handleAuthorizedUpdate(update, row, state, env) {
         updatedAt: now,
       };
       state.events.push(newEvent);
-      response = [persona.eventAdded(newEvent, update.update_id)];
+      response = [persona.eventAdded(newEvent, update.update_id, conflicts)];
     }
   } else if (parsed.command === 'message') {
-    const natural = cancelledPendingRequest
-      ? { intent: 'cancel' }
-      : parseNaturalMessage(messageText, new Date(now));
-    if (natural.intent === 'cancel') {
+    const natural = undoPhotoCount > 0
+      ? { intent: 'undoPhoto', count: undoPhotoCount }
+      : cancelledPendingRequest
+        ? { intent: 'cancel' }
+        : parseNaturalMessage(messageText, new Date(now));
+    if (natural.intent === 'undoPhoto') {
+      response = [persona.photoUndoDone(natural.count)];
+    } else if (natural.intent === 'cancel') {
       response = [persona.cancelled()];
     } else if (natural.intent === 'note') {
       response = [persona.cloudNoteUnavailable()];
@@ -1449,6 +2053,8 @@ async function handleAuthorizedUpdate(update, row, state, env) {
               : 'tên lịch';
         response = [persona.missingEventDetail(missing)];
       } else {
+        const sameDayEvents = (state.events || []).filter((ev) => isEventOnDate(ev, natural.date));
+        const conflicts = globalThis.SoraNaturalLanguage.findEventConflicts(natural, sameDayEvents);
         const newEvent = {
           id: crypto.randomUUID(),
           title: natural.title,
@@ -1466,11 +2072,27 @@ async function handleAuthorizedUpdate(update, row, state, env) {
           updatedAt: now,
         };
         state.events.push(newEvent);
-        response = [persona.eventAdded(newEvent, update.update_id)];
+        response = [persona.eventAdded(newEvent, update.update_id, conflicts)];
       }
     } else if (natural.intent === 'today') {
       response = buildTodayMessages(new Date(now), state, true);
       if (!response.length) response = [persona.emptyAgenda()];
+    } else if (natural.intent === 'scheduleDate') {
+      response = [buildDateAgendaMessage(natural.date, new Date(now), state)];
+    } else if (natural.intent === 'week') {
+      response = [buildWeekMessage(new Date(now), state, natural.offsetDays || 0)];
+    } else if (natural.intent === 'nextEvent') {
+      response = [buildNextEventMessage(new Date(now), state)];
+    } else if (natural.intent === 'freeSlots') {
+      response = natural.error === 'date'
+        ? [persona.validationError('date')]
+        : [buildFreeSlotsMessage(natural.date, new Date(now), state)];
+    } else if (natural.intent === 'subjectLinks') {
+      response = [buildSubjectLinksMessage(natural.query, state)];
+    } else if (natural.intent === 'deadlines') {
+      response = [buildDeadlinesMessage(new Date(now), state)];
+    } else if (natural.intent === 'exams') {
+      response = [buildExamRadarMessage(new Date(now), state)];
     } else if (natural.intent === 'completedToday') {
       response = [buildEveningDigest(new Date(now), state) || persona.emptyCompletedToday()];
     } else if (natural.intent === 'help') {
@@ -1696,19 +2318,76 @@ async function sendDigest(env, kind, now) {
   }
 }
 
+async function sendUpcomingReminders(env, now = new Date()) {
+  const { row, state } = await loadState(env);
+  if (!row || !state?.botToken || !state?.chatId) return 0;
+  const parts = localDateParts(now);
+  const today = dateKey(parts);
+  const todaySuffix = `_${today}`;
+  const rawSent = state.sentReminders && typeof state.sentReminders === 'object' ? state.sentReminders : {};
+  const sentReminders = {};
+  let pruned = false;
+  for (const [key, val] of Object.entries(rawSent)) {
+    if (key.endsWith(todaySuffix) && val) sentReminders[key] = true;
+    else pruned = true;
+  }
+
+  const persona = globalThis.SoraPersona;
+  const events = (state.events || [])
+    .filter((event) => isEventOnDate(event, today))
+    .sort((a, b) => a.start.localeCompare(b.start));
+  let sentCount = 0;
+
+  for (const event of events) {
+    const start = new Date(`${today}T${event.start}:00+07:00`);
+    if (!Number.isFinite(start.getTime())) continue;
+    const diffMs = start.getTime() - now.getTime();
+    if (diffMs <= 0 || diffMs > 30 * 60000) continue;
+    const key = `${event.id}${todaySuffix}`;
+    if (sentReminders[key]) continue;
+    const minsLeft = Math.max(1, Math.round(diffMs / 60000));
+    const text = event.source === 'ics'
+      ? persona.classReminder(event, minsLeft)
+      : persona.eventReminder(event, minsLeft);
+    if (await sendMessage(state.botToken, state.chatId, text)) {
+      sentReminders[key] = true;
+      sentCount += 1;
+    }
+  }
+
+  if (sentCount > 0 || (pruned && Object.keys(rawSent).length > 0)) {
+    state.sentReminders = sentReminders;
+    const sealed = await encryptPayload(state, env);
+    await env.DB.prepare(
+      'UPDATE bot_state SET ciphertext = ?, nonce = ?, updated_at = ? WHERE id = 1'
+    ).bind(sealed.ciphertext, sealed.nonce, Date.now()).run();
+  }
+  return sentCount;
+}
+
 export async function runScheduled(env, now = new Date()) {
   const parts = localDateParts(now);
   const minute = Number(parts.hour) * 60 + Number(parts.minute);
   if (minute >= 0 && minute < 90) await sendDigest(env, 'midnight', now);
   if (minute >= 330 && minute < 450) await sendDigest(env, 'morning', now);
+  await sendUpcomingReminders(env, now);
 }
 
 export const testUtils = {
   buildAgendaMessage,
+  buildDateAgendaMessage,
+  buildDeadlinesMessage,
   buildEveningDigest,
+  buildExamRadarMessage,
+  buildFreeSlotsMessage,
   buildMidnightDigest,
+  buildNextEventMessage,
   buildResourcesMessage,
+  buildSubjectLinksMessage,
   buildTodayMessages,
+  buildWeekMessage,
+  extractImageDescriptor,
+  extractJsonPayload,
   handleAuthorizedUpdate,
   cleanEvents,
   cleanSubjects,
@@ -1718,13 +2397,16 @@ export const testUtils = {
   encryptPayload,
   localDateParts,
   mergeSnapshots,
+  normalizeExtractedExams,
   parseCommand,
   parseEventInput,
   parseEventDate,
   parseEventTime,
+  parseExamDateWithRollover,
   parseNaturalMessage,
   runScheduled,
   sanitizeSnapshot,
+  sendUpcomingReminders,
   helpMessage,
 };
 

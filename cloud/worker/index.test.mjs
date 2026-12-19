@@ -826,3 +826,398 @@ test('morning 05:30 digest includes all pending tasks prioritized and matches co
     globalThis.fetch = originalFetch;
   }
 });
+
+test('natural queries classify specific dates, week view, next class, free slots, subject links, and deadlines', () => {
+  const now = new Date('2026-12-15T09:00:00+07:00');
+  assert.deepEqual(testUtils.parseNaturalMessage('Ngày mai có gì vậy em?', now), {
+    intent: 'scheduleDate',
+    date: '2026-12-16',
+  });
+  assert.deepEqual(testUtils.parseNaturalMessage('Thứ 6 học gì?', now), {
+    intent: 'scheduleDate',
+    date: '2026-12-18',
+  });
+  assert.deepEqual(testUtils.parseNaturalMessage('Tuần này có lịch gì?', now), {
+    intent: 'week',
+    offsetDays: 0,
+  });
+  assert.deepEqual(testUtils.parseNaturalMessage('Lịch tuần tới thế nào?', now), {
+    intent: 'week',
+    offsetDays: 7,
+  });
+  assert.deepEqual(testUtils.parseNaturalMessage('Tiết tiếp theo học phòng nào?', now), {
+    intent: 'nextEvent',
+  });
+  assert.deepEqual(testUtils.parseNaturalMessage('Hôm nay rảnh lúc nào?', now), {
+    intent: 'freeSlots',
+    date: '2026-12-15',
+    error: '',
+  });
+  assert.deepEqual(testUtils.parseNaturalMessage('Gợi ý giờ tự học ngày mai đi em', now), {
+    intent: 'freeSlots',
+    date: '2026-12-16',
+    error: '',
+  });
+  assert.deepEqual(testUtils.parseNaturalMessage('Lấy link môn NMLT giúp anh', now), {
+    intent: 'subjectLinks',
+    query: 'NMLT',
+  });
+  assert.deepEqual(testUtils.parseNaturalMessage('Còn việc gì chưa làm?', now), {
+    intent: 'deadlines',
+  });
+});
+
+test('cloud bot answers smart schedule queries and warns on overlapping events', async () => {
+  const originalFetch = globalThis.fetch;
+  const sentMessages = [];
+  globalThis.fetch = async (_url, options) => {
+    sentMessages.push(JSON.parse(options.body).text);
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+  const env = {
+    DATA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+    DB: { prepare: () => ({ bind: () => ({ run: async () => {} }) }) },
+  };
+  const now = new Date();
+  const parts = testUtils.localDateParts(now);
+  const today = `${parts.year}-${parts.month}-${parts.day}`;
+  const tomorrowDate = new Date(`${today}T00:00:00Z`);
+  tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
+  const tomorrow = tomorrowDate.toISOString().slice(0, 10);
+
+  const state = {
+    botToken: '123456:example_bot_token',
+    chatId: '123456789',
+    events: [
+      {
+        id: 'ev-tom',
+        title: 'Nhập môn lập trình',
+        date: tomorrow,
+        start: '08:00',
+        end: '10:00',
+        location: 'Tòa E',
+        source: 'ics',
+      },
+    ],
+    tasks: [
+      { id: 't-1', text: 'NMLT ôn vòng lặp', done: false, dueDate: tomorrow, diff: 4 },
+    ],
+    subjects: [
+      {
+        id: 's-1',
+        name: 'Nhập môn lập trình',
+        code: 'IT001',
+        links: [
+          { label: 'Courses UIT', url: 'https://courses.uit.edu.vn/course/search.php?q=IT001' },
+          { label: 'NotebookLM', url: 'https://notebooklm.google.com' },
+        ],
+      },
+    ],
+    tombstones: [],
+  };
+  const row = { last_update_id: 0 };
+  const update = (update_id, text) => ({
+    update_id,
+    message: { chat: { type: 'private', id: 123456789 }, text },
+  });
+
+  try {
+    await testUtils.handleAuthorizedUpdate(update(1, 'Ngày mai có gì vậy em?'), row, state, env);
+    await testUtils.handleAuthorizedUpdate(update(2, 'Lấy link môn NMLT giúp anh'), row, state, env);
+    await testUtils.handleAuthorizedUpdate(update(3, 'Ngày mai rảnh lúc nào?'), row, state, env);
+    await testUtils.handleAuthorizedUpdate(update(4, 'Còn việc gì chưa làm?'), row, state, env);
+    await testUtils.handleAuthorizedUpdate(update(5, 'Tuần này có lịch gì?'), row, state, env);
+    await testUtils.handleAuthorizedUpdate(
+      update(6, 'Sora thêm lịch họp nhóm ngày mai 9h đến 11h ở thư viện'),
+      row,
+      state,
+      env
+    );
+
+    assert.match(sentMessages[0], /ngày mai/);
+    assert.match(sentMessages[0], /Nhập môn lập trình/);
+    assert.match(sentMessages[0], /Tòa E/);
+
+    assert.match(sentMessages[1], /Nhập môn lập trình/);
+    assert.match(sentMessages[1], /courses\.uit\.edu\.vn/);
+    assert.match(sentMessages[1], /notebooklm\.google\.com/);
+
+    assert.match(sentMessages[2], /10:15–22:00/);
+    assert.match(sentMessages[2], /Nhập môn lập trình/);
+
+    assert.match(sentMessages[3], /NMLT ôn vòng lặp/);
+    assert.match(sentMessages[4], /Nhập môn lập trình/);
+
+    assert.equal(state.events.length, 2);
+    assert.match(sentMessages[5], /họp nhóm/);
+    assert.match(sentMessages[5], /trùng với 08:00–10:00 Nhập môn lập trình/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('cloud cron sends 24/7 pre-class and pre-event reminders once within 30 minutes and prunes stale keys', async () => {
+  const originalFetch = globalThis.fetch;
+  const sentMessages = [];
+  globalThis.fetch = async (_url, options) => {
+    sentMessages.push(JSON.parse(options.body).text);
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+
+  const key = Buffer.alloc(32, 13).toString('base64');
+  const initialState = {
+    botToken: '123456:example_bot_token',
+    chatId: '123456789',
+    events: [
+      {
+        id: 'class-8h',
+        date: '2026-12-16',
+        title: 'Nhập môn lập trình',
+        start: '08:00',
+        end: '10:00',
+        location: 'Tòa E',
+        source: 'ics',
+      },
+      {
+        id: 'meet-815',
+        date: '2026-12-16',
+        title: 'Họp nhóm đồ án',
+        start: '08:15',
+        end: '09:00',
+        location: 'Thư viện',
+        source: 'manual',
+      },
+      {
+        id: 'later-14h',
+        date: '2026-12-16',
+        title: 'Tự học CTDL',
+        start: '14:00',
+        end: '16:00',
+        source: 'manual',
+      },
+    ],
+    tasks: [],
+    subjects: [],
+    sentReminders: { 'old-event_2026-12-15': true },
+  };
+  const sealed = await testUtils.encryptPayload(initialState, { DATA_ENCRYPTION_KEY: key });
+  const storedRow = {
+    id: 1,
+    ciphertext: sealed.ciphertext,
+    nonce: sealed.nonce,
+    morning_sent_date: '2026-12-16',
+    evening_sent_date: '2026-12-16',
+    last_update_id: 0,
+  };
+  const env = {
+    DATA_ENCRYPTION_KEY: key,
+    DB: {
+      prepare: (sql) => ({
+        first: async () => storedRow,
+        bind: (...args) => ({
+          run: async () => {
+            if (sql.includes('SET ciphertext = ?')) {
+              storedRow.ciphertext = args[0];
+              storedRow.nonce = args[1];
+            }
+          },
+        }),
+      }),
+    },
+  };
+
+  try {
+    await testUtils.runScheduled(env, new Date('2026-12-16T07:45:00+07:00'));
+    assert.equal(sentMessages.length, 2);
+    assert.match(sentMessages[0], /15 phút nữa \(08:00\)/);
+    assert.match(sentMessages[0], /Nhập môn lập trình ở Tòa E/);
+    assert.match(sentMessages[1], /30 phút nữa \(08:15\)/);
+    assert.match(sentMessages[1], /Họp nhóm đồ án ở Thư viện/);
+
+    // Second cron tick 5 minutes later must NOT re-send the same reminders
+    await testUtils.runScheduled(env, new Date('2026-12-16T07:50:00+07:00'));
+    assert.equal(sentMessages.length, 2);
+
+    // Encrypted state should keep today's keys and drop stale yesterday keys
+    const decrypted = await testUtils.decryptPayload(storedRow, env);
+    assert.equal(decrypted.sentReminders['class-8h_2026-12-16'], true);
+    assert.equal(decrypted.sentReminders['meet-815_2026-12-16'], true);
+    assert.equal('old-event_2026-12-15' in decrypted.sentReminders, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('exam photo normalizer handles Vietnamese dates, year rollover, shifts, subject matching, and deduplication', () => {
+  const now = new Date('2026-12-19T10:00:00+07:00');
+  const subjects = [
+    { id: 's-nmlt', name: 'Nhập môn lập trình', code: 'IT001', links: [] },
+  ];
+  const existingEvents = [
+    {
+      id: 'existing-1',
+      title: 'Thi IT001 - Nhập môn lập trình',
+      date: '2026-12-28',
+      start: '07:30',
+      end: '09:00',
+      location: 'E3.4',
+      category: 'exam',
+    },
+    {
+      id: 'existing-class',
+      title: 'Học bù CTDL',
+      date: '2027-01-05',
+      start: '13:00',
+      end: '15:00',
+      location: 'C205',
+      category: 'school',
+    },
+  ];
+  const raw = testUtils.extractJsonPayload('```json\n{"exams":[{"title":"Nhập môn lập trình","subjectCode":"IT001","date":"28/12","shift":"Ca 1","location":"E3.4"},{"title":"Cấu trúc dữ liệu","subjectCode":"IT003","date":"05/01","shift":"Ca 3","location":"B3.12"}]}\n```');
+  const { added, skipped, conflicts } = testUtils.normalizeExtractedExams(raw, {
+    now,
+    subjects,
+    existingEvents,
+    nowMs: now.getTime(),
+  });
+
+  assert.equal(skipped, 1);
+  assert.equal(added.length, 1);
+  assert.equal(added[0].title, 'Thi IT003 - Cấu trúc dữ liệu');
+  assert.equal(added[0].date, '2027-01-05');
+  assert.equal(added[0].start, '13:30');
+  assert.equal(added[0].end, '15:00');
+  assert.equal(added[0].location, 'B3.12');
+  assert.equal(added[0].category, 'exam');
+  assert.equal(added[0].color, 'ev-red');
+  assert.equal(added[0].source, 'photo');
+  assert.equal(conflicts.length, 1);
+  assert.equal(conflicts[0].id, 'existing-class');
+});
+
+test('cloud bot scans an exam photo via Workers AI, updates radar, answers exam queries, and supports 10-min undo', async () => {
+  const originalFetch = globalThis.fetch;
+  const sentMessages = [];
+  const fakeJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+
+  globalThis.fetch = async (url, options) => {
+    const target = String(url);
+    if (target.endsWith('/sendChatAction')) {
+      return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
+    }
+    if (target.endsWith('/getFile')) {
+      return new Response(JSON.stringify({ ok: true, result: { file_path: 'photos/exam_1.jpg' } }), { status: 200 });
+    }
+    if (target.includes('/file/bot') && target.endsWith('photos/exam_1.jpg')) {
+      return new Response(fakeJpeg, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+    }
+    if (target.endsWith('/sendMessage')) {
+      sentMessages.push(JSON.parse(options.body).text);
+      return new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 });
+    }
+    throw new Error(`Unexpected fetch: ${target}`);
+  };
+
+  const now = new Date();
+  const parts = testUtils.localDateParts(now);
+  const today = `${parts.year}-${parts.month}-${parts.day}`;
+  const in3Days = new Date(`${today}T00:00:00Z`);
+  in3Days.setUTCDate(in3Days.getUTCDate() + 3);
+  const examDate = in3Days.toISOString().slice(0, 10);
+
+  let aiCalledModel = '';
+  const env = {
+    DATA_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString('base64'),
+    DB: { prepare: () => ({ bind: () => ({ run: async () => {} }) }) },
+    AI: {
+      run: async (model) => {
+        aiCalledModel = model;
+        return {
+          response: JSON.stringify({
+            exams: [
+              {
+                title: 'Nhập môn lập trình',
+                subjectCode: 'IT001',
+                date: examDate,
+                start: '07:30',
+                end: '09:00',
+                location: 'E3.4',
+              },
+            ],
+          }),
+        };
+      },
+    },
+  };
+  const state = {
+    botToken: '123456:example_bot_token',
+    chatId: '123456789',
+    events: [],
+    tasks: [],
+    subjects: [{ id: 's-1', name: 'Nhập môn lập trình', code: 'IT001', links: [] }],
+    tombstones: [],
+  };
+  const row = { last_update_id: 0 };
+
+  try {
+    // 1. User sends an exam screenshot photo
+    await testUtils.handleAuthorizedUpdate(
+      {
+        update_id: 1,
+        message: {
+          chat: { type: 'private', id: 123456789 },
+          caption: 'lịch thi cuối kỳ',
+          photo: [
+            { file_id: 'small-id', file_size: 1000 },
+            { file_id: 'large-id', file_size: 20000 },
+          ],
+        },
+      },
+      row,
+      state,
+      env
+    );
+    assert.equal(aiCalledModel, '@cf/mistralai/mistral-small-3.1-24b-instruct');
+    assert.equal(state.events.length, 1);
+    assert.equal(state.events[0].category, 'exam');
+    assert.equal(state.events[0].subjectId, 's-1');
+    assert.equal(state.events[0].location, 'E3.4');
+    assert.match(sentMessages[0], /Nhập môn lập trình/);
+    assert.match(sentMessages[0], /E3\.4/);
+    assert.match(sentMessages[0], /còn 3 ngày/);
+
+    // 2. User asks Sora for Exam Radar
+    await testUtils.handleAuthorizedUpdate(
+      {
+        update_id: 2,
+        message: { chat: { type: 'private', id: 123456789 }, text: 'Còn mấy ngày nữa thi vậy em?' },
+      },
+      row,
+      state,
+      env
+    );
+    assert.match(sentMessages[1], /Radar kỳ thi/);
+    assert.match(sentMessages[1], /còn 3 ngày/);
+    assert.match(sentMessages[1], /Nhập môn lập trình/);
+
+    // 3. Today's agenda briefing also includes 7-day exam alert
+    const todayMessages = testUtils.buildTodayMessages(now, state, true);
+    assert.match(todayMessages[0], /Radar kỳ thi \(7 ngày tới/);
+
+    // 4. User cancels within 10 minutes -> undoes the photo-imported exams + records tombstone
+    await testUtils.handleAuthorizedUpdate(
+      {
+        update_id: 3,
+        message: { chat: { type: 'private', id: 123456789 }, text: 'hủy' },
+      },
+      row,
+      state,
+      env
+    );
+    assert.equal(state.events.length, 0);
+    assert.equal(state.tombstones.length, 1);
+    assert.match(sentMessages[2], /gỡ 1 lịch thi vừa quét từ ảnh/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

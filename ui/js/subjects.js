@@ -77,7 +77,11 @@ const SubjectsModule = {
   startStudyByEvent(ev) {
     if (!ev) return;
     const titleLower = (ev.title || '').toLowerCase();
-    const subj = State.subjects.find(
+    const subj = (
+      globalThis.SoraNaturalLanguage
+      && typeof globalThis.SoraNaturalLanguage.findSubjectForRecord === 'function'
+      && globalThis.SoraNaturalLanguage.findSubjectForRecord(ev, State.subjects)
+    ) || State.subjects.find(
       (s) =>
         (ev.subjectCode && s.code && s.code.toLowerCase() === ev.subjectCode.toLowerCase()) ||
         (ev.subjectName && s.name.toLowerCase() === ev.subjectName.toLowerCase()) ||
