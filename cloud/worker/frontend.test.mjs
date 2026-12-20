@@ -1468,10 +1468,18 @@ test('v3.0 Three.js bundle constructs 3D Dorm room, sky system, and articulated 
   for (const f of requiredFiles) {
     assert.equal(fs.existsSync(f), true, `Missing v3.0 3D file: ${f}`);
   }
+  for (const facePng of [
+    'ui/images/chibi/faces/face-idle.png',
+    'ui/images/chibi/faces/face-blink.png',
+    'ui/images/chibi/faces/face-smile.png',
+    'ui/images/chibi/faces/face-flustered.png',
+  ]) {
+    assert.equal(fs.existsSync(facePng), true, `Missing manga face decal PNG: ${facePng}`);
+  }
 
   const html = fs.readFileSync('ui/index.html', 'utf8');
   assert.doesNotMatch(html, /unpkg\.com\/three|cdn\.jsdelivr\.net\/npm\/three|cdnjs\.cloudflare\.com\/ajax\/libs\/three/i);
-  for (const id of ['sora-3d-container', 'sora-3d-canvas', 'dorm3d-speech-anchor', 'dorm3d-hover-tip', 'dorm3d-vision-pins', 'dorm-phase-pill']) {
+  for (const id of ['sora-3d-container', 'sora-3d-canvas', 'dorm3d-speech-anchor', 'dorm3d-hover-tip', 'dorm3d-vision-pins', 'dorm-phase-pill', 'sora-bubble-action']) {
     assert.match(html, new RegExp(`id="${id}"`), `Missing #${id} in ui/index.html`);
   }
 
@@ -1523,6 +1531,8 @@ test('v3.0 Three.js bundle constructs 3D Dorm room, sky system, and articulated 
       }
     });
 
+    const hasSkyDome = Boolean(scene.getObjectByName('dorm_sky_dome_360'));
+
     for (const mode of ['idle', 'walk', 'sit_study', 'react_pat', 'react_flustered']) {
       chibi.update(0.016, { mode, lookYaw: 0.2 });
     }
@@ -1536,6 +1546,7 @@ test('v3.0 Three.js bundle constructs 3D Dorm room, sky system, and articulated 
       revision: THREE.REVISION,
       hasOrbitControls: typeof THREE.OrbitControls === 'function',
       hasOutlineEffect: typeof THREE.OutlineEffect === 'function',
+      hasSkyDome,
       interactables: Object.keys(room.interactableGroups).sort(),
       headMeshes,
       bodyMeshes,
@@ -1546,11 +1557,75 @@ test('v3.0 Three.js bundle constructs 3D Dorm room, sky system, and articulated 
 
   assert.equal(sandbox.verify3d.hasOrbitControls, true);
   assert.equal(sandbox.verify3d.hasOutlineEffect, true);
+  assert.equal(sandbox.verify3d.hasSkyDome, true);
   assert.deepEqual(
     [...sandbox.verify3d.interactables],
     ['bookshelf', 'calendar', 'chair', 'clock', 'desk', 'device', 'lamp']
   );
-  assert.ok(sandbox.verify3d.headMeshes >= 20, 'Expected detailed multi-layer sculpted head/hair meshes');
+  assert.ok(sandbox.verify3d.headMeshes >= 15, 'Expected sculpted Kashikaze bob hair & face meshes');
   assert.ok(sandbox.verify3d.bodyMeshes >= 25, 'Expected detailed articulated cardigan/skirt/limb meshes');
   assert.equal(sandbox.verify3d.finalExpr, 'flustered');
+});
+
+test('v3.0 Sora-Ayaka persona, compact Manga bubble summarizer, and 5-9s auto-dismiss timer', () => {
+  let scheduledMs = 0;
+  let scheduledCb = null;
+  const bubbleClasses = new Set();
+  const els = {
+    'sora-speech-bubble': {
+      dataset: {},
+      classList: {
+        add: (c) => bubbleClasses.add(c),
+        remove: (c) => bubbleClasses.delete(c),
+        contains: (c) => bubbleClasses.has(c),
+      },
+    },
+    'sora-bubble-vi': { textContent: '' },
+    'sora-bubble-ja': { textContent: '', hidden: true },
+    'sora-bubble-action': { textContent: '', hidden: true, dataset: {} },
+  };
+  const sandbox = {
+    Date,
+    Math,
+    Set,
+    Map,
+    setTimeout: (cb, ms) => { scheduledCb = cb; scheduledMs = ms; return 42; },
+    clearTimeout: () => {},
+    document: { getElementById: (id) => els[id] || null },
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+  };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync('ui/js/sora-persona.js', 'utf8'), sandbox);
+  vm.runInContext(fs.readFileSync('ui/js/sora-lobby.js', 'utf8'), sandbox);
+  vm.runInContext('this.persona = SoraPersona; this.lobby = SoraLobby;', sandbox);
+
+  // 1. Persona speaks faithfully as Honda Sora (tớ) to Sakurai Ayaka (Ayaka / cậu)
+  assert.match(sandbox.persona.greeting(), /Ayaka|tớ|cậu/i);
+  assert.doesNotMatch(sandbox.persona.greeting(), /\banh\b|\bem\b/i);
+  assert.match(sandbox.persona.lobbyPatLine(1), /Ayaka|tớ|cậu/i);
+  assert.doesNotMatch(sandbox.persona.lobbyPatLine(1), /\banh\b|\bem\b/i);
+
+  // 2. Short reply stays untouched and auto-dismisses in ~5.8s
+  sandbox.lobby.showSpeech('Được thôi, Ayaka.', { summarize: true });
+  assert.equal(els['sora-bubble-vi'].textContent, 'Được thôi, Ayaka.');
+  assert.equal(els['sora-bubble-action'].hidden, true);
+  assert.equal(bubbleClasses.has('visible'), true);
+  assert.ok(scheduledMs >= 5000 && scheduledMs <= 7000);
+  scheduledCb();
+  assert.equal(bubbleClasses.has('visible'), false);
+
+  // 3. Multi-line schedule reply summarizes cleanly for Manga bubble + exposes Calendar action chip
+  const longAgenda = [
+    'Lịch hôm nay của Ayaka đây:',
+    '• 07:30–09:30 — Giải tích · 📍 B1.04',
+    '• 13:30–15:30 — Nhập môn lập trình · 📍 C202',
+    '• 19:00–21:00 — Hóa học · 📍 B3.12',
+    '📌 Còn 4 việc chưa hoàn thành.',
+  ].join('\n');
+  sandbox.lobby.showSpeech(longAgenda, { summarize: true });
+  assert.ok(els['sora-bubble-vi'].textContent.length <= 140);
+  assert.equal(els['sora-bubble-action'].hidden, false);
+  assert.equal(els['sora-bubble-action'].dataset.action, 'calendar');
+  assert.ok(scheduledMs >= 7500 && scheduledMs <= 10000);
 });

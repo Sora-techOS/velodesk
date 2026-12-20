@@ -104,36 +104,36 @@ const SoraDorm3D = {
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       if (THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.06;
+      renderer.toneMappingExposure = 0.96;
 
       this.renderer = renderer;
       this.canvas = canvas;
       this.container = container;
       this.outlineEffect = typeof THREE.OutlineEffect === 'function'
         ? new THREE.OutlineEffect(renderer, {
-            defaultThickness: 0.0028,
-            defaultColor: [0.22, 0.14, 0.18],
-            defaultAlpha: 0.88,
+            defaultThickness: 0.0014,
+            defaultColor: [0.24, 0.17, 0.20],
+            defaultAlpha: 0.78,
             defaultKeepAlive: true,
           })
         : null;
 
-      // Scene & Honkai 3/4 Isometric Camera
+      // Scene & Closer Honkai 3/4 Isometric Diorama Camera (far=120 for 360° Sky Dome)
       const scene = new THREE.Scene();
       this.scene = scene;
 
-      const camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.1, 60);
-      camera.position.set(5.6, 4.85, 6.15);
+      const camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.1, 120);
+      camera.position.set(4.85, 4.15, 5.25);
       this.camera = camera;
 
       // OrbitControls: smooth 3/4 orbit bounded cleanly to front-right cutaway quadrant
       const controls = new THREE.OrbitControls(camera, canvas);
-      controls.target.set(-0.08, 0.96, -0.32);
+      controls.target.set(-0.08, 0.92, -0.32);
       controls.enableDamping = true;
       controls.dampingFactor = 0.075;
       controls.enablePan = false;
-      controls.minDistance = 4.3;
-      controls.maxDistance = 11.6;
+      controls.minDistance = 3.3;
+      controls.maxDistance = 10.2;
       controls.minPolarAngle = 0.44;
       controls.maxPolarAngle = 1.30;
       controls.minAzimuthAngle = -0.14;
@@ -149,9 +149,9 @@ const SoraDorm3D = {
       controls.update();
       this.controls = controls;
 
-      // Shared 4-band anime cel-shading gradient map
+      // Shared 4-band anime cel-shading gradient map (richer warm shadows, zero blown-out white)
       const gradientMap = globalThis.SoraDormTextures
-        ? globalThis.SoraDormTextures.createToonGradientMap(THREE, [118, 175, 226, 255])
+        ? globalThis.SoraDormTextures.createToonGradientMap(THREE, [94, 154, 212, 248])
         : null;
 
       // Build Room, Sky/Lighting, and High-Craft 3D Chibi Sora
@@ -454,22 +454,25 @@ const SoraDorm3D = {
 
   applyHoverHighlight(group) {
     this.hoveredMeshes = [];
+    const seenMaterials = new Set();
     group.traverse((obj) => {
       if (obj.isMesh && obj.material && obj.material.emissive && !obj.material.userData._skipHoverEmissive) {
-        obj.userData._origEmissiveHex = obj.material.emissive.getHex();
-        obj.userData._origEmissiveInt = obj.material.emissiveIntensity ?? 0;
-        obj.material.emissive.setHex(0x4b8ad6);
-        obj.material.emissiveIntensity = Math.max(0.28, obj.userData._origEmissiveInt + 0.22);
-        this.hoveredMeshes.push(obj);
+        if (seenMaterials.has(obj.material)) return;
+        seenMaterials.add(obj.material);
+        const origHex = obj.material.emissive.getHex();
+        const origInt = obj.material.emissiveIntensity ?? 0;
+        obj.material.emissive.setHex(0x3a6fb3);
+        obj.material.emissiveIntensity = Math.min(0.45, Math.max(0.18, origInt + 0.18));
+        this.hoveredMeshes.push({ material: obj.material, origHex, origInt });
       }
     });
   },
 
   clearHoverHighlightOnly() {
-    this.hoveredMeshes.forEach((obj) => {
-      if (obj.material && obj.material.emissive && obj.userData._origEmissiveHex !== undefined) {
-        obj.material.emissive.setHex(obj.userData._origEmissiveHex);
-        obj.material.emissiveIntensity = obj.userData._origEmissiveInt;
+    this.hoveredMeshes.forEach((entry) => {
+      if (entry && entry.material && entry.material.emissive) {
+        entry.material.emissive.setHex(entry.origHex);
+        entry.material.emissiveIntensity = entry.origInt;
       }
     });
     this.hoveredMeshes = [];
@@ -493,9 +496,9 @@ const SoraDorm3D = {
     const persona = globalThis.SoraPersona;
     const line = persona && typeof persona.lobbyLampLine === 'function'
       ? persona.lobbyLampLine(isOn, Date.now())
-      : (isOn ? 'Em bật đèn bàn lên rồi nè 💡' : 'Em tắt đèn bàn bớt rồi nha.');
+      : (isOn ? 'Tớ bật đèn bàn lên rồi nè 💡' : 'Tớ tắt đèn bàn bớt rồi nha.');
     if (globalThis.SoraLobby && typeof globalThis.SoraLobby.showSpeech === 'function') {
-      globalThis.SoraLobby.showSpeech(line, { mood: 'happy', skipMoodOverride: true });
+      globalThis.SoraLobby.showSpeech(line, { mood: 'happy', skipMoodOverride: true, durationMs: 5500 });
     }
     return isOn;
   },
@@ -581,8 +584,8 @@ const SoraDorm3D = {
     if (this.activeStudyEvent) {
       const line = globalThis.SoraPersona && typeof globalThis.SoraPersona.lobbyStudyNudgeLine === 'function'
         ? globalThis.SoraPersona.lobbyStudyNudgeLine(this.activeStudyEvent.title, Date.now())
-        : `Đang trong giờ ${this.activeStudyEvent.title} đó anh... học cùng em đi!`;
-      if (lobby) lobby.showSpeech(line, { mood: 'calm', skipMoodOverride: true });
+        : `Đang trong giờ ${this.activeStudyEvent.title} đó Ayaka... học cùng tớ đi!`;
+      if (lobby) lobby.showSpeech(line, { mood: 'calm', skipMoodOverride: true, durationMs: 5800 });
       return;
     }
     this.manualStudyInvite = !this.manualStudyInvite;
@@ -590,9 +593,9 @@ const SoraDorm3D = {
     if (lobby) {
       lobby.showSpeech(
         this.manualStudyInvite
-          ? 'Được rồi, em ra bàn ngồi học cùng anh nha. Đừng mở tab khác chơi đó.'
-          : 'Nghỉ tay một lát rồi hẵng học tiếp nha anh.',
-        { mood: this.manualStudyInvite ? 'happy' : 'calm', skipMoodOverride: true }
+          ? 'Được thôi, tớ ra bàn ngồi học cùng cậu nha, Ayaka.'
+          : 'Nghỉ tay một lát rồi hẵng học tiếp nha cậu.',
+        { mood: this.manualStudyInvite ? 'happy' : 'calm', skipMoodOverride: true, durationMs: 5500 }
       );
     }
   },
@@ -634,16 +637,22 @@ const SoraDorm3D = {
     const THREE = globalThis.THREE;
     if (!THREE || !this.camera || !this.container) return;
 
-    // 1. Speech bubble anchor floating cleanly right above Chibi Sora's 3D head
+    // 1. Manga speech bubble anchored neatly to ONE SIDE of Chibi Sora's 3D head
+    //    (auto-flips left if near right viewport edge; never blocks her face or desk!)
     const speechAnchor = document.getElementById('dorm3d-speech-anchor');
     if (speechAnchor) {
-      const headHeight = this.mode === 'sit_study' ? 1.48 : 1.56;
+      const headHeight = this.mode === 'sit_study' ? 1.24 : 1.32;
       const proj = this.projectWorldToScreen(
         new THREE.Vector3(this.actorPos.x, headHeight, this.actorPos.z)
       );
       if (proj) {
-        const clampedX = Math.max(155, Math.min(proj.w - 155, proj.x));
-        const clampedY = Math.max(105, Math.min(proj.h - 150, proj.y));
+        const flipLeft = proj.x > proj.w * 0.62;
+        if (speechAnchor.classList) {
+          speechAnchor.classList.toggle('bubble-side-left', flipLeft);
+        }
+        const sideOffset = flipLeft ? -48 : 48;
+        const clampedX = Math.max(24, Math.min(proj.w - 24, proj.x + sideOffset));
+        const clampedY = Math.max(82, Math.min(proj.h - 155, proj.y - 16));
         speechAnchor.style.left = `${Math.round(clampedX)}px`;
         speechAnchor.style.top = `${Math.round(clampedY)}px`;
       }

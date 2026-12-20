@@ -545,9 +545,9 @@ const TelegramModule = {
     if (!events.length && !completedTasks.length) return '';
 
     const persona = globalThis.SoraPersona;
-    const lines = [persona ? persona.eveningIntro() : 'Sora đâyy, mình tổng kết một ngày của anh nè 🌙'];
+    const lines = [persona ? persona.eveningIntro() : 'Sora đâyy, tớ tổng kết một ngày cho Ayaka nè 🌙'];
     if (completedTasks.length) {
-      lines.push('', `✅ Hôm nay anh đã làm xong ${completedTasks.length} việc:`);
+      lines.push('', `✅ Hôm nay Ayaka đã làm xong ${completedTasks.length} việc:`);
       completedTasks.slice(0, 12).forEach((task) => lines.push(`• ${task.text}`));
       if (completedTasks.length > 12) lines.push(`… và ${completedTasks.length - 12} việc khác.`);
     }
@@ -559,7 +559,7 @@ const TelegramModule = {
       });
       if (events.length > 12) lines.push(`… và ${events.length - 12} lịch khác.`);
     }
-    lines.push('', persona ? persona.eveningClosing() : 'Hôm nay anh vất vả rồi! Tắt máy nghỉ ngơi sớm thôi nha. Chúc anh ngủ ngon 🌙💜');
+    lines.push('', persona ? persona.eveningClosing() : 'Hôm nay cậu vất vả rồi, Ayaka. Tắt máy nghỉ sớm đi, ngủ ngon nha 🌙');
     const message = lines.join('\n');
     return message.length > 3800 ? `${message.slice(0, 3780)}\n… Nội dung đã được rút gọn.` : message;
   },
@@ -601,7 +601,7 @@ const TelegramModule = {
     const persona = globalThis.SoraPersona;
     const lines = [persona ? persona.midnightIntro() : 'Sora đâyy. Qua 12 giờ đêm rồi, tổng kết lại ngày vừa xong với xem trước lịch ngày mới nha 🌙'];
     if (yesterdayTasks.length) {
-      lines.push('', `✅ Ngày vừa qua anh đã làm xong ${yesterdayTasks.length} việc:`);
+      lines.push('', `✅ Ngày vừa qua Ayaka đã làm xong ${yesterdayTasks.length} việc:`);
       yesterdayTasks.slice(0, 12).forEach((task) => lines.push(`• ${task.text}`));
       if (yesterdayTasks.length > 12) lines.push(`… và ${yesterdayTasks.length - 12} việc khác.`);
     }
@@ -623,7 +623,7 @@ const TelegramModule = {
     } else {
       lines.push('', `🗓️ Ngày mới (${this.formatVietnameseDate(now)}) chưa có lịch cố định nào.`);
     }
-    lines.push('', persona ? persona.midnightClosing(todayEvents.length > 0) : 'Chúc anh ngủ ngon 🌙');
+    lines.push('', persona ? persona.midnightClosing(todayEvents.length > 0) : 'Ngủ ngon nha, Ayaka 🌙');
     return this.limitTelegramMessage(lines);
   },
 
@@ -667,7 +667,7 @@ const TelegramModule = {
       ? persona.agendaIntro(this.formatVietnameseDate(now), summary)
       : [
           `Sora đâyy, hôm nay là ${this.formatVietnameseDate(now)} nè 🌸`,
-          summary ? `Hôm nay anh có ${summary} đó, nhớ sắp xếp thời gian nha!` : 'Hôm nay anh rảnh rang luôn, chưa có lịch hay việc nào gấp hết á ✨',
+          summary ? `Hôm nay Ayaka có ${summary} đó, sắp xếp thời gian từ từ nha.` : 'Hôm nay cậu rảnh rang lắm, chưa có lịch hay việc nào gấp đâu ✨',
         ];
     const lines = [
       ...intro,
@@ -715,7 +715,7 @@ const TelegramModule = {
         lines.push(`• ${exam.title} — ${countdown} (${dateText} ${exam.start}${loc})`);
       });
     }
-    lines.push('', persona ? persona.agendaClosing(Boolean(events.length || tasks.length || soonExams.length)) : 'Cố lên nha anh 💜');
+    lines.push('', persona ? persona.agendaClosing(Boolean(events.length || tasks.length || soonExams.length)) : 'Cố lên nha, Ayaka.');
     return this.limitTelegramMessage(lines);
   },
 
@@ -1045,12 +1045,12 @@ const TelegramModule = {
     const start = (page - 1) * 10;
     const visibleNotes = notes.slice(start, start + 10);
     if (!visibleNotes.length) return persona.validationError('notesPageMissing');
-    const lines = [`📝 Ghi chú em đang giữ cho anh (${notes.length}) · Trang ${page}:`];
+    const lines = [`📝 Ghi chú tớ đang giữ giúp Ayaka (${notes.length}) · Trang ${page}:`];
     visibleNotes.forEach((note, index) => {
       const text = note.text.replace(/\s+/g, ' ').trim();
       lines.push(`${start + index + 1}. ${text.length > 180 ? `${text.slice(0, 177)}…` : text}`);
     });
-    if (start + 10 < notes.length) lines.push(`… còn nữa ở trang ${page + 1} nha anh!`);
+    if (start + 10 < notes.length) lines.push(`… còn nữa ở trang ${page + 1} nha, Ayaka.`);
     return lines.join('\n');
   },
 

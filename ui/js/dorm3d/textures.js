@@ -699,6 +699,49 @@ const SoraDormTextures = {
     };
   },
 
+  /**
+   * Loads the 4 high-resolution 1024x1024 Kashikaze manga-faithful transparent RGBA
+   * face decals (`ui/images/chibi/faces/face-{idle,blink,smile,flustered}.png`),
+   * returning an instant procedural fallback set while PNGs stream in (and in headless tests).
+   */
+  loadMangaFaceTextureSet(THREE, onLoaded) {
+    const set = this.createFaceTextureSet(THREE);
+    const canLoadImages = Boolean(
+      THREE
+      && typeof THREE.TextureLoader === 'function'
+      && typeof window !== 'undefined'
+      && typeof Image === 'function'
+    );
+    if (!canLoadImages) return set;
+
+    const loader = new THREE.TextureLoader();
+    const mapping = [
+      { url: './images/chibi/faces/face-idle.png', keys: ['calm', 'study'] },
+      { url: './images/chibi/faces/face-blink.png', keys: ['blink'] },
+      { url: './images/chibi/faces/face-smile.png', keys: ['smile'] },
+      { url: './images/chibi/faces/face-flustered.png', keys: ['flustered'] },
+    ];
+    mapping.forEach(({ url, keys }) => {
+      try {
+        loader.load(
+          url,
+          (tex) => {
+            if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+            tex.anisotropy = 8;
+            tex.needsUpdate = true;
+            keys.forEach((k) => { set[k] = tex; });
+            if (typeof onLoaded === 'function') onLoaded(keys, tex);
+          },
+          undefined,
+          () => {
+            // Keep crisp Canvas fallback silently if file fails
+          }
+        );
+      } catch (_e) {}
+    });
+    return set;
+  },
+
   createSunbeamTexture(THREE) {
     const c = this.createCanvas(256, 256);
     if (!c) return null;

@@ -92,14 +92,19 @@ const SoraChibi3D = {
       ...extra,
     });
 
-    // Authentic Sora Honda Kashikaze Palette
+    // Authentic Sora Honda Kashikaze Palette (fine manga pencil outline)
     const skinMat = toon(0xffe6d4);
-    const hairMat = toon(0xf6d0ab);
-    const hairTipMat = toon(0xf0c299);
+    skinMat.userData.outlineParameters = { thickness: 0.0013, color: [0.34, 0.22, 0.20], alpha: 0.78 };
+    const hairMat = toon(0xf7d6b4);
+    hairMat.userData.outlineParameters = { thickness: 0.0011, color: [0.36, 0.24, 0.18], alpha: 0.75 };
+    const hairTipMat = toon(0xf1c79d);
+    hairTipMat.userData.outlineParameters = { thickness: 0.0009, color: [0.36, 0.24, 0.18], alpha: 0.65 };
+    const hairBangMat = toon(0xf8d9b8);
+    hairBangMat.userData.outlineParameters = { thickness: 0.00075, color: [0.38, 0.25, 0.19], alpha: 0.58 };
     const hairHighlightMat = new THREE.MeshBasicMaterial({
-      color: 0xfff7ec,
+      color: 0xfff8ef,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.42,
       depthWrite: false,
     });
     hairHighlightMat.userData.outlineParameters = { visible: false };
@@ -424,159 +429,146 @@ const SoraChibi3D = {
       head.add(ear);
     });
 
-    // High-Res Curved 1024x1024 Anime Face Surface mapped directly onto +Z front hemisphere!
-    const faceTextures = texMod ? texMod.createFaceTextureSet(THREE) : {};
+    // High-Res Curved 1024x1024 Kashikaze Manga Face Surface mapped directly onto +Z front hemisphere!
     const faceMat = new THREE.MeshBasicMaterial({
-      map: faceTextures.calm || null,
+      map: null,
       transparent: true,
-      alphaTest: 0.02,
+      alphaTest: 0.01,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
     });
     faceMat.userData.outlineParameters = { visible: false };
 
+    let activeExprRef = 'calm';
+    const faceTextures = texMod
+      ? (typeof texMod.loadMangaFaceTextureSet === 'function'
+        ? texMod.loadMangaFaceTextureSet(THREE, (loadedKeys) => {
+            if (loadedKeys.includes(activeExprRef) && faceTextures[activeExprRef]) {
+              faceMat.map = faceTextures[activeExprRef];
+              faceMat.needsUpdate = true;
+            }
+          })
+        : texMod.createFaceTextureSet(THREE))
+      : {};
+    faceMat.map = faceTextures.calm || null;
+
     const facePatchGeo = new THREE.SphereGeometry(
-      0.293,
-      28,
-      22,
-      Math.PI / 2 - 0.72,
-      1.44,
-      0.88,
-      1.44
+      0.294,
+      32,
+      24,
+      Math.PI / 2 - 0.68,
+      1.36,
+      0.90,
+      1.40
     );
     const facePatch = new THREE.Mesh(facePatchGeo, faceMat);
     facePatch.scale.set(1.06, 0.96, 0.97);
+    facePatch.renderOrder = 2;
     facePatch.castShadow = false;
     facePatch.receiveShadow = false;
     head.add(facePatch);
 
-    /* ---------- Multi-Layered Fluffy Blonde Bob Hair ---------- */
+    /* ---------- Smooth Manga-Faithful Chin-Length Blonde Bob Hair (Kashikaze Form) ---------- */
     const hairGroup = new THREE.Group();
     head.add(hairGroup);
 
-    // Smooth upper-crown hair dome ONLY above forehead (leaves entire +Z face 100% clear!)
+    // 1. Smooth upper-crown cap strictly ABOVE forehead (y >= +0.135 -> leaves face 100% open!)
     const hairCrown = new THREE.Mesh(
-      new THREE.SphereGeometry(0.308, 28, 22, 0, Math.PI * 2, 0, Math.PI * 0.36),
+      new THREE.SphereGeometry(0.312, 32, 22, 0, Math.PI * 2, 0, Math.PI * 0.31),
       hairMat
     );
-    hairCrown.scale.set(1.08, 0.99, 1.03);
-    hairCrown.position.set(0, 0.02, -0.015);
+    hairCrown.scale.set(1.08, 0.98, 1.03);
+    hairCrown.position.set(0, 0.022, -0.012);
     hairGroup.add(hairCrown);
 
-    // Back & side skull volume cup ONLY covering back hemisphere (phi 0.94*PI -> 2.06*PI = -X -> -Z -> +X)
-    const hairBackCup = new THREE.Mesh(
-      new THREE.SphereGeometry(0.307, 26, 20, Math.PI * 0.94, Math.PI * 1.12, 0.28, Math.PI * 0.64),
-      hairMat
-    );
-    hairBackCup.scale.set(1.08, 0.98, 1.04);
-    hairBackCup.position.set(0, 0.008, -0.018);
-    hairGroup.add(hairBackCup);
+    // 2. Sculpted continuous chin-length Bob Shell (LatheGeometry open on +Z face -64°..+64°!)
+    //    Hugs rounded cheeks and flares softly outward at chin-level tips (just like Kashikaze's manga!)
+    const bobProfile = [
+      new THREE.Vector2(0.06, 0.295),
+      new THREE.Vector2(0.24, 0.255),
+      new THREE.Vector2(0.322, 0.165),
+      new THREE.Vector2(0.344, 0.025),
+      new THREE.Vector2(0.332, -0.125),
+      new THREE.Vector2(0.318, -0.215),
+      new THREE.Vector2(0.352, -0.278), // signature gentle chin-length outward flip!
+      new THREE.Vector2(0.338, -0.290), // smooth rolled rim
+      new THREE.Vector2(0.294, -0.235), // inner thickness return so bottom isn't paper-thin
+      new THREE.Vector2(0.285, -0.120),
+    ];
+    const bobShellGeo = new THREE.LatheGeometry(bobProfile, 30, Math.PI * 0.35, Math.PI * 1.30);
+    const bobShell = new THREE.Mesh(bobShellGeo, hairMat);
+    bobShell.scale.set(1.04, 1.0, 1.02);
+    bobShell.position.set(0, 0.008, -0.014);
+    hairGroup.add(bobShell);
 
-    // Subtle anime hair angel-ring sheen along upper crown
+    // Soft anime angel-ring sheen along upper crown
     const angelRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.245, 0.015, 8, 24, Math.PI * 0.65),
+      new THREE.TorusGeometry(0.24, 0.014, 8, 26, Math.PI * 0.62),
       hairHighlightMat
     );
-    angelRing.position.set(0, 0.205, 0.02);
-    angelRing.rotation.set(Math.PI / 2 - 0.28, 0, Math.PI * 0.18);
+    angelRing.position.set(0, 0.212, 0.018);
+    angelRing.rotation.set(Math.PI / 2 - 0.26, 0, Math.PI * 0.19);
     hairGroup.add(angelRing);
 
-    // Iconic Top Curved Ahoge Strand
+    // Subtle curved top ahoge strand (gentle Kashikaze crown wisp)
     const ahogeGeo = this.createHairLockGeometry(THREE, [
-      [0.01, 0.285, 0.02],
-      [-0.04, 0.365, 0.03],
-      [-0.12, 0.35, 0.04],
-      [-0.175, 0.285, 0.05],
-    ], { segments: 12, baseWidth: 0.028, baseThick: 0.018, taperStart: 0.9, taperEnd: 0.08 });
-    const ahogeMesh = new THREE.Mesh(ahogeGeo, hairMat);
+      [0.01, 0.295, 0.01],
+      [-0.035, 0.355, 0.025],
+      [-0.105, 0.342, 0.04],
+      [-0.15, 0.285, 0.055],
+    ], { segments: 10, baseWidth: 0.022, baseThick: 0.013, taperStart: 0.85, taperEnd: 0.1 });
+    const ahogeMesh = new THREE.Mesh(ahogeGeo, hairBangMat);
     hairGroup.add(ahogeMesh);
 
-    // 7 Layered Front Bangs (wispy center part + brow-skimming tips leaving amber eyes 100% clear!)
+    // 3. Clean Kashikaze Thin Parted Front Bangs (sweeping gently right, stopping cleanly ABOVE eyebrows!)
     const bangSpecs = [
-      // Center-left wispy hero bang
-      { pts: [[-0.015, 0.275, 0.11], [-0.028, 0.225, 0.252], [-0.018, 0.165, 0.294], [0.002, 0.092, 0.296]], w: 0.042, th: 0.022 },
-      // Center-right delicate bang
-      { pts: [[0.032, 0.275, 0.105], [0.054, 0.222, 0.248], [0.068, 0.162, 0.288], [0.058, 0.095, 0.290]], w: 0.04, th: 0.021 },
-      // Mid-left layered bang
-      { pts: [[-0.08, 0.265, 0.09], [-0.112, 0.215, 0.236], [-0.125, 0.155, 0.276], [-0.112, 0.088, 0.278]], w: 0.044, th: 0.022 },
-      // Mid-right layered bang
-      { pts: [[0.09, 0.26, 0.088], [0.128, 0.21, 0.23], [0.144, 0.15, 0.268], [0.134, 0.086, 0.270]], w: 0.044, th: 0.022 },
-      // Outer-left temple sweep
-      { pts: [[-0.14, 0.245, 0.07], [-0.194, 0.188, 0.204], [-0.22, 0.118, 0.234], [-0.218, 0.048, 0.232]], w: 0.048, th: 0.024 },
-      // Outer-right temple sweep
-      { pts: [[0.145, 0.245, 0.07], [0.2, 0.188, 0.202], [0.226, 0.118, 0.232], [0.224, 0.048, 0.230]], w: 0.048, th: 0.024 },
-      // Tiny airy inner micro-strand
-      { pts: [[-0.048, 0.268, 0.128], [-0.062, 0.21, 0.265], [-0.054, 0.15, 0.296], [-0.042, 0.098, 0.296]], w: 0.024, th: 0.014 },
+      // Left-of-part wispy curve sweeping slightly rightward
+      { pts: [[-0.055, 0.285, 0.09], [-0.078, 0.238, 0.242], [-0.062, 0.182, 0.288], [-0.032, 0.118, 0.298]], w: 0.044, th: 0.017 },
+      // Center-right signature swooping bang (Kashikaze diagonal sweep)
+      { pts: [[-0.01, 0.288, 0.095], [0.024, 0.236, 0.248], [0.052, 0.180, 0.290], [0.072, 0.115, 0.294]], w: 0.050, th: 0.018 },
+      // Mid-left soft brow-framing wisp
+      { pts: [[-0.115, 0.270, 0.078], [-0.152, 0.218, 0.220], [-0.168, 0.162, 0.260], [-0.155, 0.106, 0.266]], w: 0.046, th: 0.017 },
+      // Mid-right soft brow-framing wisp
+      { pts: [[0.085, 0.272, 0.082], [0.132, 0.220, 0.222], [0.156, 0.164, 0.262], [0.160, 0.108, 0.266]], w: 0.048, th: 0.017 },
+      // Outer-left & outer-right temple transitions into cheek locks
+      { pts: [[-0.165, 0.252, 0.065], [-0.222, 0.194, 0.185], [-0.246, 0.128, 0.215], [-0.244, 0.062, 0.218]], w: 0.050, th: 0.020 },
+      { pts: [[0.165, 0.252, 0.065], [0.222, 0.194, 0.185], [0.246, 0.128, 0.215], [0.244, 0.062, 0.218]], w: 0.050, th: 0.020 },
     ];
     bangSpecs.forEach((b) => {
       const m = new THREE.Mesh(
-        this.createHairLockGeometry(THREE, b.pts, { baseWidth: b.w, baseThick: b.th }),
-        hairMat
+        this.createHairLockGeometry(THREE, b.pts, { segments: 12, baseWidth: b.w, baseThick: b.th }),
+        hairBangMat
       );
       hairGroup.add(m);
     });
 
-    // Iconic Sweeping Cheek-Framing Side Locks (Left & Right) + Outer Wispy Flyaway Strands
+    // 4. Two Sleek Cheek-Hugging Side-Framing Locks (Left & Right, neat chin length)
     [-1, 1].forEach((side) => {
-      // Primary soft cheek-framing lock curving gently inward then flicking slightly out at chin
-      const mainSide = new THREE.Mesh(
+      const sideLock = new THREE.Mesh(
         this.createHairLockGeometry(THREE, [
-          [side * 0.21, 0.21, 0.06],
-          [side * 0.305, 0.08, 0.145],
-          [side * 0.312, -0.095, 0.155],
-          [side * 0.265, -0.24, 0.125],
-          [side * 0.315, -0.325, 0.09],
-        ], { segments: 16, baseWidth: 0.074, baseThick: 0.036 }),
+          [side * 0.215, 0.215, 0.06],
+          [side * 0.298, 0.082, 0.148],
+          [side * 0.296, -0.088, 0.156],
+          [side * 0.254, -0.212, 0.132],
+          [side * 0.278, -0.276, 0.102],
+        ], { segments: 16, baseWidth: 0.064, baseThick: 0.028 }),
         hairMat
       );
-      hairGroup.add(mainSide);
+      hairGroup.add(sideLock);
 
-      // Secondary forward wispy cheek lock
-      const cheekWisp = new THREE.Mesh(
+      // Delicate inner cheek wisp hugging the face contour
+      const innerWisp = new THREE.Mesh(
         this.createHairLockGeometry(THREE, [
-          [side * 0.19, 0.18, 0.11],
-          [side * 0.268, 0.04, 0.188],
-          [side * 0.258, -0.12, 0.185],
-          [side * 0.21, -0.235, 0.165],
-        ], { segments: 14, baseWidth: 0.044, baseThick: 0.022 }),
+          [side * 0.195, 0.185, 0.105],
+          [side * 0.262, 0.045, 0.184],
+          [side * 0.248, -0.105, 0.182],
+          [side * 0.205, -0.205, 0.162],
+        ], { segments: 12, baseWidth: 0.034, baseThick: 0.015 }),
         hairTipMat
       );
-      hairGroup.add(cheekWisp);
-
-      // Outer airy curved side flyaway (signature Kashikaze manga touch!)
-      const flyaway = new THREE.Mesh(
-        this.createHairLockGeometry(THREE, [
-          [side * 0.24, 0.16, 0.01],
-          [side * 0.355, 0.02, 0.06],
-          [side * 0.365, -0.14, 0.06],
-          [side * 0.325, -0.255, 0.05],
-        ], { segments: 12, baseWidth: 0.026, baseThick: 0.014 }),
-        hairTipMat
-      );
-      hairGroup.add(flyaway);
+      hairGroup.add(innerWisp);
     });
-
-    // 11 Feathered Back & Side Bob Locks flaring gently outward at shoulder tips
-    const backLockCount = 11;
-    for (let i = 0; i < backLockCount; i += 1) {
-      const frac = i / (backLockCount - 1); // 0..1 across back hemisphere
-      const angle = Math.PI * 0.12 + frac * Math.PI * 0.76; // sweep from left-side -> back -> right-side
-      const dirX = Math.cos(angle);
-      const dirZ = -Math.sin(angle);
-      const wave = (i % 2 === 0 ? 1 : -1) * 0.018;
-      const tipFlare = 0.055 + (i % 3) * 0.016;
-      const tipY = -0.305 - (i % 2) * 0.032;
-
-      const lockGeo = this.createHairLockGeometry(THREE, [
-        [dirX * 0.22, 0.19, dirZ * 0.22 - 0.01],
-        [dirX * 0.315, 0.03, dirZ * 0.315 - 0.02],
-        [dirX * (0.31 + wave), -0.15, dirZ * 0.31 - 0.02],
-        [dirX * (0.315 + tipFlare), tipY, dirZ * (0.31 + tipFlare) - 0.02],
-      ], { segments: 14, baseWidth: 0.078, baseThick: 0.038 });
-      const lockMesh = new THREE.Mesh(lockGeo, i % 3 === 0 ? hairTipMat : hairMat);
-      hairGroup.add(lockMesh);
-    }
 
     // Tag entire head/hair hierarchy as 'head' touch zone!
     this.tagSubtree(neck, 'head');
@@ -601,6 +593,7 @@ const SoraChibi3D = {
       const key = faceTextures[expr] ? expr : 'calm';
       if (state.expression === key) return;
       state.expression = key;
+      activeExprRef = key;
       if (faceTextures[key]) {
         faceMat.map = faceTextures[key];
         faceMat.needsUpdate = true;

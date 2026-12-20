@@ -229,8 +229,18 @@ const SoraDormRoom = {
     const registerInteractable = (id, group, anchorPos) => {
       interactableGroups[id] = group;
       hotspotAnchors[id] = new THREE.Vector3(anchorPos[0], anchorPos[1], anchorPos[2]);
+      const clonedMats = new Map();
       group.traverse((obj) => {
         if (obj.isMesh) {
+          // Give each interactable group its own cloned materials so hover highlight NEVER leaks onto other furniture!
+          if (obj.material && !Array.isArray(obj.material) && !obj.material.userData._keepShared) {
+            if (!clonedMats.has(obj.material)) {
+              const copy = obj.material.clone();
+              copy.userData = { ...(obj.material.userData || {}) };
+              clonedMats.set(obj.material, copy);
+            }
+            obj.material = clonedMats.get(obj.material);
+          }
           obj.userData.interactable = id;
           obj.castShadow = true;
           obj.receiveShadow = true;
@@ -460,6 +470,7 @@ const SoraDormRoom = {
     calendarGroup.add(calBoard);
     const calFaceMat = new THREE.MeshBasicMaterial({ map: calendarPack.texture });
     calFaceMat.userData.outlineParameters = { visible: false };
+    calFaceMat.userData._keepShared = true;
     const calFace = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), calFaceMat);
     calFace.position.z = 0.023;
     calendarGroup.add(calFace);
@@ -546,6 +557,8 @@ const SoraDormRoom = {
       roughness: 0.55,
       side: THREE.DoubleSide,
     });
+    lampShadeMat.userData._keepShared = true;
+    lampShadeMat.userData._skipHoverEmissive = true;
     const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.145, 0.17, 18, 1, true), lampShadeMat);
     lampShade.position.set(0.16, 0.56, 0.09);
     lampShade.rotation.set(0.18, 0, -0.28);
@@ -558,6 +571,8 @@ const SoraDormRoom = {
       roughness: 0.2,
     });
     lampBulbMat.userData.outlineParameters = { visible: false };
+    lampBulbMat.userData._keepShared = true;
+    lampBulbMat.userData._skipHoverEmissive = true;
     const lampBulb = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), lampBulbMat);
     lampBulb.position.set(0.16, 0.52, 0.09);
     lampGroup.add(lampBulb);

@@ -53,6 +53,8 @@ const SoraLobby = {
   zenHud: false,
   visionPulseActive: false,
   visionPulseTimer: null,
+  speechHideTimer: null,
+  speechHoverPaused: false,
 
   // 2.5D Actor State Machine
   state: 'idle', // 'idle' | 'walk' | 'sit_study' | 'react_smile' | 'react_pat' | 'react_flustered'
@@ -279,13 +281,35 @@ const SoraLobby = {
     this.syncScheduleBehavior(new Date(), { immediate: true });
     this.renderActorPosition(0, 0, 1);
 
+    // Wire hover-pause & click-to-dismiss on Manga speech bubble
+    if (typeof document !== 'undefined') {
+      const bubbleEl = document.getElementById('sora-speech-bubble');
+      if (bubbleEl && typeof bubbleEl.addEventListener === 'function') {
+        bubbleEl.addEventListener('pointerenter', () => {
+          this.speechHoverPaused = true;
+          if (this.speechHideTimer && typeof clearTimeout === 'function') {
+            clearTimeout(this.speechHideTimer);
+            this.speechHideTimer = null;
+          }
+        });
+        bubbleEl.addEventListener('pointerleave', () => {
+          this.speechHoverPaused = false;
+          this.scheduleSpeechHide(2400);
+        });
+        bubbleEl.addEventListener('click', (e) => {
+          if (e && e.target && e.target.id === 'sora-bubble-action') return;
+          this.hideSpeech();
+        });
+      }
+    }
+
     const hour = new Date().getHours();
     const initialLine = this.activeStudyEvent && globalThis.SoraPersona && typeof globalThis.SoraPersona.lobbyStudyNudgeLine === 'function'
       ? globalThis.SoraPersona.lobbyStudyNudgeLine(this.activeStudyEvent.title, Date.now())
       : (globalThis.SoraPersona && typeof globalThis.SoraPersona.lobbyIdleLine === 'function'
         ? globalThis.SoraPersona.lobbyIdleLine(hour, Date.now())
-        : 'Em vẫn ở sảnh canh lịch giùm anh nè. Cần gì cứ nhắn em.');
-    this.showSpeech(initialLine, { mood: 'calm', persistBubble: true });
+        : 'Tớ vẫn ở sảnh canh lịch giùm cậu nè, Ayaka.');
+    this.showSpeech(initialLine, { mood: 'calm', persistBubble: true, durationMs: 6500 });
   },
 
   layoutStageFrame() {
@@ -556,16 +580,16 @@ const SoraLobby = {
     if (this.activeStudyEvent) {
       const line = globalThis.SoraPersona && typeof globalThis.SoraPersona.lobbyStudyNudgeLine === 'function'
         ? globalThis.SoraPersona.lobbyStudyNudgeLine(this.activeStudyEvent.title, Date.now())
-        : `Đang trong giờ ${this.activeStudyEvent.title} đó anh... học cùng em đi!`;
+        : `Đang trong giờ ${this.activeStudyEvent.title} đó Ayaka... học cùng tớ đi!`;
       this.showSpeech(line, { mood: 'calm', skipMoodOverride: true });
       return;
     }
     this.manualStudyInvite = !this.manualStudyInvite;
     this.syncScheduleBehavior(new Date());
     if (this.manualStudyInvite) {
-      this.showSpeech('Được rồi, em ra bàn ngồi học cùng anh nha. Đừng có mở tab khác chơi đó.', { mood: 'happy', skipMoodOverride: true });
+      this.showSpeech('Được thôi, tớ ra bàn ngồi học cùng cậu nha, Ayaka.', { mood: 'happy', skipMoodOverride: true });
     } else {
-      this.showSpeech('Nghỉ tay một lát rồi hẵng học tiếp nha anh.', { mood: 'calm', skipMoodOverride: true });
+      this.showSpeech('Nghỉ tay một lát rồi hẵng học tiếp nha cậu.', { mood: 'calm', skipMoodOverride: true });
     }
   },
 
@@ -615,7 +639,7 @@ const SoraLobby = {
       const title = this.activeStudyEvent ? this.activeStudyEvent.title : '';
       const line = globalThis.SoraPersona && typeof globalThis.SoraPersona.lobbyStudyNudgeLine === 'function'
         ? globalThis.SoraPersona.lobbyStudyNudgeLine(title, Date.now())
-        : 'Đang trong giờ học đó anh... tập trung cùng em đi!';
+        : 'Đang trong giờ học đó, Ayaka... tập trung cùng tớ đi.';
       this.showSpeech(line, { mood: 'calm' });
       this.spawnSparkles(2, ['✏️', '✨']);
       return;
@@ -640,7 +664,7 @@ const SoraLobby = {
       const title = this.activeStudyEvent ? this.activeStudyEvent.title : '';
       const line = globalThis.SoraPersona && typeof globalThis.SoraPersona.lobbyStudyNudgeLine === 'function'
         ? globalThis.SoraPersona.lobbyStudyNudgeLine(title, nowEpochMs)
-        : 'Đang trong giờ học đó anh... tập trung cùng em đi!';
+        : 'Đang trong giờ học đó Ayaka... tập trung cùng tớ đi!';
       this.showSpeech(line, { mood: 'calm', skipMoodOverride: true });
       this.spawnSparkles(2, ['✏️', '✨']);
       return { zone: 'study', frame: 'sit-study', pout: false };
@@ -663,10 +687,10 @@ const SoraLobby = {
       const line = isPout
         ? (globalThis.SoraPersona && typeof globalThis.SoraPersona.lobbyPoutLine === 'function'
           ? globalThis.SoraPersona.lobbyPoutLine(nowEpochMs)
-          : 'Chọc em ba lần liên tiếp rồi đó nha... quay lại học bài đi anh!')
+          : 'Chọc tớ ba lần liền rồi đó Ayaka... quay lại học bài đi!')
         : (globalThis.SoraPersona && typeof globalThis.SoraPersona.lobbyPokeLine === 'function'
           ? globalThis.SoraPersona.lobbyPokeLine(nowEpochMs)
-          : 'Ơ... tự nhiên chọc em vậy anh? Đừng có nghịch nữa.');
+          : 'Ơ... tự nhiên chọc tớ vậy, Ayaka? Đừng nghịch nữa.');
       this.showSpeech(line, { mood: this.mood, skipMoodOverride: true });
       return { zone: 'body', frame: 'flustered', pout: isPout };
     }
@@ -685,7 +709,7 @@ const SoraLobby = {
     this.spawnSparkles(3, ['✨', '🌸', '✦']);
     const line = globalThis.SoraPersona && typeof globalThis.SoraPersona.lobbyPatLine === 'function'
       ? globalThis.SoraPersona.lobbyPatLine(this.patCount + nowEpochMs)
-      : 'Ư... tự nhiên xoa đầu em vậy anh? Được rồi, cho anh một lần này thôi đó.';
+      : 'Ư... tự nhiên xoa đầu tớ vậy, Ayaka? Được thôi, chỉ lần này thôi đó.';
     this.showSpeech(line, { mood: 'blush', skipMoodOverride: true });
     return { zone: 'head', frame: 'pat-bliss', pout: false };
   },
@@ -703,7 +727,7 @@ const SoraLobby = {
 
     const line = globalThis.SoraPersona && typeof globalThis.SoraPersona.lobbyPatLine === 'function'
       ? globalThis.SoraPersona.lobbyPatLine(this.patCount + Date.now())
-      : 'Ư... tự nhiên xoa đầu em vậy anh? Được rồi, cho anh một lần này thôi đó.';
+      : 'Ư... tự nhiên xoa đầu tớ vậy, Ayaka? Được thôi, chỉ lần này thôi đó.';
     this.showSpeech(line, { mood: 'blush', skipMoodOverride: true });
   },
 
@@ -739,7 +763,7 @@ const SoraLobby = {
       && document.documentElement.getAttribute('data-theme') === 'pastel';
     const line = globalThis.SoraPersona && typeof globalThis.SoraPersona.lobbyThemeToggleLine === 'function'
       ? globalThis.SoraPersona.lobbyThemeToggleLine(isDaylight, Date.now())
-      : (isDaylight ? 'Sáng sủa hơn rồi đó.' : 'Tắt bớt đèn cho dịu mắt nha anh.');
+      : (isDaylight ? 'Sáng sủa hơn rồi đó.' : 'Tắt bớt đèn cho dịu mắt nha, Ayaka.');
     this.showSpeech(line, { mood: 'happy' });
   },
 
@@ -807,17 +831,92 @@ const SoraLobby = {
     }
   },
 
-  showSpeech(replyVi, { mood = 'calm', replyJa = '', persistBubble = false, skipMoodOverride = false } = {}) {
-    const text = String(replyVi || '').trim();
-    if (!text) return;
+  hideSpeech() {
+    if (this.speechHideTimer && typeof clearTimeout === 'function') {
+      clearTimeout(this.speechHideTimer);
+      this.speechHideTimer = null;
+    }
+    if (typeof document !== 'undefined') {
+      const bubble = document.getElementById('sora-speech-bubble');
+      if (bubble && bubble.classList && typeof bubble.classList.remove === 'function') {
+        bubble.classList.remove('visible');
+      }
+    }
+  },
+
+  scheduleSpeechHide(durationMs = 6000) {
+    if (this.speechHideTimer && typeof clearTimeout === 'function') {
+      clearTimeout(this.speechHideTimer);
+      this.speechHideTimer = null;
+    }
+    if (this.speechHoverPaused || !durationMs || durationMs <= 0) return;
+    if (typeof setTimeout === 'function') {
+      this.speechHideTimer = setTimeout(() => {
+        if (!this.speechHoverPaused) this.hideSpeech();
+      }, durationMs);
+    }
+  },
+
+  summarizeForBubble(fullText) {
+    const raw = String(fullText || '').trim();
+    if (!raw) return { text: '', truncated: false, action: '' };
+    const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    // Keep short single/two-line replies untouched!
+    if (lines.length <= 2 && raw.length <= 135) {
+      return { text: raw, truncated: false, action: '' };
+    }
+    const isScheduleOrExam = /lịch|radar|kỳ thi|tiết|khung giờ|khoảng trống/i.test(raw);
+    const bulletLines = lines.filter((l) => /^[•\-🔴🟠🟣📅📌]/.test(l));
+    if (bulletLines.length >= 2) {
+      const firstItem = bulletLines[0].replace(/^[•\-🔴🟠🟣📅📌\s]+/, '').trim();
+      const shortFirst = firstItem.length > 52 ? `${firstItem.slice(0, 51)}…` : firstItem;
+      const summary = `${lines[0].replace(/:$/, '')} (${bulletLines.length} mục) — gần nhất: ${shortFirst}`;
+      return {
+        text: summary.length > 138 ? `${summary.slice(0, 137)}…` : summary,
+        truncated: true,
+        action: isScheduleOrExam ? 'calendar' : 'drawer',
+      };
+    }
+    const joined = lines.slice(0, 2).join(' ');
+    return {
+      text: joined.length > 135 ? `${joined.slice(0, 134)}…` : joined,
+      truncated: true,
+      action: isScheduleOrExam ? 'calendar' : 'drawer',
+    };
+  },
+
+  showSpeech(replyVi, {
+    mood = 'calm',
+    replyJa = '',
+    persistBubble = false,
+    skipMoodOverride = false,
+    durationMs = null,
+    summarize = false,
+  } = {}) {
+    const rawText = String(replyVi || '').trim();
+    if (!rawText) return;
+    const display = summarize
+      ? this.summarizeForBubble(rawText)
+      : { text: rawText, truncated: false, action: '' };
+
     if (typeof document !== 'undefined') {
       const bubble = document.getElementById('sora-speech-bubble');
       const viEl = document.getElementById('sora-bubble-vi');
       const jaEl = document.getElementById('sora-bubble-ja');
-      if (viEl) viEl.textContent = text;
+      const actEl = document.getElementById('sora-bubble-action');
+      if (viEl) viEl.textContent = display.text;
       if (jaEl) {
         jaEl.textContent = replyJa ? String(replyJa) : '';
         jaEl.hidden = !replyJa;
+      }
+      if (actEl) {
+        if (display.truncated && display.action) {
+          actEl.hidden = false;
+          actEl.textContent = display.action === 'calendar' ? '📅 Mở Lịch xem đủ' : '💬 Xem đủ trong Chat';
+          actEl.dataset.action = display.action;
+        } else {
+          actEl.hidden = true;
+        }
       }
       if (bubble) {
         if (bubble.classList && typeof bubble.classList.add === 'function') {
@@ -828,6 +927,23 @@ const SoraLobby = {
     }
     if (!persistBubble && !skipMoodOverride && (mood === 'blush' || mood === 'happy' || mood === 'warn')) {
       this.applyMood(mood);
+    }
+    // Auto-dismiss after 5.8s (short) or 8.5s (chat/longer) so the 3D room stays unobstructed!
+    const autoMs = typeof durationMs === 'number'
+      ? durationMs
+      : (display.truncated || rawText.length > 90 ? 8500 : 5800);
+    this.scheduleSpeechHide(autoMs);
+  },
+
+  handleBubbleAction(event) {
+    if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
+    const actEl = typeof document !== 'undefined' ? document.getElementById('sora-bubble-action') : null;
+    const action = actEl && actEl.dataset ? actEl.dataset.action : 'drawer';
+    this.hideSpeech();
+    if (action === 'calendar' && typeof switchMainView === 'function') {
+      switchMainView('calendar');
+    } else {
+      this.toggleChatDrawer(true);
     }
   },
 
@@ -1060,7 +1176,7 @@ const SoraLobby = {
     const timeLineEl = document.getElementById('lobby-time-line');
     if (timeLineEl) {
       if (this.activeStudyEvent) {
-        timeLineEl.textContent = `✏️ Đang học cùng anh: ${this.activeStudyEvent.title}`;
+        timeLineEl.textContent = `✏️ Đang học cùng Ayaka: ${this.activeStudyEvent.title}`;
       } else if (globalThis.SoraPersona && typeof globalThis.SoraPersona.lobbyIdleLine === 'function') {
         timeLineEl.textContent = globalThis.SoraPersona.lobbyIdleLine(now.getHours(), now.getDate());
       }
@@ -1219,14 +1335,14 @@ const SoraLobby = {
     if (!list) return;
     const turns = this.loadLocalMemory().slice(-12);
     if (!turns.length) {
-      list.innerHTML = '<div class="lobby-chat-empty">Chưa có tin nhắn nào — thử hỏi Sora “Hôm nay có gì?” hoặc kể chuyện với em nha.</div>';
+      list.innerHTML = '<div class="lobby-chat-empty">Chưa có tin nhắn nào — thử hỏi Sora “Hôm nay có gì?” hoặc kể chuyện với tớ nha, Ayaka.</div>';
       return;
     }
     const escapeText = typeof escHtml === 'function'
       ? escHtml
       : (s) => String(s || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
     list.innerHTML = turns
-      .map((t) => `<div class="lobby-chat-msg ${t.role === 'user' ? 'user' : 'sora'}"><span class="lobby-chat-who">${t.role === 'user' ? 'Anh' : 'Sora'}</span><div class="lobby-chat-text">${escapeText(t.text)}</div></div>`)
+      .map((t) => `<div class="lobby-chat-msg ${t.role === 'user' ? 'user' : 'sora'}"><span class="lobby-chat-who">${t.role === 'user' ? 'Ayaka' : 'Sora'}</span><div class="lobby-chat-text">${escapeText(t.text)}</div></div>`)
       .join('');
     list.scrollTop = list.scrollHeight;
   },
@@ -1293,7 +1409,7 @@ const SoraLobby = {
     const seed = Date.now();
 
     if (!nlu || typeof nlu.parseNaturalMessage !== 'function') {
-      const fallback = persona ? persona.chatReply('fallback', seed) : 'Em nghe đây anh.';
+      const fallback = persona ? persona.chatReply('fallback', seed) : 'Tớ nghe đây, Ayaka.';
       return { reply: fallback, mood: 'calm' };
     }
 
@@ -1324,7 +1440,7 @@ const SoraLobby = {
         topic = 'error';
       } else if (parsed.needs && parsed.needs.length) {
         const missing = parsed.needs.includes('date') ? 'ngày' : parsed.needs.includes('time') ? 'giờ bắt đầu và giờ kết thúc' : parsed.needs.includes('endTime') ? 'giờ kết thúc' : 'tên lịch';
-        reply = persona ? persona.missingEventDetail(missing) : `Còn thiếu ${missing} kìa anh.`;
+        reply = persona ? persona.missingEventDetail(missing) : `Còn thiếu ${missing} kìa, Ayaka.`;
         topic = 'missing';
       } else {
         if (!Array.isArray(State.events)) State.events = [];
@@ -1353,14 +1469,14 @@ const SoraLobby = {
         };
         State.events.push(ev);
         persistAndRefresh();
-        reply = persona ? persona.eventAdded(ev, seed, conflicts) : `Em lên lịch ${ev.title} rồi đó.`;
+        reply = persona ? persona.eventAdded(ev, seed, conflicts) : `Tớ lên lịch ${ev.title} rồi đó.`;
       }
     } else if (parsed.intent === 'task') {
       if (parsed.error) {
         reply = persona ? persona.validationError(parsed.error === 'length' ? 'taskLength' : 'dueDate') : 'Thông tin việc chưa hợp lệ.';
         topic = 'error';
       } else if (!parsed.text) {
-        reply = persona ? persona.missingTaskText() : 'Anh muốn em giữ việc gì nào?';
+        reply = persona ? persona.missingTaskText() : 'Ayaka muốn tớ giữ việc gì nào?';
         topic = 'missing';
       } else {
         if (!Array.isArray(State.tasks)) State.tasks = [];
@@ -1375,11 +1491,11 @@ const SoraLobby = {
         };
         State.tasks.push(task);
         persistAndRefresh();
-        reply = persona ? persona.taskAdded(task, seed) : `Em giữ việc "${task.text}" rồi nha.`;
+        reply = persona ? persona.taskAdded(task, seed) : `Tớ giữ việc "${task.text}" rồi nha.`;
       }
     } else if (parsed.intent === 'note') {
       if (!parsed.text) {
-        reply = persona ? persona.missingNoteText() : 'Anh muốn em ghi chú gì nào?';
+        reply = persona ? persona.missingNoteText() : 'Ayaka muốn tớ ghi chú gì nào?';
         topic = 'missing';
       } else {
         if (typeof addNote === 'function') {
@@ -1389,7 +1505,7 @@ const SoraLobby = {
           State.notes.unshift({ id: newId(), text: parsed.text, createdAt: Date.now(), processed: false });
           persistAndRefresh();
         }
-        reply = persona ? persona.noteSaved(parsed.text, seed) : `Em note lại rồi nha: ${parsed.text}`;
+        reply = persona ? persona.noteSaved(parsed.text, seed) : `Tớ note lại rồi nha: ${parsed.text}`;
       }
     } else if (parsed.intent === 'exams') {
       const exams = typeof nlu.collectUpcomingExams === 'function'
@@ -1424,9 +1540,9 @@ const SoraLobby = {
         .sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')));
       const pending = (State.tasks || []).filter((t) => t && !t.done);
       if (!evs.length && (!pending.length || targetDate !== today)) {
-        reply = persona ? persona.emptyAgenda() : 'Hôm nay chưa có lịch nào đâu anh.';
+        reply = persona ? persona.emptyAgenda() : 'Hôm nay chưa có lịch nào đâu Ayaka.';
       } else {
-        const lines = [targetDate === today ? 'Lịch hôm nay của anh đây:' : `Lịch ngày ${persona ? persona.formatDisplayDate(targetDate) : targetDate} của anh:`];
+        const lines = [targetDate === today ? 'Lịch hôm nay của Ayaka đây:' : `Lịch ngày ${persona ? persona.formatDisplayDate(targetDate) : targetDate} của cậu:`];
         evs.slice(0, 8).forEach((ev) => {
           const timeStr = ev.allDay ? 'Cả ngày' : `${ev.start}–${ev.end}`;
           const loc = ev.location ? ` · 📍 ${ev.location}` : '';
@@ -1438,11 +1554,11 @@ const SoraLobby = {
         reply = lines.join('\n');
       }
     } else if (parsed.intent === 'chat') {
-      reply = persona ? persona.chatReply(parsed.topic, seed) : 'Em nghe đây anh.';
+      reply = persona ? persona.chatReply(parsed.topic, seed) : 'Tớ nghe đây, Ayaka.';
     } else if (parsed.intent === 'help') {
-      reply = persona ? persona.greeting({ cloudMode: false }) : 'Sora đâyy. Cần em giúp gì cứ nhắn nha.';
+      reply = persona ? persona.greeting({ cloudMode: false }) : 'Sora đâyy. Cần tớ giúp gì cứ nhắn nha.';
     } else {
-      reply = persona ? persona.chatReply('fallback', seed) : 'Em vẫn đang nghe đây anh.';
+      reply = persona ? persona.chatReply('fallback', seed) : 'Tớ vẫn đang nghe đây, Ayaka.';
     }
 
     const mood = persona && typeof persona.classifyMood === 'function'
@@ -1483,7 +1599,7 @@ const SoraLobby = {
             }
             const mood = res.mood || 'calm';
             const replyJa = typeof res.replyJa === 'string' ? res.replyJa : '';
-            this.showSpeech(res.reply, { mood, replyJa });
+            this.showSpeech(res.reply, { mood, replyJa, summarize: true, durationMs: 8500 });
             this.renderChatHistory();
             return { reply: res.reply, replyJa, mood, source: 'cloud' };
           }
@@ -1494,7 +1610,7 @@ const SoraLobby = {
 
       const local = this.handleLocalChat(text);
       this.appendLocalMemory(text, local.reply);
-      this.showSpeech(local.reply, { mood: local.mood, replyJa: '' });
+      this.showSpeech(local.reply, { mood: local.mood, replyJa: '', summarize: true, durationMs: 8500 });
       this.renderChatHistory();
       return { reply: local.reply, replyJa: '', mood: local.mood, source: 'local' };
     } finally {

@@ -1592,22 +1592,30 @@ body.lobby-mode #wallpaper-toggle-btn {
   position: absolute;
   left: 50%;
   top: 40%;
-  transform: translate(-50%, -100%);
+  transform: translate(0, -100%);
   z-index: 24;
   pointer-events: none;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
+  transition: left 0.08s linear, top 0.08s linear;
+}
+#dorm3d-speech-anchor.bubble-side-left {
+  transform: translate(-100%, -100%);
+  align-items: flex-end;
 }
 #dorm3d-sparkles {
   position: absolute;
-  left: 50%;
+  left: -48px;
   top: 100%;
-  width: 120px;
-  height: 60px;
+  width: 96px;
+  height: 54px;
   transform: translateX(-50%);
   pointer-events: none;
   overflow: visible;
+}
+#dorm3d-speech-anchor.bubble-side-left #dorm3d-sparkles {
+  left: calc(100% + 48px);
 }
 #dorm3d-hover-tip {
   position: absolute;
@@ -2203,25 +2211,27 @@ body.lobby-mode #wallpaper-toggle-btn {
   pointer-events: none;
   will-change: left, top;
 }
+/* Authentic Kashikaze Manga White Oval Speech Bubble (compact, side-anchored, auto-dismiss) */
 #sora-speech-bubble {
   position: relative;
-  max-width: min(295px, 66vw);
-  margin-bottom: 10px;
-  padding: 7px 13px;
-  border-radius: 14px;
-  background: var(--modal-bg);
-  border: 1px solid var(--border-hover);
-  box-shadow: var(--shadow-sm), inset 0 1px 0 var(--highlight);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  color: var(--text-main);
-  font-size: 0.74rem;
+  max-width: min(226px, 52vw);
+  min-width: 96px;
+  margin-bottom: 6px;
+  padding: 8px 14px;
+  border-radius: 22px;
+  background: #fffefb;
+  border: 1.8px solid #241e28;
+  box-shadow: 2px 3px 0 rgba(22, 16, 28, 0.24), 0 6px 18px rgba(10, 12, 24, 0.18);
+  color: #1e1924;
+  font-size: 0.705rem;
+  font-weight: 600;
   line-height: 1.42;
   text-align: center;
   opacity: 0;
-  transform: translateY(6px) scale(0.97);
-  transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+  transform: translateY(5px) scale(0.95);
+  transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
   pointer-events: none;
+  cursor: pointer;
   word-break: break-word;
 }
 #sora-bubble-vi {
@@ -2230,34 +2240,72 @@ body.lobby-mode #wallpaper-toggle-btn {
 #sora-speech-bubble.visible {
   opacity: 1;
   transform: translateY(0) scale(1);
+  pointer-events: auto;
 }
 #sora-speech-bubble[data-mood="blush"] {
-  border-color: rgba(244, 114, 182, 0.62);
-  box-shadow: 0 10px 28px rgba(244, 114, 182, 0.2);
+  border-color: #d45b83;
+  box-shadow: 2px 3px 0 rgba(212, 91, 131, 0.26), 0 6px 18px rgba(244, 114, 182, 0.2);
 }
 #sora-speech-bubble[data-mood="happy"] {
-  border-color: rgba(94, 234, 212, 0.56);
+  border-color: #2e7da8;
 }
 #sora-speech-bubble[data-mood="warn"] {
-  border-color: rgba(251, 191, 36, 0.62);
+  border-color: #c96a1c;
 }
+/* Manga pointed side tail pointing back toward Sora's head */
 #sora-speech-bubble::after {
   content: '';
   position: absolute;
-  left: 50%;
-  bottom: -6px;
+  left: -6px;
+  bottom: 12px;
   width: 11px;
   height: 11px;
-  background: var(--modal-bg);
-  border-right: 1px solid var(--border-hover);
-  border-bottom: 1px solid var(--border-hover);
-  transform: translateX(-50%) rotate(45deg);
+  background: #fffefb;
+  border-left: 1.8px solid #241e28;
+  border-bottom: 1.8px solid #241e28;
+  transform: rotate(32deg) skewX(-16deg);
 }
+#sora-speech-bubble[data-mood="blush"]::after { border-color: #d45b83; }
+#sora-speech-bubble[data-mood="happy"]::after { border-color: #2e7da8; }
+#sora-speech-bubble[data-mood="warn"]::after { border-color: #c96a1c; }
+
+#dorm3d-speech-anchor.bubble-side-left #sora-speech-bubble::after {
+  left: auto;
+  right: -6px;
+  border-left: none;
+  border-bottom: none;
+  border-right: 1.8px solid #241e28;
+  border-top: 1.8px solid #241e28;
+  transform: rotate(122deg) skewX(-16deg);
+}
+#dorm3d-speech-anchor.bubble-side-left #sora-speech-bubble[data-mood="blush"]::after { border-color: #d45b83; }
+#dorm3d-speech-anchor.bubble-side-left #sora-speech-bubble[data-mood="happy"]::after { border-color: #2e7da8; }
+#dorm3d-speech-anchor.bubble-side-left #sora-speech-bubble[data-mood="warn"]::after { border-color: #c96a1c; }
+
 #sora-bubble-ja {
-  margin-top: 4px;
-  font-size: 0.68rem;
-  color: var(--text-soft);
+  margin-top: 3px;
+  font-size: 0.63rem;
+  color: #6b6375;
 }
+#sora-bubble-action {
+  display: inline-block;
+  margin-top: 5px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  border: 1px solid rgba(46, 125, 168, 0.35);
+  background: rgba(124, 196, 250, 0.16);
+  color: #1f5c8a;
+  font-family: inherit;
+  font-size: 0.63rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+#sora-bubble-action:hover {
+  background: rgba(124, 196, 250, 0.32);
+  border-color: #1f5c8a;
+}
+#sora-bubble-action[hidden] { display: none; }
 #sora-sprite-box {
   position: relative;
   display: flex;
@@ -3000,7 +3048,7 @@ body.lobby-mode #wallpaper-toggle-btn {
       <div id="sora-companion-av"><img id="sora-companion-img" src="./images/sora-tanabata.jpg" alt="Sora Honda"></div>
       <div id="sora-companion-copy">
         <div class="sora-companion-tag"><span class="status-dot"></span>Sora Honda</div>
-        <div id="sora-companion-line">Học nhẹ nhàng thôi nha anh, có em trông lịch rồi nè 🌸</div>
+        <div id="sora-companion-line">Học nhẹ nhàng thôi nha Ayaka, có tớ trông lịch rồi nè 🌸</div>
       </div>
     </div>
 
@@ -3078,9 +3126,10 @@ body.lobby-mode #wallpaper-toggle-btn {
         <!-- L3: Dynamic 2.5D Chibi Sora Actor -->
         <div id="sora-stage">
           <div id="sora-actor-wrap">
-            <div id="sora-speech-bubble" role="status" aria-live="polite" data-mood="calm">
+            <div id="sora-speech-bubble" role="status" aria-live="polite" data-mood="calm" title="Nhấn để đóng bong bóng thoại">
               <div id="sora-bubble-vi"></div>
               <div id="sora-bubble-ja" class="sora-ja-sub" hidden></div>
+              <button type="button" id="sora-bubble-action" onclick="SoraLobby.handleBubbleAction(event)" hidden></button>
             </div>
             <div id="sora-sprite-box">
               <div id="sora-particles" aria-hidden="true"></div>
@@ -3100,7 +3149,7 @@ body.lobby-mode #wallpaper-toggle-btn {
           <div class="lobby-zen-hideable">
             <div id="lobby-clock">--:--</div>
             <div id="lobby-date">...</div>
-            <div id="lobby-time-line">Em vẫn ở sảnh canh lịch giùm anh nè.</div>
+            <div id="lobby-time-line">Tớ vẫn ở sảnh canh lịch giùm cậu nè, Ayaka.</div>
           </div>
           <div class="dorm-time-bar lobby-zen-hideable" role="group" aria-label="Khung giờ bầu trời và ánh sáng 3D">
             <span id="dorm-phase-pill">🌙 Đêm</span>
@@ -3710,7 +3759,7 @@ function checkStudyLimit(now) {
   triggeredEvents.add(reminderKey);
   const message = globalThis.SoraPersona
     ? globalThis.SoraPersona.studyLimitReminder(studyEndHour)
-    : `🌙 Anh ơi, đến ${String(studyEndHour).padStart(2, '0')}:00 rồi nè! Cất sách nghỉ ngơi để mai học tiếp nha 💜`;
+    : `🌙 Ayaka ơi, đến ${String(studyEndHour).padStart(2, '0')}:00 rồi đó... Cất sách nghỉ ngơi đi, mai học tiếp nha.`;
   showToast('🌙', 'Đến giờ nghỉ học', message, 'warn', { notify: true });
   TelegramModule.sendReminder(message);
 }
@@ -4942,29 +4991,29 @@ function getSoraLines() {
   const h = new Date().getHours();
   if (h >= 22 || h < 5) {
     return [
-      'Khuya rồi nè anh ơi, học xong nhớ ngủ sớm nha 🌙',
-      'Cố nốt chút xíu rồi nghỉ ngơi đi, Sora canh giờ cho anh đó ✨',
-      'Nhớ uống ngụm nước ấm trước khi đi ngủ nha anh 💜',
+      'Khuya rồi nè Ayaka, học xong nhớ ngủ sớm nha 🌙',
+      'Cố nốt chút xíu rồi nghỉ ngơi đi, tớ canh giờ cho cậu đó ✨',
+      'Nhớ uống ngụm nước ấm trước khi đi ngủ nha cậu 💜',
     ];
   }
   if (h < 12) {
     return [
-      'Sáng rồi nè! Chúc anh một ngày học thật nhẹ nhàng nha ☀️',
-      'Hôm nay có lịch gì thì cứ để Sora nhắc anh nha 🌸',
-      'Khởi động từ từ thôi anh ơi, ăn sáng rồi hẵng cày bài nhé ✨',
+      'Sáng rồi nè! Chúc Ayaka một ngày học thật nhẹ nhàng nha ☀️',
+      'Hôm nay có lịch gì thì cứ để tớ nhắc cậu nha 🌸',
+      'Khởi động từ từ thôi Ayaka, ăn sáng rồi hẵng học bài nhé ✨',
     ];
   }
   if (h < 18) {
     return [
-      'Chiều rồi, duỗi tay nghỉ mắt một xíu đi anh ơi 🤍',
-      'Cần thêm lịch hay ghi chú gì cứ nhắn Sora liền nha 🌸',
-      'Từng chút một thôi, anh làm tốt lắm đó 💜',
+      'Chiều rồi, duỗi tay nghỉ mắt một xíu đi Ayaka 🤍',
+      'Cần thêm lịch hay ghi chú gì cứ nhắn tớ liền nha 🌸',
+      'Từng chút một thôi, cậu làm tốt lắm đó 💜',
     ];
   }
   return [
-    'Tối rồi nè, hôm nay anh vất vả nhiều rồi đó ✨',
-    'Hoàn thành xong việc nào nhớ tick vào để em khen nha 🎉',
-    'Nghe chút nhạc chill rồi ôn bài nhẹ nhàng thôi anh 🌸',
+    'Tối rồi nè, hôm nay Ayaka vất vả nhiều rồi đó ✨',
+    'Hoàn thành xong việc nào nhớ tick vào để tớ khen nha 🎉',
+    'Nghe chút nhạc chill rồi ôn bài nhẹ nhàng thôi cậu 🌸',
   ];
 }
 

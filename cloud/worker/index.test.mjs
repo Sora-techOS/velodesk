@@ -447,7 +447,7 @@ test('cloud bot answers agenda and completed-work questions in natural Vietnames
     );
 
     assert.match(sentMessages[0], /Nộp bài/);
-    assert.match(sentMessages[1], /Hôm nay anh đã làm xong 1 việc/);
+    assert.match(sentMessages[1], /Hôm nay Ayaka đã làm xong 1 việc/);
     assert.match(sentMessages[1], /Ôn bài/);
   } finally {
     globalThis.fetch = originalFetch;
@@ -656,9 +656,9 @@ test('evening report includes completed tasks and finished events with Sora voic
   };
   const digest = testUtils.buildEveningDigest(now, state);
 
-  assert.match(digest, /Hôm nay anh đã làm xong 1 việc/);
+  assert.match(digest, /Hôm nay Ayaka đã làm xong 1 việc/);
   assert.match(digest, /Có 1 lịch đã hoàn thành hôm nay/);
-  assert.match(digest, /Chúc anh ngủ ngon/);
+  assert.match(digest, /Ngủ ngon.*Ayaka/);
 });
 
 test('midnight digest at 00:00 recaps yesterday and previews the new day schedule', async () => {
@@ -736,7 +736,7 @@ test('midnight digest at 00:00 recaps yesterday and previews the new day schedul
     assert.match(sentMessages[0], /Nhập môn lập trình/);
     assert.match(sentMessages[0], /Lịch ngày mới/);
     assert.match(sentMessages[0], /07:30–09:45 Cấu trúc dữ liệu · B3\.12/);
-    assert.match(sentMessages[0], /Chúc anh ngủ ngon/);
+    assert.match(sentMessages[0], /Ngủ ngon.*Ayaka/);
     assert.equal(storedRow.evening_sent_date, '2026-12-16');
 
     // Re-running at 00:10 does not send duplicate
