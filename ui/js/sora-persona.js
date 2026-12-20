@@ -610,13 +610,44 @@ globalThis.SoraPersona = (() => {
     ], seed);
   }
 
-  function lobbyWindowLine(isDaylight, seed = '') {
-    if (isDaylight) {
-      return 'Ngoài cửa sổ nắng nhẹ đẹp ghê... học xong sớm đi dạo chút không anh?';
+  function lobbyWindowLine(phaseOrBool, seed = '') {
+    const phase = typeof phaseOrBool === 'string'
+      ? phaseOrBool.toLowerCase()
+      : (phaseOrBool ? 'morning' : 'night');
+    if (phase === 'morning') {
+      return pick([
+        'Nắng mai chiếu xuyên qua cửa sổ đẹp ghê... khởi động ngày mới nhẹ nhàng thôi nha anh 🌅',
+        'Sáng nay trời xanh với nhiều mây trắng quá, nhìn ra ngoài tỉnh táo hẳn ra luôn.',
+      ], seed);
+    }
+    if (phase === 'day') {
+      return pick([
+        'Ngoài cửa sổ nắng nhẹ đẹp ghê... học xong sớm đi dạo chút không anh?',
+        'Trời trưa trong veo kìa, nhớ uống đủ nước kẻo mệt đó anh.',
+      ], seed);
+    }
+    if (phase === 'sunset') {
+      return pick([
+        'Hoàng hôn nhuộm cam cả góc phòng rồi kìa anh... nghỉ tay ngắm trời một lát đi 🌇',
+        'Chiều tà đẹp quá... hôm nay anh cố gắng nhiều rồi, ăn tối sớm nha.',
+      ], seed);
     }
     return pick([
-      'Trời đêm nay nhiều sao ghê... anh mà học mệt thì cứ nhìn ra cửa sổ nghỉ mắt chút nha.',
-      'Gió đêm mát quá... nhưng đừng có thức khuya quá đấy.',
+      'Trời đêm nay nhiều sao ghê... anh mà học mệt thì cứ nhìn ra cửa sổ nghỉ mắt chút nha 🌙',
+      'Ánh trăng chiếu vào phòng êm thật... nhưng đừng có thức khuya quá đấy.',
+    ], seed);
+  }
+
+  function lobbyLampLine(lampOn, seed = '') {
+    if (lampOn) {
+      return pick([
+        'Em bật đèn bàn lên rồi nè, học bài nhớ giữ đủ sáng kẻo mỏi mắt nha anh 💡',
+        'Ánh đèn vàng ấm hẳn góc học tập lên ha, tập trung thêm chút nữa thôi.',
+      ], seed);
+    }
+    return pick([
+      'Em tắt đèn bàn bớt rồi nha, phòng đang sáng dịu sẵn rồi.',
+      'Tắt đèn cho mát mắt chút nè, cần đọc sách thì bấm bật lại nhé anh.',
     ], seed);
   }
 
@@ -710,6 +741,7 @@ globalThis.SoraPersona = (() => {
     examsDeletedReply,
     freeSlotsReply,
     lobbyIdleLine,
+    lobbyLampLine,
     lobbyPatLine,
     lobbyPokeLine,
     lobbyPoutLine,

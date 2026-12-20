@@ -1384,3 +1384,173 @@ test('v2.9 2.5D Diegetic Dorm sprites, chair occluder asset, and 6 hotspot contr
     assert.match(html, new RegExp(`id="${id}"`), `Missing #${id} in ui/index.html`);
   }
 });
+
+test('v3.0 SoraDormSky real-time 4-phase lighting cycle & overrides and SoraPersona 4-phase window/lamp lines', () => {
+  const sandbox = { Date, Math };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync('ui/js/dorm3d/sky-lighting.js', 'utf8'), sandbox);
+  vm.runInContext(fs.readFileSync('ui/js/sora-persona.js', 'utf8'), sandbox);
+  vm.runInContext('this.sky = SoraDormSky; this.persona = SoraPersona;', sandbox);
+
+  const mkTime = (h, m) => new Date(2026, 11, 20, h, m, 0);
+  assert.equal(sandbox.sky.resolveTimePhase(mkTime(5, 29), 'auto'), 'night');
+  assert.equal(sandbox.sky.resolveTimePhase(mkTime(5, 30), 'auto'), 'morning');
+  assert.equal(sandbox.sky.resolveTimePhase(mkTime(11, 59), 'auto'), 'morning');
+  assert.equal(sandbox.sky.resolveTimePhase(mkTime(12, 0), 'auto'), 'day');
+  assert.equal(sandbox.sky.resolveTimePhase(mkTime(16, 29), 'auto'), 'day');
+  assert.equal(sandbox.sky.resolveTimePhase(mkTime(16, 30), 'auto'), 'sunset');
+  assert.equal(sandbox.sky.resolveTimePhase(mkTime(18, 29), 'auto'), 'sunset');
+  assert.equal(sandbox.sky.resolveTimePhase(mkTime(18, 30), 'auto'), 'night');
+
+  // Manual preview overrides win over system clock
+  assert.equal(sandbox.sky.resolveTimePhase(mkTime(22, 0), 'morning'), 'morning');
+  assert.equal(sandbox.sky.resolveTimePhase(mkTime(9, 0), 'sunset'), 'sunset');
+  assert.equal(sandbox.sky.resolveTimePhase(mkTime(9, 0), 'night'), 'night');
+
+  // Night automatically enables desk lamp; morning/day keep it off by default
+  assert.equal(sandbox.sky.PHASES.night.autoLamp, true);
+  assert.equal(sandbox.sky.PHASES.morning.autoLamp, false);
+  assert.equal(sandbox.sky.PHASES.day.autoLamp, false);
+
+  // Persona time-of-day window & lamp lines
+  const mLine = sandbox.persona.lobbyWindowLine('morning', 1);
+  const sLine = sandbox.persona.lobbyWindowLine('sunset', 1);
+  const nLine = sandbox.persona.lobbyWindowLine('night', 1);
+  assert.notEqual(mLine, sLine);
+  assert.notEqual(sLine, nLine);
+  assert.ok(sandbox.persona.lobbyLampLine(true, 1).length > 10);
+  assert.ok(sandbox.persona.lobbyLampLine(false, 1).length > 10);
+});
+
+test('v3.0 SoraDormRoom A* pathfinding avoids furniture obstacles and snaps blocked clicks cleanly', () => {
+  const sandbox = { Math, Number, Set, Map, Uint8Array, Float32Array };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync('ui/js/dorm3d/room.js', 'utf8'), sandbox);
+  vm.runInContext('this.room = SoraDormRoom;', sandbox);
+
+  const room = sandbox.room;
+  // All standing waypoints must be walkable
+  for (const id of ['WP_RUG_CENTER', 'WP_WINDOW_GAZE', 'WP_DESK_FRONT', 'WP_BOOKSHELF', 'WP_BED_EDGE']) {
+    const wp = room.WAYPOINTS[id];
+    assert.equal(room.isPointWalkable(wp.x, wp.z), true, `Waypoint ${id} should be walkable`);
+  }
+
+  // Points inside desk, bookshelf, and bed must be blocked
+  assert.equal(room.isPointWalkable(-0.65, -1.98), false);
+  assert.equal(room.isPointWalkable(1.82, -2.14), false);
+  assert.equal(room.isPointWalkable(2.12, 0.94), false);
+
+  // Clicking inside the bed snaps cleanly to nearest walkable floor point
+  const snapped = room.findNearestWalkable(2.12, 0.94);
+  assert.equal(room.isPointWalkable(snapped.x, snapped.z), true);
+
+  // A* routes around the desk & chair from window to bookshelf without entering any obstacle
+  const path = room.findPath(room.WAYPOINTS.WP_WINDOW_GAZE, room.WAYPOINTS.WP_BOOKSHELF);
+  assert.ok(path.length >= 2, 'Path around desk/chair should have multiple waypoints');
+  for (const pt of path) {
+    assert.equal(room.isPointWalkable(pt.x, pt.z), true, `Path point (${pt.x}, ${pt.z}) must be walkable`);
+  }
+  const last = path[path.length - 1];
+  assert.ok(Math.hypot(last.x - room.WAYPOINTS.WP_BOOKSHELF.x, last.z - room.WAYPOINTS.WP_BOOKSHELF.z) < 0.05);
+});
+
+test('v3.0 Three.js bundle constructs 3D Dorm room, sky system, and articulated Chibi Sora with 2-zone hitboxes offline', () => {
+  const requiredFiles = [
+    'ui/vendor/three/sora-three.min.js',
+    'ui/js/dorm3d/textures.js',
+    'ui/js/dorm3d/sky-lighting.js',
+    'ui/js/dorm3d/character.js',
+    'ui/js/dorm3d/room.js',
+    'ui/js/dorm3d/engine.js',
+  ];
+  for (const f of requiredFiles) {
+    assert.equal(fs.existsSync(f), true, `Missing v3.0 3D file: ${f}`);
+  }
+
+  const html = fs.readFileSync('ui/index.html', 'utf8');
+  assert.doesNotMatch(html, /unpkg\.com\/three|cdn\.jsdelivr\.net\/npm\/three|cdnjs\.cloudflare\.com\/ajax\/libs\/three/i);
+  for (const id of ['sora-3d-container', 'sora-3d-canvas', 'dorm3d-speech-anchor', 'dorm3d-hover-tip', 'dorm3d-vision-pins', 'dorm-phase-pill']) {
+    assert.match(html, new RegExp(`id="${id}"`), `Missing #${id} in ui/index.html`);
+  }
+
+  // Construct real Three.js Scene + Room + Sky + Chibi Sora inside VM using bundled sora-three.min.js
+  const noopCtx = new Proxy({}, {
+    get: (_t, prop) => {
+      if (prop === 'createLinearGradient' || prop === 'createRadialGradient') {
+        return () => ({ addColorStop() {} });
+      }
+      return () => {};
+    },
+  });
+  const sandbox = {
+    window: {},
+    self: {},
+    navigator: { userAgent: '' },
+    document: {
+      createElement: () => ({ width: 512, height: 512, getContext: () => noopCtx }),
+      createElementNS: () => ({}),
+    },
+    Date,
+    Math,
+    Number,
+    Set,
+    Map,
+    Uint8Array,
+    Float32Array,
+  };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  for (const f of requiredFiles) {
+    vm.runInContext(fs.readFileSync(f, 'utf8'), sandbox);
+  }
+  vm.runInContext(`
+    const THREE = globalThis.THREE;
+    const scene = new THREE.Scene();
+    const grad = SoraDormTextures.createToonGradientMap(THREE);
+    const room = SoraDormRoom.build(THREE, scene, grad);
+    const sky = SoraDormSky.createSystem(THREE, scene, room);
+    const chibi = SoraChibi3D.create(THREE, grad);
+    scene.add(chibi.root);
+
+    let headMeshes = 0;
+    let bodyMeshes = 0;
+    chibi.root.traverse((obj) => {
+      if (obj.isMesh && obj.userData.interactable === 'sora') {
+        if (obj.userData.soraZone === 'head') headMeshes += 1;
+        if (obj.userData.soraZone === 'body') bodyMeshes += 1;
+      }
+    });
+
+    for (const mode of ['idle', 'walk', 'sit_study', 'react_pat', 'react_flustered']) {
+      chibi.update(0.016, { mode, lookYaw: 0.2 });
+    }
+    sky.setOverride('morning');
+    sky.update(0.05);
+    sky.setOverride('sunset');
+    sky.update(0.05);
+    const lampState = sky.toggleLamp();
+
+    this.verify3d = {
+      revision: THREE.REVISION,
+      hasOrbitControls: typeof THREE.OrbitControls === 'function',
+      hasOutlineEffect: typeof THREE.OutlineEffect === 'function',
+      interactables: Object.keys(room.interactableGroups).sort(),
+      headMeshes,
+      bodyMeshes,
+      lampState,
+      finalExpr: chibi.getExpression(),
+    };
+  `, sandbox);
+
+  assert.equal(sandbox.verify3d.hasOrbitControls, true);
+  assert.equal(sandbox.verify3d.hasOutlineEffect, true);
+  assert.deepEqual(
+    [...sandbox.verify3d.interactables],
+    ['bookshelf', 'calendar', 'chair', 'clock', 'desk', 'device', 'lamp']
+  );
+  assert.ok(sandbox.verify3d.headMeshes >= 20, 'Expected detailed multi-layer sculpted head/hair meshes');
+  assert.ok(sandbox.verify3d.bodyMeshes >= 25, 'Expected detailed articulated cardigan/skirt/limb meshes');
+  assert.equal(sandbox.verify3d.finalExpr, 'flustered');
+});

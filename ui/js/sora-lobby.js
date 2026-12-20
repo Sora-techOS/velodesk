@@ -261,6 +261,19 @@ const SoraLobby = {
 
     this.layoutStageFrame();
     this.applyZenHudClass();
+
+    // Initialize Three.js 3D Dormitory (v3.0) if WebGL & Three.js are available
+    if (globalThis.SoraDorm3D && typeof globalThis.SoraDorm3D.init === 'function') {
+      const ok3d = globalThis.SoraDorm3D.init();
+      if (ok3d && typeof document !== 'undefined') {
+        const bubble = document.getElementById('sora-speech-bubble');
+        const anchor = document.getElementById('dorm3d-speech-anchor');
+        if (bubble && anchor && typeof anchor.appendChild === 'function') {
+          anchor.appendChild(bubble);
+        }
+      }
+    }
+
     this.refreshHud();
     this.renderChatHistory();
     this.syncScheduleBehavior(new Date(), { immediate: true });
@@ -307,11 +320,19 @@ const SoraLobby = {
     this.visible = true;
     this.layoutStageFrame();
     if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => this.layoutStageFrame());
+      requestAnimationFrame(() => {
+        this.layoutStageFrame();
+        if (globalThis.SoraDorm3D && globalThis.SoraDorm3D.available) {
+          globalThis.SoraDorm3D.resize();
+        }
+      });
     }
     this.refreshHud();
     this.renderChatHistory();
     this.syncScheduleBehavior(new Date());
+    if (globalThis.SoraDorm3D && globalThis.SoraDorm3D.available) {
+      globalThis.SoraDorm3D.syncSchedule(new Date());
+    }
     this.applySpriteFrame(this.activeFrame || 'idle');
     this.startLoop();
   },
@@ -329,12 +350,20 @@ const SoraLobby = {
   resumeFromMiniMode() {
     if (this.visible && !(typeof document !== 'undefined' && document.hidden)) {
       this.layoutStageFrame();
+      if (globalThis.SoraDorm3D && globalThis.SoraDorm3D.available) {
+        globalThis.SoraDorm3D.resize();
+      }
       this.startLoop();
     }
   },
 
   startLoop() {
     if (this.running || this.isPausedByEnvironment()) return;
+    if (globalThis.SoraDorm3D && globalThis.SoraDorm3D.available) {
+      this.running = true;
+      globalThis.SoraDorm3D.start();
+      return;
+    }
     if (typeof requestAnimationFrame !== 'function') return;
     const now = this.nowMs();
     this.running = true;
@@ -349,11 +378,21 @@ const SoraLobby = {
   },
 
   stopLoop() {
+    if (globalThis.SoraDorm3D && typeof globalThis.SoraDorm3D.stop === 'function') {
+      globalThis.SoraDorm3D.stop();
+    }
     if (this.rafId !== null && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(this.rafId);
     }
     this.rafId = null;
     this.running = false;
+  },
+
+  setDormTimeOverride(mode) {
+    if (globalThis.SoraDorm3D && globalThis.SoraDorm3D.available) {
+      return globalThis.SoraDorm3D.setTimeOverride(mode);
+    }
+    return null;
   },
 
   /* ---------- Sprite & Occluder Controls ---------- */
@@ -510,6 +549,10 @@ const SoraLobby = {
   },
 
   toggleDeskStudySeat() {
+    if (globalThis.SoraDorm3D && globalThis.SoraDorm3D.available) {
+      globalThis.SoraDorm3D.toggleDeskStudySeat();
+      return;
+    }
     if (this.activeStudyEvent) {
       const line = globalThis.SoraPersona && typeof globalThis.SoraPersona.lobbyStudyNudgeLine === 'function'
         ? globalThis.SoraPersona.lobbyStudyNudgeLine(this.activeStudyEvent.title, Date.now())
@@ -541,7 +584,9 @@ const SoraLobby = {
 
   spawnSparkles(count = 3, glyphs = ['✨', '🌸', '✦']) {
     if (typeof document === 'undefined') return;
-    const host = document.getElementById('sora-particles');
+    const host = (globalThis.SoraDorm3D && globalThis.SoraDorm3D.available)
+      ? (document.getElementById('dorm3d-sparkles') || document.getElementById('sora-particles'))
+      : document.getElementById('sora-particles');
     if (!host || typeof document.createElement !== 'function') return;
     for (let i = 0; i < count; i += 1) {
       const el = document.createElement('span');
@@ -589,12 +634,15 @@ const SoraLobby = {
 
   triggerTouch(zone = 'head', nowEpochMs = Date.now()) {
     const now = this.nowMs();
-    if (this.state === 'sit_study') {
+    const isStudying = this.state === 'sit_study'
+      || Boolean(globalThis.SoraDorm3D && globalThis.SoraDorm3D.available && globalThis.SoraDorm3D.mode === 'sit_study');
+    if (isStudying) {
       const title = this.activeStudyEvent ? this.activeStudyEvent.title : '';
       const line = globalThis.SoraPersona && typeof globalThis.SoraPersona.lobbyStudyNudgeLine === 'function'
         ? globalThis.SoraPersona.lobbyStudyNudgeLine(title, nowEpochMs)
         : 'Đang trong giờ học đó anh... tập trung cùng em đi!';
-      this.showSpeech(line, { mood: 'calm' });
+      this.showSpeech(line, { mood: 'calm', skipMoodOverride: true });
+      this.spawnSparkles(2, ['✏️', '✨']);
       return { zone: 'study', frame: 'sit-study', pout: false };
     }
 
@@ -608,6 +656,9 @@ const SoraLobby = {
       this.reactEndAt = now + 2600;
       this.activeLeg = null;
       this.applySpriteFrame('flustered');
+      if (globalThis.SoraDorm3D && globalThis.SoraDorm3D.available) {
+        globalThis.SoraDorm3D.triggerReaction('flustered', 2600);
+      }
       this.spawnSparkles(isPout ? 3 : 2, isPout ? ['💢', '✦'] : ['///', '✨']);
       const line = isPout
         ? (globalThis.SoraPersona && typeof globalThis.SoraPersona.lobbyPoutLine === 'function'
@@ -628,6 +679,9 @@ const SoraLobby = {
     this.reactEndAt = now + 2500;
     this.activeLeg = null;
     this.applySpriteFrame('pat-bliss');
+    if (globalThis.SoraDorm3D && globalThis.SoraDorm3D.available) {
+      globalThis.SoraDorm3D.triggerReaction('pat', 2500);
+    }
     this.spawnSparkles(3, ['✨', '🌸', '✦']);
     const line = globalThis.SoraPersona && typeof globalThis.SoraPersona.lobbyPatLine === 'function'
       ? globalThis.SoraPersona.lobbyPatLine(this.patCount + nowEpochMs)
@@ -702,6 +756,9 @@ const SoraLobby = {
       const view = document.getElementById('sora-lobby-view');
       if (view && view.classList) view.classList.add('vision-pulse');
     }
+    if (globalThis.SoraDorm3D && globalThis.SoraDorm3D.available) {
+      globalThis.SoraDorm3D.setVisionPulse(true);
+    }
     if (this.visionPulseTimer && typeof clearTimeout === 'function') {
       clearTimeout(this.visionPulseTimer);
     }
@@ -719,6 +776,9 @@ const SoraLobby = {
     if (typeof document !== 'undefined') {
       const view = document.getElementById('sora-lobby-view');
       if (view && view.classList) view.classList.remove('vision-pulse');
+    }
+    if (globalThis.SoraDorm3D && globalThis.SoraDorm3D.available) {
+      globalThis.SoraDorm3D.setVisionPulse(false);
     }
   },
 
@@ -1043,12 +1103,27 @@ const SoraLobby = {
       deskTip.textContent = `📅 Lịch học & Radar thi (Hôm nay: ${timedCount} tiết)`;
     }
     const shelfTip = document.getElementById('hs-bookshelf-tip');
+    const exItems = (typeof State !== 'undefined' && State.exercises && Array.isArray(State.exercises.items))
+      ? State.exercises.items
+      : [];
+    const doneEx = exItems.filter((item) => item && item.status === 'done').length;
     if (shelfTip) {
-      const exItems = (typeof State !== 'undefined' && State.exercises && Array.isArray(State.exercises.items))
-        ? State.exercises.items
-        : [];
-      const doneEx = exItems.filter((item) => item && item.status === 'done').length;
       shelfTip.textContent = `📐 Kho bài tập KaTeX & Tủ Môn (${doneEx}/${exItems.length} đã nắm)`;
+    }
+
+    // Sync live Wall Calendar texture, exam pin, all-day note & hover tips in 3D Dorm
+    if (globalThis.SoraDorm3D && globalThis.SoraDorm3D.available) {
+      const timedCount = eventsToday.filter((e) => e && !e.allDay).length;
+      globalThis.SoraDorm3D.refreshRoomData({
+        day: now.getDate(),
+        month: now.getMonth() + 1,
+        urgentExam: Boolean(exams.length && exams[0].daysLeft <= 3),
+        allDayTitle: allDayToday.length ? allDayToday[0].title : '',
+        timedCount,
+        doneEx,
+        totalEx: exItems.length,
+      });
+      globalThis.SoraDorm3D.syncSchedule(now);
     }
 
     const listEl = document.getElementById('lobby-upcoming-list');

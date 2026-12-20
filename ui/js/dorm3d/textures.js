@@ -1,0 +1,713 @@
+'use strict';
+
+/* =====================================================
+   SORA 3D DORMITORY — PROCEDURAL TEXTURES & ANIME FACE ATLAS
+   1024x1024 crisp wood, woven rug, plaster, quilt, live wall
+   calendar, laptop/phone UI, 4-band cel gradient, & Sora faces
+   ===================================================== */
+const SoraDormTextures = {
+  createCanvas(w, h) {
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  },
+
+  makeTexture(THREE, canvas, { repeatX = 1, repeatY = 1, srgb = true, nearest = false } = {}) {
+    if (!canvas || !THREE) return null;
+    const tex = new THREE.CanvasTexture(canvas);
+    if (srgb && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    if (repeatX !== 1 || repeatY !== 1) {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX, repeatY);
+    }
+    if (nearest) {
+      tex.minFilter = THREE.NearestFilter;
+      tex.magFilter = THREE.NearestFilter;
+      tex.generateMipmaps = false;
+    } else {
+      tex.anisotropy = 8;
+    }
+    tex.needsUpdate = true;
+    return tex;
+  },
+
+  createToonGradientMap(THREE, tones = [108, 168, 224, 255]) {
+    if (!THREE) return null;
+    const data = new Uint8Array(tones.length * 4);
+    for (let i = 0; i < tones.length; i += 1) {
+      const v = tones[i];
+      data[i * 4] = v;
+      data[i * 4 + 1] = v;
+      data[i * 4 + 2] = v;
+      data[i * 4 + 3] = 255;
+    }
+    const tex = new THREE.DataTexture(data, tones.length, 1, THREE.RGBAFormat);
+    tex.minFilter = THREE.NearestFilter;
+    tex.magFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.needsUpdate = true;
+    return tex;
+  },
+
+  createWoodFloorTexture(THREE) {
+    const c = this.createCanvas(1024, 1024);
+    if (!c) return null;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#c89b6e';
+    ctx.fillRect(0, 0, 1024, 1024);
+
+    const plankRows = 12;
+    const plankH = 1024 / plankRows;
+    const palette = ['#c99c6e', '#be8f61', '#d2a577', '#b9885b', '#cc9f73', '#c39467'];
+
+    for (let r = 0; r < plankRows; r += 1) {
+      const y = r * plankH;
+      const offset = (r % 3) * 280 + ((r * 97) % 140);
+      const splits = [0, (offset % 1024), ((offset + 512) % 1024), 1024].sort((a, b) => a - b);
+
+      for (let s = 0; s < splits.length - 1; s += 1) {
+        const x0 = splits[s];
+        const w = splits[s + 1] - x0;
+        if (w <= 2) continue;
+        const base = palette[(r * 3 + s) % palette.length];
+        ctx.fillStyle = base;
+        ctx.fillRect(x0, y, w, plankH);
+
+        // Soft warm wood grain lines
+        for (let g = 0; g < 16; g += 1) {
+          const gy = y + ((g + 0.5) / 16) * plankH;
+          ctx.strokeStyle = g % 2 === 0 ? 'rgba(110, 68, 34, 0.10)' : 'rgba(255, 232, 198, 0.08)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(x0, gy);
+          ctx.bezierCurveTo(
+            x0 + w * 0.33, gy + Math.sin(r + g) * 2.5,
+            x0 + w * 0.66, gy - Math.cos(r + g) * 2.5,
+            x0 + w, gy
+          );
+          ctx.stroke();
+        }
+
+        // Subtle plank end seam
+        ctx.strokeStyle = 'rgba(84, 52, 26, 0.34)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x0, y);
+        ctx.lineTo(x0, y + plankH);
+        ctx.stroke();
+      }
+
+      // Horizontal bevel line
+      ctx.fillStyle = 'rgba(82, 50, 26, 0.32)';
+      ctx.fillRect(0, y, 1024, 2.2);
+      ctx.fillStyle = 'rgba(255, 236, 206, 0.14)';
+      ctx.fillRect(0, y + 2.2, 1024, 1.5);
+    }
+
+    return this.makeTexture(THREE, c, { repeatX: 2, repeatY: 2 });
+  },
+
+  createWallTexture(THREE) {
+    const c = this.createCanvas(1024, 1024);
+    if (!c) return null;
+    const ctx = c.getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 0, 1024);
+    grad.addColorStop(0, '#f5eee3');
+    grad.addColorStop(0.68, '#efe5d6');
+    grad.addColorStop(1, '#e7d9c6');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 1024, 1024);
+
+    // Subtle cream wallpaper vertical weave
+    ctx.strokeStyle = 'rgba(176, 152, 124, 0.07)';
+    ctx.lineWidth = 2;
+    for (let x = 0; x < 1024; x += 24) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, 730);
+      ctx.stroke();
+    }
+
+    // Wainscot lower wood paneling (bottom 28%)
+    ctx.fillStyle = '#decbb3';
+    ctx.fillRect(0, 730, 1024, 294);
+    ctx.fillStyle = '#cbb396';
+    ctx.fillRect(0, 722, 1024, 14);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(0, 722, 1024, 3);
+
+    for (let x = 32; x < 1024; x += 128) {
+      ctx.strokeStyle = 'rgba(136, 104, 72, 0.25)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x, 756, 96, 224);
+      ctx.strokeStyle = 'rgba(255, 250, 240, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 3, 759, 90, 218);
+    }
+
+    return this.makeTexture(THREE, c);
+  },
+
+  createRugTexture(THREE) {
+    const c = this.createCanvas(1024, 1024);
+    if (!c) return null;
+    const ctx = c.getContext('2d');
+
+    // Warm ivory woven base
+    ctx.fillStyle = '#f2ece1';
+    ctx.fillRect(0, 0, 1024, 1024);
+
+    // Woven yarn texture grid
+    for (let y = 0; y < 1024; y += 8) {
+      ctx.fillStyle = y % 16 === 0 ? 'rgba(198, 182, 160, 0.16)' : 'rgba(255, 255, 255, 0.18)';
+      ctx.fillRect(0, y, 1024, 3);
+    }
+    for (let x = 0; x < 1024; x += 10) {
+      ctx.fillStyle = 'rgba(182, 166, 146, 0.10)';
+      ctx.fillRect(x, 0, 3, 1024);
+    }
+
+    // Soft sky-blue & rose Scandinavian dorm border
+    ctx.strokeStyle = '#7bb4df';
+    ctx.lineWidth = 26;
+    ctx.strokeRect(64, 64, 896, 896);
+
+    ctx.strokeStyle = '#f2b8c6';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(108, 108, 808, 808);
+
+    // Subtle geometric diamond motifs in center
+    ctx.strokeStyle = 'rgba(123, 180, 223, 0.35)';
+    ctx.lineWidth = 6;
+    for (let gx = 240; gx <= 784; gx += 180) {
+      for (let gy = 240; gy <= 784; gy += 180) {
+        ctx.beginPath();
+        ctx.moveTo(gx, gy - 44);
+        ctx.lineTo(gx + 44, gy);
+        ctx.lineTo(gx, gy + 44);
+        ctx.lineTo(gx - 44, gy);
+        ctx.closePath();
+        ctx.stroke();
+      }
+    }
+
+    return this.makeTexture(THREE, c);
+  },
+
+  createBedQuiltTexture(THREE) {
+    const c = this.createCanvas(1024, 1024);
+    if (!c) return null;
+    const ctx = c.getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 0, 1024);
+    grad.addColorStop(0, '#9bc9ec');
+    grad.addColorStop(1, '#79aee0');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 1024, 1024);
+
+    // Soft quilted diamond stitches + tiny stars
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([12, 10]);
+    for (let i = -1024; i < 2048; i += 128) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + 1024, 1024);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(i + 1024, 0);
+      ctx.lineTo(i, 1024);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    // Decorative cream ribbon stripe across top fold
+    ctx.fillStyle = '#f8f4ec';
+    ctx.fillRect(0, 0, 1024, 140);
+    ctx.fillStyle = '#f4a9bc';
+    ctx.fillRect(0, 128, 1024, 14);
+
+    return this.makeTexture(THREE, c);
+  },
+
+  createPosterTexture(THREE) {
+    const c = this.createCanvas(512, 640);
+    if (!c) return null;
+    const ctx = c.getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 0, 640);
+    grad.addColorStop(0, '#10214a');
+    grad.addColorStop(0.55, '#254a8a');
+    grad.addColorStop(1, '#7395d8');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 640);
+
+    // Tanabata stars & crescent moon
+    ctx.fillStyle = '#fff5cc';
+    ctx.beginPath();
+    ctx.arc(365, 130, 52, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#152b5c';
+    ctx.beginPath();
+    ctx.arc(385, 118, 46, 0, Math.PI * 2);
+    ctx.fill();
+
+    for (let i = 0; i < 55; i += 1) {
+      const sx = (i * 97) % 480 + 16;
+      const sy = (i * 53) % 420 + 20;
+      const r = (i % 3) + 1.4;
+      ctx.fillStyle = i % 4 === 0 ? '#ffd8a8' : '#ffffff';
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Hanging tanzaku wishes
+    const wishColors = ['#f472b6', '#7cc4fa', '#fde68a', '#5eead4'];
+    wishColors.forEach((col, idx) => {
+      const wx = 78 + idx * 96;
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(wx + 24, 0);
+      ctx.lineTo(wx + 24, 240 + (idx % 2) * 34);
+      ctx.stroke();
+      ctx.fillStyle = col;
+      ctx.fillRect(wx, 240 + (idx % 2) * 34, 48, 136);
+    });
+
+    // Bottom caption
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.font = 'bold 26px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('SORA SANCTUARY', 256, 560);
+    ctx.font = '600 18px "JetBrains Mono", monospace';
+    ctx.fillStyle = 'rgba(255, 232, 198, 0.88)';
+    ctx.fillText('★ STUDY & CHILL ★', 256, 594);
+
+    return this.makeTexture(THREE, c);
+  },
+
+  createScreenTexture(THREE, kind = 'laptop') {
+    const c = this.createCanvas(512, 320);
+    if (!c) return null;
+    const ctx = c.getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 512, 320);
+    grad.addColorStop(0, '#0f1c38');
+    grad.addColorStop(1, '#1d325c');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 320);
+
+    if (kind === 'phone') {
+      ctx.fillStyle = '#7cc4fa';
+      ctx.font = 'bold 34px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Sora AI', 256, 78);
+      ctx.fillStyle = 'rgba(124, 196, 250, 0.25)';
+      ctx.fillRect(54, 118, 300, 54);
+      ctx.fillStyle = 'rgba(244, 114, 182, 0.28)';
+      ctx.fillRect(156, 196, 300, 54);
+      ctx.fillStyle = '#5eead4';
+      ctx.beginPath();
+      ctx.arc(256, 286, 12, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Mini VeloDesk calendar UI on laptop display
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(16, 16, 480, 38);
+      ctx.fillStyle = '#7cc4fa';
+      ctx.font = 'bold 20px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText('VeloDesk · Sora Ed.', 30, 42);
+
+      // Calendar blocks
+      const blocks = [
+        { x: 30, y: 76, w: 130, h: 66, col: '#818cf8' },
+        { x: 180, y: 96, w: 140, h: 80, col: '#34d399' },
+        { x: 340, y: 74, w: 138, h: 58, col: '#f472b6' },
+        { x: 30, y: 168, w: 130, h: 74, col: '#fbbf24' },
+        { x: 340, y: 158, w: 138, h: 92, col: '#60a5fa' },
+      ];
+      blocks.forEach((b) => {
+        ctx.fillStyle = b.col;
+        ctx.globalAlpha = 0.78;
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+      });
+      ctx.globalAlpha = 1;
+    }
+
+    return this.makeTexture(THREE, c);
+  },
+
+  drawWallCalendarCanvas(canvas, { day = 20, month = 12, urgentExam = false, allDayTitle = '' } = {}) {
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 512, 512);
+
+    // Cream paper card
+    ctx.fillStyle = '#fbf7ef';
+    ctx.fillRect(24, 34, 464, 444);
+
+    // Header gradient bar
+    const grad = ctx.createLinearGradient(24, 34, 488, 140);
+    grad.addColorStop(0, '#3b82f6');
+    grad.addColorStop(1, '#ec4899');
+    ctx.fillStyle = grad;
+    ctx.fillRect(24, 34, 464, 114);
+
+    // Border
+    ctx.strokeStyle = 'rgba(40, 48, 72, 0.22)';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(24, 34, 464, 444);
+
+    // Month label
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 56px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`THÁNG ${month}`, 256, 112);
+
+    // Huge bold day number
+    ctx.fillStyle = '#1e293b';
+    ctx.font = '800 200px "JetBrains Mono", monospace';
+    ctx.fillText(String(day).padStart(2, '0'), 256, 355);
+
+    // Pushpin at top center (bright red if urgent exam <= 3 days!)
+    ctx.fillStyle = urgentExam ? '#fb7185' : '#60a5fa';
+    ctx.beginPath();
+    ctx.arc(256, 42, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    // Yellow All-Day sticky note pinned at bottom-right if active today
+    if (allDayTitle) {
+      ctx.save();
+      ctx.translate(330, 412);
+      ctx.rotate(-0.06);
+      ctx.fillStyle = '#fde68a';
+      ctx.shadowColor = 'rgba(0,0,0,0.22)';
+      ctx.shadowBlur = 10;
+      ctx.fillRect(-135, -34, 270, 68);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#78350f';
+      ctx.font = '700 26px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      const label = allDayTitle.length > 16 ? `${allDayTitle.slice(0, 15)}…` : allDayTitle;
+      ctx.fillText(`☀ ${label}`, 0, 9);
+      ctx.restore();
+    }
+  },
+
+  createWallCalendarTexture(THREE, info) {
+    const c = this.createCanvas(512, 512);
+    if (!c) return { canvas: null, texture: null };
+    this.drawWallCalendarCanvas(c, info);
+    const texture = this.makeTexture(THREE, c);
+    return { canvas: c, texture };
+  },
+
+  /* ---------- HIGH-CRAFT SORA HONDA ANIME FACE TEXTURES (1024x1024) ---------- */
+  drawAnimeEye(ctx, cx, cy, isRight, mode) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (isRight) ctx.scale(-1, 1);
+
+    if (mode === 'blink') {
+      // Graceful closed eyelid
+      ctx.strokeStyle = '#4a2a20';
+      ctx.lineWidth = 14;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-88, 10);
+      ctx.quadraticCurveTo(0, 44, 84, 6);
+      ctx.stroke();
+
+      // Tiny outer lash flick
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.moveTo(-84, 12);
+      ctx.lineTo(-104, 26);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    if (mode === 'smile') {
+      // Warm happy crescent eyes (pat-bliss)
+      ctx.strokeStyle = '#4a2a20';
+      ctx.lineWidth = 15;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-88, 22);
+      ctx.quadraticCurveTo(0, -48, 86, 20);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#8b5139';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(-76, 30);
+      ctx.quadraticCurveTo(0, -24, 72, 28);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    const scaleY = mode === 'flustered' ? 1.07 : mode === 'study' ? 0.92 : 1.0;
+    const lookY = mode === 'study' ? 14 : 0;
+    ctx.scale(1, scaleY);
+
+    // Sclera white
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(0, 6, 86, 78, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft upper sclera shadow
+    ctx.fillStyle = 'rgba(130, 96, 118, 0.14)';
+    ctx.beginPath();
+    ctx.ellipse(0, -26, 82, 42, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Honey-amber-gold multi-layered iris (clipped to eye shape)
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(0, 8, 84, 76, 0, 0, Math.PI * 2);
+    ctx.clip();
+
+    const irisY = 8 + lookY;
+    const irisGrad = ctx.createLinearGradient(0, irisY - 72, 0, irisY + 72);
+    irisGrad.addColorStop(0.0, '#442010');
+    irisGrad.addColorStop(0.32, '#7d4117');
+    irisGrad.addColorStop(0.66, '#d48624');
+    irisGrad.addColorStop(1.0, '#ffdf6b');
+    ctx.fillStyle = irisGrad;
+    ctx.beginPath();
+    ctx.ellipse(4, irisY, 64, 68, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glowing lower golden crescent
+    ctx.fillStyle = 'rgba(255, 238, 146, 0.88)';
+    ctx.beginPath();
+    ctx.ellipse(4, irisY + 34, 42, 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Dark rich pupil
+    ctx.fillStyle = '#33170c';
+    ctx.beginPath();
+    ctx.ellipse(4, irisY + 2, 27, 30, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outer dark iris rim
+    ctx.strokeStyle = '#3b1c10';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.ellipse(4, irisY, 64, 68, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Crisp anime catchlights (large upper-outer + tiny lower-inner glint)
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(-22, irisY - 26, 19, 16, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(28, irisY + 26, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.62)';
+    ctx.beginPath();
+    ctx.arc(32, irisY - 22, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+
+    // Thick tapered anime upper lash line (outer wing flick)
+    ctx.fillStyle = '#3a1f18';
+    ctx.beginPath();
+    ctx.moveTo(-104, 16);
+    ctx.quadraticCurveTo(-50, -82, 46, -68);
+    ctx.quadraticCurveTo(84, -60, 92, -16);
+    ctx.quadraticCurveTo(60, -48, 8, -50);
+    ctx.quadraticCurveTo(-56, -50, -88, 22);
+    ctx.closePath();
+    ctx.fill();
+
+    // Delicate double-eyelid crease line
+    ctx.strokeStyle = 'rgba(98, 56, 44, 0.6)';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-64, -76);
+    ctx.quadraticCurveTo(4, -98, 66, -72);
+    ctx.stroke();
+
+    // Soft lower lash hint
+    ctx.strokeStyle = 'rgba(84, 48, 38, 0.55)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(-54, 78);
+    ctx.quadraticCurveTo(6, 92, 58, 74);
+    ctx.stroke();
+
+    ctx.restore();
+  },
+
+  createFaceTexture(THREE, expression = 'calm') {
+    const c = this.createCanvas(1024, 1024);
+    if (!c) return null;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 1024, 1024);
+
+    // Transparent canvas layered cleanly over the 3D skin head — zero seam!
+    // Soft cheek blush base
+    const drawCheekGlow = (x, y, rx, ry, alpha) => {
+      const g = ctx.createRadialGradient(x, y, 8, x, y, rx);
+      g.addColorStop(0, `rgba(255, 130, 145, ${alpha})`);
+      g.addColorStop(0.6, `rgba(255, 152, 162, ${alpha * 0.45})`);
+      g.addColorStop(1, 'rgba(255, 160, 170, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    };
+
+    if (expression === 'flustered') {
+      // Intense Kuudere blush across both cheeks AND nose bridge + crisp manga /// hatching!
+      drawCheekGlow(276, 610, 130, 74, 0.72);
+      drawCheekGlow(748, 610, 130, 74, 0.72);
+      drawCheekGlow(512, 594, 150, 56, 0.45);
+
+      ctx.strokeStyle = 'rgba(224, 76, 102, 0.68)';
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      // Left cheek ///
+      for (let i = 0; i < 6; i += 1) {
+        const bx = 200 + i * 24;
+        ctx.beginPath();
+        ctx.moveTo(bx + 12, 586);
+        ctx.lineTo(bx - 12, 628);
+        ctx.stroke();
+      }
+      // Nose bridge ///
+      for (let i = 0; i < 5; i += 1) {
+        const bx = 468 + i * 22;
+        ctx.beginPath();
+        ctx.moveTo(bx + 9, 576);
+        ctx.lineTo(bx - 9, 608);
+        ctx.stroke();
+      }
+      // Right cheek ///
+      for (let i = 0; i < 6; i += 1) {
+        const bx = 696 + i * 24;
+        ctx.beginPath();
+        ctx.moveTo(bx + 12, 586);
+        ctx.lineTo(bx - 12, 628);
+        ctx.stroke();
+      }
+    } else if (expression === 'smile') {
+      drawCheekGlow(276, 610, 120, 68, 0.56);
+      drawCheekGlow(748, 610, 120, 68, 0.56);
+      ctx.strokeStyle = 'rgba(232, 102, 122, 0.42)';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 3; i += 1) {
+        ctx.beginPath();
+        ctx.moveTo(244 + i * 24, 592);
+        ctx.lineTo(230 + i * 24, 620);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(744 + i * 24, 592);
+        ctx.lineTo(730 + i * 24, 620);
+        ctx.stroke();
+      }
+    } else {
+      // Subtle signature Sora peach warmth
+      drawCheekGlow(278, 612, 106, 56, 0.30);
+      drawCheekGlow(746, 612, 106, 56, 0.30);
+    }
+
+    // Eyes
+    this.drawAnimeEye(ctx, 314, 496, false, expression);
+    this.drawAnimeEye(ctx, 710, 496, true, expression);
+
+    // Expressive soft-brown eyebrows
+    ctx.strokeStyle = '#7c4c34';
+    ctx.lineWidth = 9;
+    ctx.lineCap = 'round';
+    if (expression === 'flustered') {
+      // Slightly raised worried/flustered brows
+      ctx.beginPath();
+      ctx.moveTo(232, 370);
+      ctx.quadraticCurveTo(314, 344, 386, 360);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(792, 370);
+      ctx.quadraticCurveTo(710, 344, 638, 360);
+      ctx.stroke();
+    } else if (expression === 'smile') {
+      ctx.beginPath();
+      ctx.moveTo(236, 362);
+      ctx.quadraticCurveTo(314, 336, 388, 356);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(788, 362);
+      ctx.quadraticCurveTo(710, 336, 636, 356);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(236, 368);
+      ctx.quadraticCurveTo(314, 354, 388, 370);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(788, 368);
+      ctx.quadraticCurveTo(710, 354, 636, 370);
+      ctx.stroke();
+    }
+
+    // Delicate anime nose dot
+    ctx.fillStyle = 'rgba(136, 86, 68, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(512, 600, 5, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Mouth per expression
+    ctx.strokeStyle = '#733f32';
+    ctx.lineCap = 'round';
+    if (expression === 'flustered') {
+      // Cute surprised little 'o' mouth
+      ctx.fillStyle = '#e58a8a';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.ellipse(512, 706, 22, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (expression === 'smile') {
+      // Warm gentle happy smile
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.moveTo(466, 692);
+      ctx.quadraticCurveTo(512, 732, 558, 692);
+      ctx.stroke();
+    } else {
+      // Signature Kuudere poised mouth
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(486, 702);
+      ctx.quadraticCurveTo(512, 698, 538, 702);
+      ctx.stroke();
+    }
+
+    return this.makeTexture(THREE, c);
+  },
+
+  createFaceTextureSet(THREE) {
+    return {
+      calm: this.createFaceTexture(THREE, 'calm'),
+      blink: this.createFaceTexture(THREE, 'blink'),
+      smile: this.createFaceTexture(THREE, 'smile'),
+      flustered: this.createFaceTexture(THREE, 'flustered'),
+      study: this.createFaceTexture(THREE, 'study'),
+    };
+  },
+};
+
+globalThis.SoraDormTextures = SoraDormTextures;
