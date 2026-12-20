@@ -387,13 +387,17 @@ const SoraDormSky = {
       dustPositions[i * 3 + 2] = bz;
       dustSeeds.push({ bx, by, bz, phase: Math.random() * Math.PI * 2, spd: 0.5 + Math.random() * 0.9 });
     }
+    const dustDotTex = globalThis.SoraDormTextures && typeof globalThis.SoraDormTextures.createSoftCircleTexture === 'function'
+      ? globalThis.SoraDormTextures.createSoftCircleTexture(THREE)
+      : null;
     const dustGeo = new THREE.BufferGeometry();
     dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
     const dustMat = new THREE.PointsMaterial({
       color: 0xfff2c2,
-      size: 0.052,
+      map: dustDotTex,
+      size: 0.068,
       transparent: true,
-      opacity: 0.7,
+      opacity: 0.65,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });

@@ -641,7 +641,7 @@ const SoraDorm3D = {
     //    (auto-flips left if near right viewport edge; never blocks her face or desk!)
     const speechAnchor = document.getElementById('dorm3d-speech-anchor');
     if (speechAnchor) {
-      const headHeight = this.mode === 'sit_study' ? 1.24 : 1.32;
+      const headHeight = this.mode === 'sit_study' ? 1.24 : 1.44;
       const proj = this.projectWorldToScreen(
         new THREE.Vector3(this.actorPos.x, headHeight, this.actorPos.z)
       );

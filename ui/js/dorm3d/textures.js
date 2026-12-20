@@ -742,6 +742,90 @@ const SoraDormTextures = {
     return set;
   },
 
+  createSoraHairTexture(THREE) {
+    const c = this.createCanvas(512, 512);
+    if (!c) return null;
+    const ctx = c.getContext('2d');
+
+    // Warm golden champagne-beige blonde matching Kashikaze's official colored Sora sheet
+    const baseGrad = ctx.createLinearGradient(0, 0, 0, 512);
+    baseGrad.addColorStop(0.0, '#e2be8d');
+    baseGrad.addColorStop(0.16, '#f2d9b2');
+    baseGrad.addColorStop(0.55, '#eed1a4');
+    baseGrad.addColorStop(0.84, '#e3be8c');
+    baseGrad.addColorStop(1.0, '#d5ab76');
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Delicate vertical anime hair strand lines
+    for (let i = 0; i < 180; i += 1) {
+      const x = (i / 180) * 512 + Math.sin(i * 3.1) * 1.4;
+      const bright = i % 3 === 0;
+      ctx.strokeStyle = bright ? 'rgba(255, 246, 224, 0.28)' : 'rgba(156, 114, 68, 0.16)';
+      ctx.lineWidth = bright ? 1.8 : 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.bezierCurveTo(x + Math.sin(i) * 3.5, 170, x - Math.cos(i) * 3.5, 340, x, 512);
+      ctx.stroke();
+    }
+
+    // Soft organic anime hair highlight sheen across upper crown
+    for (let i = 0; i < 48; i += 1) {
+      const t = i / 48;
+      const x = t * 512;
+      const yMid = 138 + Math.sin(t * Math.PI * 6) * 11 + Math.cos(t * Math.PI * 10) * 5;
+      const h = 22 + (i % 4) * 5;
+      const hg = ctx.createLinearGradient(0, yMid - h, 0, yMid + h);
+      hg.addColorStop(0.0, 'rgba(255, 250, 236, 0.0)');
+      hg.addColorStop(0.5, 'rgba(255, 248, 230, 0.44)');
+      hg.addColorStop(1.0, 'rgba(255, 250, 236, 0.0)');
+      ctx.fillStyle = hg;
+      ctx.fillRect(x, yMid - h, 13, h * 2);
+    }
+
+    return this.makeTexture(THREE, c);
+  },
+
+  createSoftCircleTexture(THREE) {
+    const c = this.createCanvas(64, 64);
+    if (!c) return null;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    g.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+    g.addColorStop(0.45, 'rgba(255, 255, 255, 0.65)');
+    g.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    return this.makeTexture(THREE, c, { srgb: false });
+  },
+
+  createKnitSweaterTexture(THREE) {
+    const c = this.createCanvas(256, 256);
+    if (!c) return null;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#f6f0e5';
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Cozy cream vertical ribbed knit ridges
+    for (let x = 0; x < 256; x += 12) {
+      ctx.fillStyle = 'rgba(186, 170, 148, 0.24)';
+      ctx.fillRect(x, 0, 3, 256);
+      ctx.fillStyle = 'rgba(255, 255, 252, 0.35)';
+      ctx.fillRect(x + 4, 0, 3, 256);
+      for (let y = 0; y < 256; y += 14) {
+        ctx.strokeStyle = 'rgba(176, 160, 138, 0.16)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x + 2, y);
+        ctx.lineTo(x + 6, y + 6);
+        ctx.lineTo(x + 10, y);
+        ctx.stroke();
+      }
+    }
+
+    return this.makeTexture(THREE, c, { repeatX: 2, repeatY: 2 });
+  },
+
   createSunbeamTexture(THREE) {
     const c = this.createCanvas(256, 256);
     if (!c) return null;
