@@ -1,10 +1,13 @@
 
 # VeloDesk
 
-**VeloDesk v2.7.0 — Rust Edition (Sora Honda Edition)** is a lightweight desktop planner built with Tauri v2 and Rust with **Sora Night (Tanabata Glass)** and **Sora Day (Blush Pastel)** themes plus 4 switchable Sora Honda wallpapers (`Tanabata`, `Blush`, `Mùa đông`, `Bàn học`). It brings your timetable, study tasks, quick notes, and focus tools together in one app.
+**VeloDesk v2.8.0 — Rust Edition (Sora Honda Edition)** is a lightweight desktop study companion built with Tauri v2 and Rust, opening directly into the **🏠 Sora Sanctuary Lobby** with an animated 60fps 2D Chibi Sora Honda, cozy anime study room backdrop, direct Hybrid AI chat, plus full **📅 Calendar** (`Sora Night` & `Sora Day` + 4 Sora Honda wallpapers) and **📐 3-Tier Offline KaTeX Exercise Bank**.
 
 ## Features
 
+- **🏠 Sora Sanctuary Lobby**: Cozy anime dorm/study room landing view with a 60fps 5-frame 2D Chibi Sora Honda (`idle`, `blink`, `smile`, `walk1`, `walk2`) that paces autonomously, blinks, faces your cursor, blushes/smiles on head-pat click, pauses cleanly when hidden or in Mini-Mode, supports custom Chibi PNG overrides, Zen HUD hide toggle, and floating Clock + Upcoming/Exam Radar cards.
+- **💬 Direct Sora Chat & Hybrid Workers AI (7-Day Encrypted Memory)**: Chat directly from the Lobby or Telegram — deterministic schedule/task/exam/note/all-day commands execute instantly, while free-form banter uses Cloudflare Workers AI (`env.AI`) with Kuudere Sora Honda personality and a rolling 7-day AES-GCM encrypted memory window (24 turns max, automatic offline fallback).
+- **☀️ Full All-Day Events & Subject Locker Shortcuts**: Dedicated All-Day strip in Week/Day views, `Cả ngày` Event Modal toggle, smart `DD/MM` year rollover, exclusion from timed conflicts/workload/30m pings, and 1-click `📐 Bài tập (N)` shortcuts on every Subject Locker card.
 - Import class schedules from`.ics` files.
 - View events in day, week, and month calendars.
 - Organize courses, notes, and study links in the Subject Locker.

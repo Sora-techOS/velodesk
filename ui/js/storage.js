@@ -177,7 +177,7 @@ const StorageBackup = {
   exportJson() {
     const payload = {
       app: 'VeloDesk',
-      version: '2.7.0',
+      version: '2.8.0',
       exportedAt: new Date().toISOString(),
       events: State.events,
       tasks: State.tasks,

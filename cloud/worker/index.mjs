@@ -494,7 +494,7 @@ function statusPageResponse() {
     <section id="intro" class="hero-section">
       <div class="hero-card">
         <div class="hero-copy" data-reveal>
-          <div class="eyebrow">VeloDesk v2.7.0 · Tauri Rust &amp; Cloud Bot</div>
+          <div class="eyebrow">VeloDesk v2.8.0 · Tauri Rust &amp; Cloud Bot</div>
           <h1>Lịch học của bạn,<br><span>luôn sẵn sàng.</span></h1>
           <p class="hero-intro">Không gian sắp xếp thời khóa biểu UIT, Tủ Môn Học và công việc hàng ngày trên Windows — đồng bộ 24/7 với Telegram Bot ngay cả khi máy tính đã tắt.</p>
           <div class="status">
@@ -601,7 +601,7 @@ function statusPageResponse() {
             <p>Tải bản cài đặt mới nhất cho Windows x64 từ GitHub Releases. Cài trong vài giây, tự động đồng bộ lịch học và công việc với Telegram Bot bất cứ khi nào mở máy.</p>
             <div class="spec-pills">
               <span>Windows 10 / 11 (x64)</span>
-              <span>VeloDesk v2.7.0</span>
+              <span>VeloDesk v2.8.0</span>
               <span>Tauri v2 · Rust</span>
             </div>
             <div class="dl-actions">
