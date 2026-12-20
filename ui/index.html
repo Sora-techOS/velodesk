@@ -2205,25 +2205,27 @@ body.lobby-mode #wallpaper-toggle-btn {
 }
 #sora-speech-bubble {
   position: relative;
-  max-width: min(340px, 72vw);
+  max-width: min(295px, 66vw);
   margin-bottom: 10px;
-  padding: 10px 14px;
-  border-radius: 15px;
+  padding: 7px 13px;
+  border-radius: 14px;
   background: var(--modal-bg);
   border: 1px solid var(--border-hover);
   box-shadow: var(--shadow-sm), inset 0 1px 0 var(--highlight);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   color: var(--text-main);
-  font-size: 0.77rem;
-  line-height: 1.48;
+  font-size: 0.74rem;
+  line-height: 1.42;
   text-align: center;
   opacity: 0;
   transform: translateY(6px) scale(0.97);
   transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
   pointer-events: none;
-  white-space: pre-wrap;
   word-break: break-word;
+}
+#sora-bubble-vi {
+  white-space: pre-wrap;
 }
 #sora-speech-bubble.visible {
   opacity: 1;

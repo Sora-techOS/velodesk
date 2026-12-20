@@ -437,13 +437,13 @@ const SoraChibi3D = {
     faceMat.userData.outlineParameters = { visible: false };
 
     const facePatchGeo = new THREE.SphereGeometry(
-      0.29,
+      0.293,
       28,
       22,
-      Math.PI / 2 - 0.56,
-      1.12,
-      0.86,
-      1.36
+      Math.PI / 2 - 0.72,
+      1.44,
+      0.88,
+      1.44
     );
     const facePatch = new THREE.Mesh(facePatchGeo, faceMat);
     facePatch.scale.set(1.06, 0.96, 0.97);
@@ -455,22 +455,22 @@ const SoraChibi3D = {
     const hairGroup = new THREE.Group();
     head.add(hairGroup);
 
-    // Smooth upper-back hair volume dome (leaves face completely open)
+    // Smooth upper-crown hair dome ONLY above forehead (leaves entire +Z face 100% clear!)
     const hairCrown = new THREE.Mesh(
-      new THREE.SphereGeometry(0.308, 28, 22, 0, Math.PI * 2, 0, Math.PI * 0.62),
+      new THREE.SphereGeometry(0.308, 28, 22, 0, Math.PI * 2, 0, Math.PI * 0.36),
       hairMat
     );
     hairCrown.scale.set(1.08, 0.99, 1.03);
-    hairCrown.position.set(0, 0.024, -0.018);
+    hairCrown.position.set(0, 0.02, -0.015);
     hairGroup.add(hairCrown);
 
-    // Back skull volume cup
+    // Back & side skull volume cup ONLY covering back hemisphere (phi 0.94*PI -> 2.06*PI = -X -> -Z -> +X)
     const hairBackCup = new THREE.Mesh(
-      new THREE.SphereGeometry(0.306, 26, 20, Math.PI * 1.06, Math.PI * 0.88, 0.25, Math.PI * 0.68),
+      new THREE.SphereGeometry(0.307, 26, 20, Math.PI * 0.94, Math.PI * 1.12, 0.28, Math.PI * 0.64),
       hairMat
     );
     hairBackCup.scale.set(1.08, 0.98, 1.04);
-    hairBackCup.position.set(0, 0.008, -0.02);
+    hairBackCup.position.set(0, 0.008, -0.018);
     hairGroup.add(hairBackCup);
 
     // Subtle anime hair angel-ring sheen along upper crown
@@ -492,22 +492,22 @@ const SoraChibi3D = {
     const ahogeMesh = new THREE.Mesh(ahogeGeo, hairMat);
     hairGroup.add(ahogeMesh);
 
-    // 7 Layered Front Bangs (wispy center part + curved brow-skimming tips)
+    // 7 Layered Front Bangs (wispy center part + brow-skimming tips leaving amber eyes 100% clear!)
     const bangSpecs = [
       // Center-left wispy hero bang
-      { pts: [[-0.015, 0.27, 0.11], [-0.03, 0.21, 0.255], [-0.018, 0.125, 0.296], [0.004, 0.042, 0.292]], w: 0.046, th: 0.024 },
+      { pts: [[-0.015, 0.275, 0.11], [-0.028, 0.225, 0.252], [-0.018, 0.165, 0.294], [0.002, 0.092, 0.296]], w: 0.042, th: 0.022 },
       // Center-right delicate bang
-      { pts: [[0.03, 0.27, 0.105], [0.052, 0.205, 0.252], [0.068, 0.122, 0.289], [0.056, 0.046, 0.284]], w: 0.044, th: 0.023 },
+      { pts: [[0.032, 0.275, 0.105], [0.054, 0.222, 0.248], [0.068, 0.162, 0.288], [0.058, 0.095, 0.290]], w: 0.04, th: 0.021 },
       // Mid-left layered bang
-      { pts: [[-0.08, 0.26, 0.09], [-0.11, 0.195, 0.238], [-0.122, 0.115, 0.275], [-0.106, 0.04, 0.272]], w: 0.048, th: 0.024 },
+      { pts: [[-0.08, 0.265, 0.09], [-0.112, 0.215, 0.236], [-0.125, 0.155, 0.276], [-0.112, 0.088, 0.278]], w: 0.044, th: 0.022 },
       // Mid-right layered bang
-      { pts: [[0.09, 0.255, 0.088], [0.128, 0.192, 0.232], [0.144, 0.11, 0.266], [0.132, 0.038, 0.262]], w: 0.048, th: 0.024 },
-      // Outer-left brow sweep
-      { pts: [[-0.14, 0.24, 0.07], [-0.192, 0.175, 0.204], [-0.216, 0.092, 0.232], [-0.208, 0.01, 0.228]], w: 0.052, th: 0.026 },
-      // Outer-right brow sweep
-      { pts: [[0.145, 0.24, 0.07], [0.198, 0.175, 0.202], [0.222, 0.092, 0.23], [0.214, 0.01, 0.226]], w: 0.052, th: 0.026 },
+      { pts: [[0.09, 0.26, 0.088], [0.128, 0.21, 0.23], [0.144, 0.15, 0.268], [0.134, 0.086, 0.270]], w: 0.044, th: 0.022 },
+      // Outer-left temple sweep
+      { pts: [[-0.14, 0.245, 0.07], [-0.194, 0.188, 0.204], [-0.22, 0.118, 0.234], [-0.218, 0.048, 0.232]], w: 0.048, th: 0.024 },
+      // Outer-right temple sweep
+      { pts: [[0.145, 0.245, 0.07], [0.2, 0.188, 0.202], [0.226, 0.118, 0.232], [0.224, 0.048, 0.230]], w: 0.048, th: 0.024 },
       // Tiny airy inner micro-strand
-      { pts: [[-0.05, 0.26, 0.13], [-0.065, 0.185, 0.268], [-0.055, 0.105, 0.296], [-0.04, 0.052, 0.292]], w: 0.028, th: 0.016 },
+      { pts: [[-0.048, 0.268, 0.128], [-0.062, 0.21, 0.265], [-0.054, 0.15, 0.296], [-0.042, 0.098, 0.296]], w: 0.024, th: 0.014 },
     ];
     bangSpecs.forEach((b) => {
       const m = new THREE.Mesh(

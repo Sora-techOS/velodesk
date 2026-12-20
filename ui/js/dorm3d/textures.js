@@ -414,138 +414,137 @@ const SoraDormTextures = {
     if (isRight) ctx.scale(-1, 1);
 
     if (mode === 'blink') {
-      // Graceful closed eyelid
-      ctx.strokeStyle = '#4a2a20';
-      ctx.lineWidth = 14;
+      // Graceful bold closed eyelid
+      ctx.strokeStyle = '#3b1e16';
+      ctx.lineWidth = 22;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(-88, 10);
-      ctx.quadraticCurveTo(0, 44, 84, 6);
+      ctx.moveTo(-132, 16);
+      ctx.quadraticCurveTo(0, 62, 124, 10);
       ctx.stroke();
 
-      // Tiny outer lash flick
-      ctx.lineWidth = 9;
+      ctx.lineWidth = 14;
       ctx.beginPath();
-      ctx.moveTo(-84, 12);
-      ctx.lineTo(-104, 26);
+      ctx.moveTo(-128, 18);
+      ctx.lineTo(-156, 38);
       ctx.stroke();
       ctx.restore();
       return;
     }
 
     if (mode === 'smile') {
-      // Warm happy crescent eyes (pat-bliss)
-      ctx.strokeStyle = '#4a2a20';
-      ctx.lineWidth = 15;
+      // Warm blissful crescent eyes (pat-bliss)
+      ctx.strokeStyle = '#3b1e16';
+      ctx.lineWidth = 24;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(-88, 22);
-      ctx.quadraticCurveTo(0, -48, 86, 20);
+      ctx.moveTo(-134, 34);
+      ctx.quadraticCurveTo(0, -72, 128, 30);
       ctx.stroke();
 
       ctx.strokeStyle = '#8b5139';
-      ctx.lineWidth = 7;
+      ctx.lineWidth = 10;
       ctx.beginPath();
-      ctx.moveTo(-76, 30);
-      ctx.quadraticCurveTo(0, -24, 72, 28);
+      ctx.moveTo(-114, 46);
+      ctx.quadraticCurveTo(0, -34, 108, 44);
       ctx.stroke();
       ctx.restore();
       return;
     }
 
-    const scaleY = mode === 'flustered' ? 1.07 : mode === 'study' ? 0.92 : 1.0;
-    const lookY = mode === 'study' ? 14 : 0;
+    const scaleY = mode === 'flustered' ? 1.06 : mode === 'study' ? 0.92 : 1.0;
+    const lookY = mode === 'study' ? 20 : 0;
     ctx.scale(1, scaleY);
 
-    // Sclera white
+    // Big sparkling anime sclera
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.ellipse(0, 6, 86, 78, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 8, 134, 124, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Soft upper sclera shadow
-    ctx.fillStyle = 'rgba(130, 96, 118, 0.14)';
+    ctx.fillStyle = 'rgba(126, 88, 114, 0.16)';
     ctx.beginPath();
-    ctx.ellipse(0, -26, 82, 42, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -44, 128, 64, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Honey-amber-gold multi-layered iris (clipped to eye shape)
+    // Rich honey-amber-gold multi-layered iris (clipped cleanly to eye shape)
     ctx.save();
     ctx.beginPath();
-    ctx.ellipse(0, 8, 84, 76, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 10, 130, 120, 0, 0, Math.PI * 2);
     ctx.clip();
 
-    const irisY = 8 + lookY;
-    const irisGrad = ctx.createLinearGradient(0, irisY - 72, 0, irisY + 72);
-    irisGrad.addColorStop(0.0, '#442010');
-    irisGrad.addColorStop(0.32, '#7d4117');
-    irisGrad.addColorStop(0.66, '#d48624');
-    irisGrad.addColorStop(1.0, '#ffdf6b');
+    const irisY = 12 + lookY;
+    const irisGrad = ctx.createLinearGradient(0, irisY - 114, 0, irisY + 114);
+    irisGrad.addColorStop(0.0, '#3e1a0b');
+    irisGrad.addColorStop(0.30, '#7e3f14');
+    irisGrad.addColorStop(0.62, '#dc8b22');
+    irisGrad.addColorStop(1.0, '#ffe36e');
     ctx.fillStyle = irisGrad;
     ctx.beginPath();
-    ctx.ellipse(4, irisY, 64, 68, 0, 0, Math.PI * 2);
+    ctx.ellipse(6, irisY, 104, 112, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Glowing lower golden crescent
-    ctx.fillStyle = 'rgba(255, 238, 146, 0.88)';
+    // Luminous lower golden anime crescent
+    ctx.fillStyle = 'rgba(255, 242, 152, 0.92)';
     ctx.beginPath();
-    ctx.ellipse(4, irisY + 34, 42, 24, 0, 0, Math.PI * 2);
+    ctx.ellipse(6, irisY + 56, 70, 38, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Dark rich pupil
-    ctx.fillStyle = '#33170c';
+    // Deep warm-chocolate pupil
+    ctx.fillStyle = '#2d1208';
     ctx.beginPath();
-    ctx.ellipse(4, irisY + 2, 27, 30, 0, 0, Math.PI * 2);
+    ctx.ellipse(6, irisY + 4, 44, 50, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Outer dark iris rim
-    ctx.strokeStyle = '#3b1c10';
-    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#38180c';
+    ctx.lineWidth = 10;
     ctx.beginPath();
-    ctx.ellipse(4, irisY, 64, 68, 0, 0, Math.PI * 2);
+    ctx.ellipse(6, irisY, 104, 112, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Crisp anime catchlights (large upper-outer + tiny lower-inner glint)
+    // Big iconic Honkai/anime specular catchlights
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.ellipse(-22, irisY - 26, 19, 16, -0.25, 0, Math.PI * 2);
+    ctx.ellipse(-36, irisY - 42, 32, 28, -0.22, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(28, irisY + 26, 8, 0, Math.PI * 2);
+    ctx.arc(44, irisY + 44, 15, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.62)';
+    ctx.fillStyle = 'rgba(255,255,255,0.72)';
     ctx.beginPath();
-    ctx.arc(32, irisY - 22, 6, 0, Math.PI * 2);
+    ctx.arc(52, irisY - 34, 11, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
 
-    // Thick tapered anime upper lash line (outer wing flick)
-    ctx.fillStyle = '#3a1f18';
+    // Bold tapered anime upper lash arch with winged outer corner
+    ctx.fillStyle = '#311711';
     ctx.beginPath();
-    ctx.moveTo(-104, 16);
-    ctx.quadraticCurveTo(-50, -82, 46, -68);
-    ctx.quadraticCurveTo(84, -60, 92, -16);
-    ctx.quadraticCurveTo(60, -48, 8, -50);
-    ctx.quadraticCurveTo(-56, -50, -88, 22);
+    ctx.moveTo(-162, 24);
+    ctx.quadraticCurveTo(-78, -132, 72, -108);
+    ctx.quadraticCurveTo(132, -94, 144, -22);
+    ctx.quadraticCurveTo(96, -72, 14, -76);
+    ctx.quadraticCurveTo(-84, -76, -136, 36);
     ctx.closePath();
     ctx.fill();
 
-    // Delicate double-eyelid crease line
-    ctx.strokeStyle = 'rgba(98, 56, 44, 0.6)';
-    ctx.lineWidth = 5;
+    // Subtle double-eyelid crease
+    ctx.strokeStyle = 'rgba(96, 52, 40, 0.68)';
+    ctx.lineWidth = 8;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(-64, -76);
-    ctx.quadraticCurveTo(4, -98, 66, -72);
+    ctx.moveTo(-98, -118);
+    ctx.quadraticCurveTo(6, -152, 102, -112);
     ctx.stroke();
 
-    // Soft lower lash hint
-    ctx.strokeStyle = 'rgba(84, 48, 38, 0.55)';
-    ctx.lineWidth = 5;
+    // Clean lower lash contour
+    ctx.strokeStyle = 'rgba(72, 38, 30, 0.65)';
+    ctx.lineWidth = 8;
     ctx.beginPath();
-    ctx.moveTo(-54, 78);
-    ctx.quadraticCurveTo(6, 92, 58, 74);
+    ctx.moveTo(-84, 124);
+    ctx.quadraticCurveTo(8, 144, 90, 118);
     ctx.stroke();
 
     ctx.restore();
@@ -558,11 +557,10 @@ const SoraDormTextures = {
     ctx.clearRect(0, 0, 1024, 1024);
 
     // Transparent canvas layered cleanly over the 3D skin head — zero seam!
-    // Soft cheek blush base
     const drawCheekGlow = (x, y, rx, ry, alpha) => {
-      const g = ctx.createRadialGradient(x, y, 8, x, y, rx);
-      g.addColorStop(0, `rgba(255, 130, 145, ${alpha})`);
-      g.addColorStop(0.6, `rgba(255, 152, 162, ${alpha * 0.45})`);
+      const g = ctx.createRadialGradient(x, y, 10, x, y, rx);
+      g.addColorStop(0, `rgba(255, 118, 138, ${alpha})`);
+      g.addColorStop(0.58, `rgba(255, 146, 160, ${alpha * 0.48})`);
       g.addColorStop(1, 'rgba(255, 160, 170, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
@@ -571,128 +569,120 @@ const SoraDormTextures = {
     };
 
     if (expression === 'flustered') {
-      // Intense Kuudere blush across both cheeks AND nose bridge + crisp manga /// hatching!
-      drawCheekGlow(276, 610, 130, 74, 0.72);
-      drawCheekGlow(748, 610, 130, 74, 0.72);
-      drawCheekGlow(512, 594, 150, 56, 0.45);
+      // Vivid Kuudere blush across cheeks & nose bridge + bold manga /// hatching!
+      drawCheekGlow(236, 686, 168, 96, 0.80);
+      drawCheekGlow(788, 686, 168, 96, 0.80);
+      drawCheekGlow(512, 668, 185, 68, 0.54);
 
-      ctx.strokeStyle = 'rgba(224, 76, 102, 0.68)';
-      ctx.lineWidth = 7;
+      ctx.strokeStyle = 'rgba(226, 64, 96, 0.82)';
+      ctx.lineWidth = 11;
       ctx.lineCap = 'round';
-      // Left cheek ///
       for (let i = 0; i < 6; i += 1) {
-        const bx = 200 + i * 24;
+        const bx = 136 + i * 32;
         ctx.beginPath();
-        ctx.moveTo(bx + 12, 586);
-        ctx.lineTo(bx - 12, 628);
+        ctx.moveTo(bx + 16, 656);
+        ctx.lineTo(bx - 16, 712);
         ctx.stroke();
       }
-      // Nose bridge ///
       for (let i = 0; i < 5; i += 1) {
-        const bx = 468 + i * 22;
+        const bx = 448 + i * 30;
         ctx.beginPath();
-        ctx.moveTo(bx + 9, 576);
-        ctx.lineTo(bx - 9, 608);
+        ctx.moveTo(bx + 12, 646);
+        ctx.lineTo(bx - 12, 690);
         ctx.stroke();
       }
-      // Right cheek ///
       for (let i = 0; i < 6; i += 1) {
-        const bx = 696 + i * 24;
+        const bx = 708 + i * 32;
         ctx.beginPath();
-        ctx.moveTo(bx + 12, 586);
-        ctx.lineTo(bx - 12, 628);
+        ctx.moveTo(bx + 16, 656);
+        ctx.lineTo(bx - 16, 712);
         ctx.stroke();
       }
     } else if (expression === 'smile') {
-      drawCheekGlow(276, 610, 120, 68, 0.56);
-      drawCheekGlow(748, 610, 120, 68, 0.56);
-      ctx.strokeStyle = 'rgba(232, 102, 122, 0.42)';
-      ctx.lineWidth = 6;
+      drawCheekGlow(236, 684, 154, 86, 0.64);
+      drawCheekGlow(788, 684, 154, 86, 0.64);
+      ctx.strokeStyle = 'rgba(232, 92, 118, 0.55)';
+      ctx.lineWidth = 9;
       ctx.lineCap = 'round';
       for (let i = 0; i < 3; i += 1) {
         ctx.beginPath();
-        ctx.moveTo(244 + i * 24, 592);
-        ctx.lineTo(230 + i * 24, 620);
+        ctx.moveTo(196 + i * 34, 662);
+        ctx.lineTo(176 + i * 34, 704);
         ctx.stroke();
         ctx.beginPath();
-        ctx.moveTo(744 + i * 24, 592);
-        ctx.lineTo(730 + i * 24, 620);
+        ctx.moveTo(758 + i * 34, 662);
+        ctx.lineTo(738 + i * 34, 704);
         ctx.stroke();
       }
     } else {
-      // Subtle signature Sora peach warmth
-      drawCheekGlow(278, 612, 106, 56, 0.30);
-      drawCheekGlow(746, 612, 106, 56, 0.30);
+      drawCheekGlow(238, 686, 134, 72, 0.36);
+      drawCheekGlow(786, 686, 134, 72, 0.36);
     }
 
-    // Eyes
-    this.drawAnimeEye(ctx, 314, 496, false, expression);
-    this.drawAnimeEye(ctx, 710, 496, true, expression);
+    // Large Expressive Chibi Eyes (Honkai/Nendoroid ratio!)
+    this.drawAnimeEye(ctx, 272, 506, false, expression);
+    this.drawAnimeEye(ctx, 752, 506, true, expression);
 
     // Expressive soft-brown eyebrows
-    ctx.strokeStyle = '#7c4c34';
-    ctx.lineWidth = 9;
+    ctx.strokeStyle = '#6f422b';
+    ctx.lineWidth = 13;
     ctx.lineCap = 'round';
     if (expression === 'flustered') {
-      // Slightly raised worried/flustered brows
       ctx.beginPath();
-      ctx.moveTo(232, 370);
-      ctx.quadraticCurveTo(314, 344, 386, 360);
+      ctx.moveTo(156, 314);
+      ctx.quadraticCurveTo(272, 276, 378, 304);
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(792, 370);
-      ctx.quadraticCurveTo(710, 344, 638, 360);
+      ctx.moveTo(868, 314);
+      ctx.quadraticCurveTo(752, 276, 646, 304);
       ctx.stroke();
     } else if (expression === 'smile') {
       ctx.beginPath();
-      ctx.moveTo(236, 362);
-      ctx.quadraticCurveTo(314, 336, 388, 356);
+      ctx.moveTo(162, 304);
+      ctx.quadraticCurveTo(272, 266, 382, 298);
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(788, 362);
-      ctx.quadraticCurveTo(710, 336, 636, 356);
+      ctx.moveTo(862, 304);
+      ctx.quadraticCurveTo(752, 266, 642, 298);
       ctx.stroke();
     } else {
       ctx.beginPath();
-      ctx.moveTo(236, 368);
-      ctx.quadraticCurveTo(314, 354, 388, 370);
+      ctx.moveTo(162, 312);
+      ctx.quadraticCurveTo(272, 292, 382, 314);
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(788, 368);
-      ctx.quadraticCurveTo(710, 354, 636, 370);
+      ctx.moveTo(862, 312);
+      ctx.quadraticCurveTo(752, 292, 642, 314);
       ctx.stroke();
     }
 
-    // Delicate anime nose dot
-    ctx.fillStyle = 'rgba(136, 86, 68, 0.42)';
+    // Tiny anime nose dot
+    ctx.fillStyle = 'rgba(136, 86, 68, 0.45)';
     ctx.beginPath();
-    ctx.ellipse(512, 600, 5, 7, 0, 0, Math.PI * 2);
+    ctx.ellipse(512, 642, 7, 9, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Mouth per expression
-    ctx.strokeStyle = '#733f32';
+    ctx.strokeStyle = '#6b382b';
     ctx.lineCap = 'round';
     if (expression === 'flustered') {
-      // Cute surprised little 'o' mouth
-      ctx.fillStyle = '#e58a8a';
-      ctx.lineWidth = 7;
+      ctx.fillStyle = '#eb8c94';
+      ctx.lineWidth = 11;
       ctx.beginPath();
-      ctx.ellipse(512, 706, 22, 16, 0, 0, Math.PI * 2);
+      ctx.ellipse(512, 774, 34, 24, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     } else if (expression === 'smile') {
-      // Warm gentle happy smile
-      ctx.lineWidth = 9;
+      ctx.lineWidth = 13;
       ctx.beginPath();
-      ctx.moveTo(466, 692);
-      ctx.quadraticCurveTo(512, 732, 558, 692);
+      ctx.moveTo(442, 756);
+      ctx.quadraticCurveTo(512, 816, 582, 756);
       ctx.stroke();
     } else {
-      // Signature Kuudere poised mouth
-      ctx.lineWidth = 8;
+      ctx.lineWidth = 12;
       ctx.beginPath();
-      ctx.moveTo(486, 702);
-      ctx.quadraticCurveTo(512, 698, 538, 702);
+      ctx.moveTo(474, 770);
+      ctx.quadraticCurveTo(512, 764, 550, 770);
       ctx.stroke();
     }
 
@@ -707,6 +697,35 @@ const SoraDormTextures = {
       flustered: this.createFaceTexture(THREE, 'flustered'),
       study: this.createFaceTexture(THREE, 'study'),
     };
+  },
+
+  createSunbeamTexture(THREE) {
+    const c = this.createCanvas(256, 256);
+    if (!c) return null;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 256, 256);
+
+    // Soft longitudinal fade from window (left/top) into room + soft feathered side edges
+    const gradX = ctx.createLinearGradient(0, 0, 256, 0);
+    gradX.addColorStop(0.0, 'rgba(255,255,255,0.0)');
+    gradX.addColorStop(0.14, 'rgba(255,255,255,0.92)');
+    gradX.addColorStop(0.62, 'rgba(255,255,255,0.34)');
+    gradX.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+    ctx.fillStyle = gradX;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Multiply vertical edge softness via destination-in mask
+    ctx.globalCompositeOperation = 'destination-in';
+    const gradY = ctx.createLinearGradient(0, 0, 0, 256);
+    gradY.addColorStop(0.0, 'rgba(255,255,255,0.0)');
+    gradY.addColorStop(0.25, 'rgba(255,255,255,1.0)');
+    gradY.addColorStop(0.75, 'rgba(255,255,255,1.0)');
+    gradY.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+    ctx.fillStyle = gradY;
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.globalCompositeOperation = 'source-over';
+
+    return this.makeTexture(THREE, c, { srgb: false });
   },
 };
 

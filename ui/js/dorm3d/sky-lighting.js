@@ -35,7 +35,7 @@ const SoraDormSky = {
       moonOpacity: 0.0,
       sunDiscOpacity: 0.9,
       sunDiscColor: 0xfff3b8,
-      sunDiscPos: [-11.5, 4.4, -1.6],
+      sunDiscPos: [-3.41, 2.34, -0.78],
       autoLamp: false,
       fairyOpacity: 0.05,
     },
@@ -65,7 +65,7 @@ const SoraDormSky = {
       moonOpacity: 0.0,
       sunDiscOpacity: 0.65,
       sunDiscColor: 0xffffff,
-      sunDiscPos: [-11.5, 6.0, -0.8],
+      sunDiscPos: [-3.41, 2.48, -0.35],
       autoLamp: false,
       fairyOpacity: 0.0,
     },
@@ -95,7 +95,7 @@ const SoraDormSky = {
       moonOpacity: 0.0,
       sunDiscOpacity: 1.0,
       sunDiscColor: 0xffae52,
-      sunDiscPos: [-11.5, 2.3, -1.0],
+      sunDiscPos: [-3.41, 1.56, -0.52],
       autoLamp: false,
       fairyOpacity: 0.42,
     },
@@ -125,7 +125,7 @@ const SoraDormSky = {
       moonOpacity: 1.0,
       sunDiscOpacity: 0.0,
       sunDiscColor: 0xfff5cc,
-      sunDiscPos: [-11.5, 4.9, -1.3],
+      sunDiscPos: [-3.41, 2.32, -0.78],
       autoLamp: true,
       fairyOpacity: 1.0,
     },
@@ -205,7 +205,7 @@ const SoraDormSky = {
     fairyLight.position.set(-2.65, 2.65, -0.35);
     group.add(fairyLight);
 
-    // 4. Exterior Sky Backdrop Panel (sits cleanly outside Left Window at X = -9.6)
+    // 4. Exterior Sky Backdrop Panel (snugly bounded right behind the Left Window opening — zero bleed!)
     const skyTextures = {};
     Object.values(this.PHASES).forEach((p) => {
       skyTextures[p.id] = this.createSkyBackdropTexture(THREE, p.skyTop, p.skyMid, p.skyBottom);
@@ -216,12 +216,12 @@ const SoraDormSky = {
       fog: false,
     });
     skyPlaneMat.userData.outlineParameters = { visible: false };
-    const skyPlane = new THREE.Mesh(new THREE.PlaneGeometry(14, 10), skyPlaneMat);
-    skyPlane.position.set(-12.2, 3.6, -0.4);
+    const skyPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.38, 1.88), skyPlaneMat);
+    skyPlane.position.set(-3.46, 1.85, -0.3);
     skyPlane.rotation.y = Math.PI / 2;
     group.add(skyPlane);
 
-    // 5. Exterior Sun Disc & Crescent Moon
+    // 5. Exterior Sun Disc & Crescent Moon framed neatly inside the 3D window
     const sunDiscMat = new THREE.MeshBasicMaterial({
       color: 0xfff3b8,
       transparent: true,
@@ -229,8 +229,8 @@ const SoraDormSky = {
       fog: false,
     });
     sunDiscMat.userData.outlineParameters = { visible: false };
-    const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(0.85, 32), sunDiscMat);
-    sunDisc.position.set(-11.5, 4.4, -1.6);
+    const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(0.24, 28), sunDiscMat);
+    sunDisc.position.set(-3.41, 2.34, -0.78);
     sunDisc.rotation.y = Math.PI / 2;
     group.add(sunDisc);
 
@@ -242,25 +242,25 @@ const SoraDormSky = {
       fog: false,
     });
     moonMat.userData.outlineParameters = { visible: false };
-    const moonDisc = new THREE.Mesh(new THREE.CircleGeometry(0.62, 32), moonMat);
+    const moonDisc = new THREE.Mesh(new THREE.CircleGeometry(0.19, 28), moonMat);
     moonGroup.add(moonDisc);
     const moonGlowMat = new THREE.MeshBasicMaterial({
       color: 0xaad0ff,
       transparent: true,
-      opacity: 0.25,
+      opacity: 0.28,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       fog: false,
     });
     moonGlowMat.userData.outlineParameters = { visible: false };
-    const moonGlow = new THREE.Mesh(new THREE.CircleGeometry(1.18, 32), moonGlowMat);
-    moonGlow.position.z = -0.02;
+    const moonGlow = new THREE.Mesh(new THREE.CircleGeometry(0.36, 28), moonGlowMat);
+    moonGlow.position.z = -0.01;
     moonGroup.add(moonGlow);
-    moonGroup.position.set(-11.4, 4.35, -1.25);
+    moonGroup.position.set(-3.41, 2.36, -0.82);
     moonGroup.rotation.y = Math.PI / 2;
     group.add(moonGroup);
 
-    // 6. Exterior Drifting 3D Fluffy Clouds
+    // 6. Exterior Drifting Fluffy Clouds bounded strictly within window frame
     const clouds = [];
     const cloudMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -270,46 +270,45 @@ const SoraDormSky = {
     });
     cloudMat.userData.outlineParameters = { visible: false };
     const cloudSeeds = [
-      { z: -3.2, y: 3.9, s: 0.85, spd: 0.14 },
-      { z: -0.4, y: 4.55, s: 1.05, spd: 0.11 },
-      { z: 2.3, y: 3.4, s: 0.78, spd: 0.16 },
-      { z: 4.8, y: 4.2, s: 0.92, spd: 0.12 },
+      { z: -0.95, y: 2.22, s: 0.25, spd: 0.08 },
+      { z: -0.12, y: 2.42, s: 0.30, spd: 0.065 },
+      { z: 0.42, y: 1.72, s: 0.22, spd: 0.09 },
     ];
     cloudSeeds.forEach((cs) => {
       const cGroup = new THREE.Group();
       const puffs = [
-        [0, 0, 0, 0.56],
-        [0, 0.16, 0.45, 0.44],
-        [0, 0.06, -0.46, 0.46],
-        [0, -0.08, 0.84, 0.34],
-        [0, -0.08, -0.82, 0.32],
+        [0, 0, 0, 0.52],
+        [0, 0.14, 0.42, 0.42],
+        [0, 0.06, -0.42, 0.42],
+        [0, -0.06, 0.76, 0.30],
+        [0, -0.06, -0.76, 0.28],
       ];
       puffs.forEach(([px, py, pz, r]) => {
         const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), cloudMat);
         m.position.set(px, py, pz);
-        m.scale.set(0.55, 0.78, 1.0);
+        m.scale.set(0.25, 0.72, 1.0);
         cGroup.add(m);
       });
-      cGroup.position.set(-10.2, cs.y, cs.z);
+      cGroup.position.set(-3.39, cs.y, cs.z);
       cGroup.scale.setScalar(cs.s);
       cGroup.userData.speed = cs.spd;
       group.add(cGroup);
       clouds.push(cGroup);
     });
 
-    // 7. Exterior Twinkling Starfield (visible at sunset/night outside window)
-    const starCount = 110;
+    // 7. Exterior Twinkling Starfield framed cleanly inside window pane
+    const starCount = 64;
     const starPos = new Float32Array(starCount * 3);
     for (let i = 0; i < starCount; i += 1) {
-      starPos[i * 3] = -11.6 + Math.random() * 0.4;
-      starPos[i * 3 + 1] = 1.6 + Math.random() * 5.2;
-      starPos[i * 3 + 2] = -5.5 + Math.random() * 10.5;
+      starPos[i * 3] = -3.42;
+      starPos[i * 3 + 1] = 1.06 + Math.random() * 1.62;
+      starPos[i * 3 + 2] = -1.36 + Math.random() * 2.12;
     }
     const starGeo = new THREE.BufferGeometry();
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
     const starMat = new THREE.PointsMaterial({
       color: 0xffffff,
-      size: 0.12,
+      size: 0.058,
       transparent: true,
       opacity: 0,
       sizeAttenuation: true,
@@ -318,22 +317,26 @@ const SoraDormSky = {
     const stars = new THREE.Points(starGeo, starMat);
     group.add(stars);
 
-    // 8. Volumetric Diagonal Sunbeams streaming through Left Window onto Wood Floor
+    // 8. Soft Feathered Volumetric Sunbeams streaming through Left Window onto Wood Floor
     const sunbeamGroup = new THREE.Group();
+    const beamTex = globalThis.SoraDormTextures
+      ? globalThis.SoraDormTextures.createSunbeamTexture(THREE)
+      : null;
     const beamMat = new THREE.MeshBasicMaterial({
       color: 0xffe9b0,
+      map: beamTex,
       transparent: true,
-      opacity: 0.18,
+      opacity: 0.22,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
     beamMat.userData.outlineParameters = { visible: false };
-    const beamGeo = new THREE.PlaneGeometry(3.8, 1.75);
+    const beamGeo = new THREE.PlaneGeometry(3.8, 1.85);
     for (let i = 0; i < 3; i += 1) {
       const shaft = new THREE.Mesh(beamGeo, beamMat);
-      shaft.position.set(-1.55 + i * 0.28, 1.48 - i * 0.16, -0.7 + i * 0.42);
-      shaft.rotation.set(0.18, 0.12, -0.62);
+      shaft.position.set(-1.55 + i * 0.24, 1.44 - i * 0.14, -0.78 + i * 0.44);
+      shaft.rotation.set(0.16, 0.10, -0.58);
       sunbeamGroup.add(shaft);
     }
     group.add(sunbeamGroup);
@@ -518,10 +521,10 @@ const SoraDormSky = {
           }
         }
 
-        // Drift clouds smoothly past the 3D window
+        // Drift clouds smoothly within the framed 3D window bounds
         clouds.forEach((cl) => {
           cl.position.z += cl.userData.speed * dt;
-          if (cl.position.z > 6.4) cl.position.z = -5.6;
+          if (cl.position.z > 0.62) cl.position.z = -1.24;
         });
 
         // Animate sunlit dust motes drifting softly

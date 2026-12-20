@@ -272,9 +272,9 @@ const SoraDormRoom = {
     floorMesh.userData.isFloor = true;
     roomGroup.add(floorMesh);
 
-    // Diorama dark outer rim skirting under floor
-    const baseSkirt = new THREE.Mesh(new THREE.BoxGeometry(6.62, 0.28, 5.42), darkTrimMat);
-    baseSkirt.position.set(0, -0.27, 0);
+    // Diorama dark outer rim skirting neatly tucked underneath floor slab
+    const baseSkirt = new THREE.Mesh(new THREE.BoxGeometry(6.44, 0.22, 5.24), darkTrimMat);
+    baseSkirt.position.set(0, -0.26, 0);
     roomGroup.add(baseSkirt);
 
     // Cozy Scandinavian Woven Area Rug (walkable)

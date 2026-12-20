@@ -40,8 +40,8 @@ const SoraDorm3D = {
 
   // Actor 3D Movement & AI State
   actorPos: { x: -0.65, y: 0, z: 0.58 },
-  actorRotY: 0.38,
-  targetRotY: 0.38,
+  actorRotY: 0.72,
+  targetRotY: 0.72,
   mode: 'idle', // 'idle' | 'walk' | 'sit_study' | 'react_pat' | 'react_flustered'
   currentWaypoint: 'WP_RUG_CENTER',
   targetWaypoint: null,
