@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
 Process raw chroma-key (#00FF00) 2D Chibi Sora sprites into frame-aligned
-512x512 transparent RGBA PNGs (foot baseline y=480) + copy cozy room backdrop
-+ render a visual verification contact sheet.
+512x512 transparent RGBA PNGs (foot baseline y=480), extract the pixel-exact
+2.5D chair backrest occlusion cutout from sora-room-night.jpg, and render a
+visual verification contact sheet.
 """
 
 from pathlib import Path
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 import sys
 
 
@@ -20,24 +21,32 @@ RAW_SPRITES = {
     "smile": ARTIFACT_DIR / "sora_chibi_smile_1797693804429.jpg",
     "walk1": ARTIFACT_DIR / "sora_chibi_walk1_1797695327658.jpg",
     "walk2": ARTIFACT_DIR / "sora_chibi_walk2_1797697683845.jpg",
+    "pat-bliss": ARTIFACT_DIR / "sora_chibi_pat_bliss_1797736430862.jpg",
+    "flustered": ARTIFACT_DIR / "sora_chibi_flustered_1797736428510.jpg",
+    "sit-study": ARTIFACT_DIR / "sora_chibi_sit_study_v2_1797737396765.jpg",
 }
 
+STANDING_GROUP = ("idle", "blink", "smile", "pat-bliss", "flustered")
+
 OUT_ROOM = REPO_ROOT / "ui" / "images" / "lobby" / "sora-room-night.jpg"
+OUT_CHAIR_CUTOUT = REPO_ROOT / "ui" / "images" / "lobby" / "chair-back-cutout.png"
 OUT_CHIBI_DIR = REPO_ROOT / "ui" / "images" / "chibi"
-PREVIEW_SHEET = ARTIFACT_DIR / "scratch" / "v28-lobby-assets-preview.png"
+PREVIEW_SHEET = ARTIFACT_DIR / "scratch" / "v29-diegetic-dorm-preview.png"
 
 CANVAS_SIZE = 512
 FOOT_BASELINE_Y = 480
 TARGET_HEIGHT = 448
+
+# Exact pixel crop on 1344x756 sora-room-night.jpg for the foreground chair backrest & uprights
+CHAIR_CROP_BOX = (746, 436, 844, 628)
 
 
 def key_green_chroma(img: Image.Image) -> Image.Image:
     """Remove solid #00FF00 chroma background with smooth edge feathering & green despill."""
     rgba = img.convert("RGBA")
     w, h = rgba.size
-    src = list(rgba.getdata())
+    src = list(rgba.get_flattened_data() if hasattr(rgba, "get_flattened_data") else rgba.getdata())
 
-    # Pass 1: initial transparency mask from green dominance
     alpha = [255] * (w * h)
     for i, (r, g, b, _a) in enumerate(src):
         mx = r if r > b else b
@@ -45,11 +54,9 @@ def key_green_chroma(img: Image.Image) -> Image.Image:
         if g >= 90 and g_excess >= 32:
             alpha[i] = 0
         elif g >= 65 and g_excess >= 20:
-            # Soft ramp for anti-aliased outline edge pixels
             t = (g_excess - 20) / 12.0
             alpha[i] = max(0, min(255, int(round(255 * (1.0 - t)))))
 
-    # Pass 2: mark pixels within 2px of any transparent pixel for gentle despill & feathering
     near_bg = [False] * (w * h)
     for y in range(h):
         row_off = y * w
@@ -73,15 +80,12 @@ def key_green_chroma(img: Image.Image) -> Image.Image:
         mx = r if r > b else b
         g_excess = g - mx
         if near_bg[i] and g_excess > 0:
-            # Despill residual green tint on dark anime outlines & hair tips
             new_g = mx
-            # Further soften very green semi-edge pixels
             if g_excess >= 10:
                 extra_fade = max(0.0, min(1.0, 1.0 - (g_excess - 10) / 16.0))
                 a = min(a, int(round(255 * extra_fade)))
             out_pixels.append((r, new_g, b, a))
         elif g_excess > 12:
-            # Mild global despill safety net (Sora has zero saturated green in outfit/hair/eyes)
             out_pixels.append((r, mx + 6, b, a))
         else:
             out_pixels.append((r, g, b, a))
@@ -112,6 +116,39 @@ def place_on_canvas(img: Image.Image, crop_box) -> Image.Image:
     return canvas
 
 
+def extract_chair_back_cutout(room_img: Image.Image) -> Image.Image:
+    """Extract the chair backrest horizontal slat and both front-facing side uprights."""
+    x0, y0, x1, y1 = CHAIR_CROP_BOX
+    crop = room_img.crop(CHAIR_CROP_BOX).convert("RGBA")
+    cw, ch = crop.size
+
+    # Draw crisp polygons in local crop coords (offset by x0, y0)
+    mask = Image.new("L", (cw, ch), 0)
+    draw = ImageDraw.Draw(mask)
+
+    def pt(gx, gy):
+        return (gx - x0, gy - y0)
+
+    # Left upright post (slight perspective taper from top to floor)
+    draw.polygon([pt(752, 441), pt(761, 441), pt(758, 623), pt(749, 623)], fill=255)
+    # Right upright post
+    draw.polygon([pt(829, 439), pt(838, 439), pt(837, 620), pt(828, 620)], fill=255)
+    # Horizontal curved backrest panel
+    draw.polygon([
+        pt(759, 442), pt(795, 444), pt(831, 441),
+        pt(831, 476), pt(795, 479), pt(759, 477),
+    ], fill=255)
+    # Front bottom lip of seat frame (occludes lower thighs/knees slightly for realistic seating)
+    draw.polygon([
+        pt(756, 526), pt(831, 526), pt(831, 540), pt(756, 540),
+    ], fill=255)
+
+    # Very subtle 0.6px anti-alias feather so edges melt naturally over Chibi Sora
+    mask = mask.filter(ImageFilter.GaussianBlur(radius=0.6))
+    crop.putalpha(mask)
+    return crop
+
+
 def build_checkerboard(w: int, h: int, cell: int = 16) -> Image.Image:
     bg = Image.new("RGB", (w, h), (22, 28, 44))
     draw = ImageDraw.Draw(bg)
@@ -127,15 +164,31 @@ def main():
     OUT_CHIBI_DIR.mkdir(parents=True, exist_ok=True)
     PREVIEW_SHEET.parent.mkdir(parents=True, exist_ok=True)
 
-    # 1. Optimize and save cozy room backdrop (16:9 JPG, max 1600px wide for crisp fast WebView load)
-    room_img = Image.open(RAW_ROOM).convert("RGB")
-    if room_img.width > 1600:
-        nh = int(round(room_img.height * (1600 / room_img.width)))
-        room_img = room_img.resize((1600, nh), Image.Resampling.LANCZOS)
-    room_img.save(OUT_ROOM, "JPEG", quality=88, optimize=True)
-    print(f"Saved room backdrop: {OUT_ROOM} ({room_img.size}, {OUT_ROOM.stat().st_size // 1024} KB)")
+    # 1. Load or save room backdrop (keep existing 1344x756 sora-room-night.jpg exact)
+    if OUT_ROOM.exists():
+        room_img = Image.open(OUT_ROOM).convert("RGB")
+    else:
+        room_img = Image.open(RAW_ROOM).convert("RGB")
+        if room_img.width > 1600:
+            nh = int(round(room_img.height * (1600 / room_img.width)))
+            room_img = room_img.resize((1600, nh), Image.Resampling.LANCZOS)
+        room_img.save(OUT_ROOM, "JPEG", quality=88, optimize=True)
 
-    # 2. Key all 5 sprites
+    rw, rh = room_img.size
+    assert (rw, rh) == (1344, 756), f"Unexpected room size {(rw, rh)}"
+
+    # 2. Extract 2.5D chair backrest occluder cutout
+    chair_cutout = extract_chair_back_cutout(room_img)
+    chair_cutout.save(OUT_CHAIR_CUTOUT, "PNG", optimize=True)
+    x0, y0, x1, y1 = CHAIR_CROP_BOX
+    print(
+        f"Saved chair cutout: {OUT_CHAIR_CUTOUT.name} ({chair_cutout.size}, "
+        f"{OUT_CHAIR_CUTOUT.stat().st_size // 1024} KB) "
+        f"CSS: left={x0/rw*100:.3f}%, top={y0/rh*100:.3f}%, "
+        f"width={(x1-x0)/rw*100:.3f}%, height={(y1-y0)/rh*100:.3f}%"
+    )
+
+    # 3. Key all 8 sprites
     keyed = {}
     boxes = {}
     for name, path in RAW_SPRITES.items():
@@ -150,23 +203,21 @@ def main():
         keyed[name] = im
         boxes[name] = box
 
-    # Keep standing triplet (idle, blink, smile) on identical union bbox so eye/blush swaps never shift 1px
     standing_box = (
-        min(boxes[k][0] for k in ("idle", "blink", "smile")),
-        min(boxes[k][1] for k in ("idle", "blink", "smile")),
-        max(boxes[k][2] for k in ("idle", "blink", "smile")),
-        max(boxes[k][3] for k in ("idle", "blink", "smile")),
+        min(boxes[k][0] for k in STANDING_GROUP),
+        min(boxes[k][1] for k in STANDING_GROUP),
+        max(boxes[k][2] for k in STANDING_GROUP),
+        max(boxes[k][3] for k in STANDING_GROUP),
     )
 
     final_sprites = {}
-    for name in ("idle", "blink", "smile", "walk1", "walk2"):
-        crop_box = standing_box if name in ("idle", "blink", "smile") else boxes[name]
+    for name in RAW_SPRITES:
+        crop_box = standing_box if name in STANDING_GROUP else boxes[name]
         final = place_on_canvas(keyed[name], crop_box)
         out_path = OUT_CHIBI_DIR / f"sora-chibi-{name}.png"
         final.save(out_path, "PNG", optimize=True)
         final_sprites[name] = final
 
-        # Assertions from Task 4 spec
         assert final.mode == "RGBA", f"{name} must be RGBA"
         assert final.size == (CANVAS_SIZE, CANVAS_SIZE), f"{name} size mismatch: {final.size}"
         for cx, cy in ((0, 0), (CANVAS_SIZE - 1, 0), (0, CANVAS_SIZE - 1), (CANVAS_SIZE - 1, CANVAS_SIZE - 1)):
@@ -176,33 +227,36 @@ def main():
         assert abs(fb[3] - FOOT_BASELINE_Y) <= 2, f"{name} foot baseline {fb[3]} != {FOOT_BASELINE_Y}"
         print(f"Saved sprite {out_path.name}: bbox={fb}, size={out_path.stat().st_size // 1024} KB")
 
-    # 3. Assemble preview contact sheet (Room composite on top + 5 sprites on bottom)
-    sheet_w = 1280
-    room_h = 540
+    # 4. Build v2.9 preview sheet showing 2.5D chair occlusion + 3 new sprites
+    room_comp = room_img.convert("RGBA")
+    # Place Sora seated at desk (scale ~190px tall, feet around y=585, centered at x=792)
+    sit_demo = final_sprites["sit-study"].resize((196, 196), Image.Resampling.LANCZOS)
+    room_comp.alpha_composite(sit_demo, (792 - 98, 592 - 184))
+    # Composite chair backrest cutout ON TOP of seated Sora!
+    room_comp.alpha_composite(chair_cutout, (x0, y0))
+
+    sheet_w = 1344
     strip_h = 280
-    sheet = Image.new("RGB", (sheet_w, room_h + strip_h), (12, 16, 28))
+    sheet = Image.new("RGB", (sheet_w, rh + strip_h), (12, 16, 28))
+    sheet.paste(room_comp.convert("RGB"), (0, 0))
 
-    room_preview = room_img.resize((sheet_w, room_h), Image.Resampling.LANCZOS)
-    sheet.paste(room_preview, (0, 0))
-    # Composite Chibi Sora idle on the room floor to verify lighting & edges
-    chibi_demo = final_sprites["idle"].resize((210, 210), Image.Resampling.LANCZOS)
-    sheet.paste(chibi_demo, (535, room_h - 230), chibi_demo)
-
-    # Bottom strip: 5 sprites over dark checkerboard with baseline guide
-    tile_w = sheet_w // 5
     checker = build_checkerboard(sheet_w, strip_h, 16)
-    sheet.paste(checker, (0, room_h))
+    sheet.paste(checker, (0, rh))
     draw = ImageDraw.Draw(sheet)
-    baseline_preview_y = room_h + int(round((FOOT_BASELINE_Y / CANVAS_SIZE) * 240)) + 20
-    draw.line([(0, baseline_preview_y), (sheet_w, baseline_preview_y)], fill=(244, 114, 182), width=1)
-    for idx, name in enumerate(("idle", "blink", "smile", "walk1", "walk2")):
+    new_names = ("pat-bliss", "flustered", "sit-study")
+    tile_w = sheet_w // 4
+    for idx, name in enumerate(new_names):
         sp = final_sprites[name].resize((240, 240), Image.Resampling.LANCZOS)
         tx = idx * tile_w + (tile_w - 240) // 2
-        sheet.paste(sp, (tx, room_h + 20), sp)
-        draw.text((idx * tile_w + 12, room_h + 6), name.upper(), fill=(244, 248, 255))
+        sheet.paste(sp, (tx, rh + 24), sp)
+        draw.text((idx * tile_w + 16, rh + 8), name.upper(), fill=(244, 248, 255))
+    # Tile 4: show extracted chair cutout
+    ch_demo = chair_cutout.resize((int(chair_cutout.width * 1.15), int(chair_cutout.height * 1.15)), Image.Resampling.LANCZOS)
+    sheet.paste(ch_demo, (3 * tile_w + (tile_w - ch_demo.width) // 2, rh + 32), ch_demo)
+    draw.text((3 * tile_w + 16, rh + 8), "CHAIR-BACK-CUTOUT", fill=(246, 178, 107))
 
     sheet.save(PREVIEW_SHEET, "PNG", optimize=True)
-    print(f"Saved preview contact sheet: {PREVIEW_SHEET}")
+    print(f"Saved v2.9 preview: {PREVIEW_SHEET}")
 
 
 if __name__ == "__main__":
