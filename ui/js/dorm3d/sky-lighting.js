@@ -185,18 +185,18 @@ const SoraDormSky = {
     group.name = 'sky_lighting_system';
     scene.add(group);
 
-    // 1. Primary Key Light (Sun / Moon streaming through left window at X=-3.2)
+    // 1. Primary Key Light (Sun / Moon streaming through expanded left window at X=-4.0)
     const sunLight = new THREE.DirectionalLight(0xfff0cc, 1.48);
-    sunLight.position.set(-9.5, 6.2, 2.2);
+    sunLight.position.set(-11.2, 7.0, 2.6);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.width = 2048;
     sunLight.shadow.mapSize.height = 2048;
     sunLight.shadow.camera.near = 1.0;
-    sunLight.shadow.camera.far = 22.0;
-    sunLight.shadow.camera.left = -4.8;
-    sunLight.shadow.camera.right = 4.8;
-    sunLight.shadow.camera.top = 4.6;
-    sunLight.shadow.camera.bottom = -4.2;
+    sunLight.shadow.camera.far = 26.0;
+    sunLight.shadow.camera.left = -6.2;
+    sunLight.shadow.camera.right = 6.2;
+    sunLight.shadow.camera.top = 5.8;
+    sunLight.shadow.camera.bottom = -5.2;
     sunLight.shadow.bias = -0.0005;
     sunLight.shadow.normalBias = 0.025;
     sunLight.target.position.set(0.4, 0.2, -0.2);
@@ -212,16 +212,16 @@ const SoraDormSky = {
 
     // Gentle front-right anime fill so Sora's face stays radiant without washing out furniture
     const faceFillLight = new THREE.DirectionalLight(0xfff6eb, 0.22);
-    faceFillLight.position.set(4.5, 3.6, 5.4);
+    faceFillLight.position.set(5.4, 4.2, 6.2);
     group.add(faceFillLight);
 
-    // 3. Interactive Warm Desk Lamp Light & Fairy String Accent Light
-    const lampLight = new THREE.PointLight(0xffb866, 0, 5.8, 1.75);
-    lampLight.position.set(-1.26, 1.46, -1.94);
+    // 3. Interactive Warm Desk Lamp Light & Fairy String Accent Light (synced to expanded 8.0 x 6.6m room)
+    const lampLight = new THREE.PointLight(0xffb866, 0, 7.2, 1.65);
+    lampLight.position.set(-1.55, 1.50, -2.58);
     group.add(lampLight);
 
-    const fairyLight = new THREE.PointLight(0xffcb80, 0, 4.8, 1.9);
-    fairyLight.position.set(-2.65, 2.65, -0.35);
+    const fairyLight = new THREE.PointLight(0xffcb80, 0, 5.8, 1.8);
+    fairyLight.position.set(-3.42, 3.00, -0.40);
     group.add(fairyLight);
 
     // 4. 360° Panoramic Sky Dome (Honkai Impact 3rd Dorm Diorama sky — ZERO empty black void!)
@@ -365,23 +365,23 @@ const SoraDormSky = {
       side: THREE.DoubleSide,
     });
     beamMat.userData.outlineParameters = { visible: false };
-    const beamGeo = new THREE.PlaneGeometry(3.8, 1.85);
+    const beamGeo = new THREE.PlaneGeometry(4.6, 2.15);
     for (let i = 0; i < 3; i += 1) {
       const shaft = new THREE.Mesh(beamGeo, beamMat);
-      shaft.position.set(-1.55 + i * 0.24, 1.44 - i * 0.14, -0.78 + i * 0.44);
+      shaft.position.set(-2.15 + i * 0.28, 1.65 - i * 0.14, -0.95 + i * 0.52);
       shaft.rotation.set(0.16, 0.10, -0.58);
       sunbeamGroup.add(shaft);
     }
     group.add(sunbeamGroup);
 
-    // 9. Floating Sunlit Dust Motes inside the Window Light Volume
-    const dustCount = 58;
+    // 9. Floating Sunlit Dust Motes inside the Expanded Window Light Volume
+    const dustCount = 66;
     const dustPositions = new Float32Array(dustCount * 3);
     const dustSeeds = [];
     for (let i = 0; i < dustCount; i += 1) {
-      const bx = -2.85 + Math.random() * 3.6;
-      const by = 0.28 + Math.random() * 2.4;
-      const bz = -1.6 + Math.random() * 2.6;
+      const bx = -3.55 + Math.random() * 4.5;
+      const by = 0.30 + Math.random() * 2.6;
+      const bz = -2.0 + Math.random() * 3.5;
       dustPositions[i * 3] = bx;
       dustPositions[i * 3 + 1] = by;
       dustPositions[i * 3 + 2] = bz;

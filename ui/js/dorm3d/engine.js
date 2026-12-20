@@ -39,9 +39,9 @@ const SoraDorm3D = {
   container: null,
 
   // Actor 3D Movement & AI State
-  actorPos: { x: -0.65, y: 0, z: 0.58 },
-  actorRotY: 0.72,
-  targetRotY: 0.72,
+  actorPos: { x: -0.75, y: 0, z: 0.72 },
+  actorRotY: 0.65,
+  targetRotY: 0.65,
   mode: 'idle', // 'idle' | 'walk' | 'sit_study' | 'react_pat' | 'react_flustered'
   currentWaypoint: 'WP_RUG_CENTER',
   targetWaypoint: null,
@@ -122,18 +122,18 @@ const SoraDorm3D = {
       const scene = new THREE.Scene();
       this.scene = scene;
 
-      const camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.1, 120);
-      camera.position.set(4.85, 4.15, 5.25);
+      const camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.1, 130);
+      camera.position.set(5.95, 4.95, 6.45);
       this.camera = camera;
 
-      // OrbitControls: smooth 3/4 orbit bounded cleanly to front-right cutaway quadrant
+      // OrbitControls: smooth 3/4 orbit framed comfortably for the expanded 8.0 x 6.6m Dorm room
       const controls = new THREE.OrbitControls(camera, canvas);
-      controls.target.set(-0.08, 0.92, -0.32);
+      controls.target.set(-0.08, 1.05, -0.35);
       controls.enableDamping = true;
       controls.dampingFactor = 0.075;
       controls.enablePan = false;
-      controls.minDistance = 3.3;
-      controls.maxDistance = 10.2;
+      controls.minDistance = 3.8;
+      controls.maxDistance = 12.6;
       controls.minPolarAngle = 0.44;
       controls.maxPolarAngle = 1.30;
       controls.minAzimuthAngle = -0.14;
@@ -641,7 +641,7 @@ const SoraDorm3D = {
     //    (auto-flips left if near right viewport edge; never blocks her face or desk!)
     const speechAnchor = document.getElementById('dorm3d-speech-anchor');
     if (speechAnchor) {
-      const headHeight = this.mode === 'sit_study' ? 1.24 : 1.44;
+      const headHeight = this.mode === 'sit_study' ? 1.32 : 1.56;
       const proj = this.projectWorldToScreen(
         new THREE.Vector3(this.actorPos.x, headHeight, this.actorPos.z)
       );

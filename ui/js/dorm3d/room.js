@@ -8,25 +8,25 @@
    live wall calendar, fairy lights & A* obstacle avoidance
    ===================================================== */
 const SoraDormRoom = {
-  ROOM_BOUNDS: { minX: -2.76, maxX: 2.76, minZ: -2.14, maxZ: 2.16 },
-  AGENT_RADIUS: 0.34,
+  ROOM_BOUNDS: { minX: -3.50, maxX: 3.50, minZ: -2.80, maxZ: 2.80 },
+  AGENT_RADIUS: 0.36,
 
-  // Exact furniture AABB collision obstacles in XZ plane
+  // Exact furniture AABB collision obstacles in expanded 8.0 x 6.6m XZ plane
   OBSTACLES: [
-    { id: 'desk', minX: -1.72, maxX: 0.42, minZ: -2.48, maxZ: -1.50 },
-    { id: 'chair', minX: -0.96, maxX: -0.34, minZ: -1.50, maxZ: -0.94 },
-    { id: 'bookshelf', minX: 1.02, maxX: 2.62, minZ: -2.48, maxZ: -1.80 },
-    { id: 'nightstand', minX: 2.26, maxX: 3.02, minZ: -0.82, maxZ: -0.20 },
-    { id: 'bed', minX: 1.24, maxX: 3.02, minZ: -0.22, maxZ: 2.12 },
+    { id: 'desk', minX: -2.06, maxX: 0.36, minZ: -3.18, maxZ: -2.08 },
+    { id: 'chair', minX: -1.18, maxX: -0.52, minZ: -2.14, maxZ: -1.48 },
+    { id: 'bookshelf', minX: 1.32, maxX: 3.18, minZ: -3.18, maxZ: -2.44 },
+    { id: 'nightstand', minX: 2.96, maxX: 3.74, minZ: -0.92, maxZ: -0.24 },
+    { id: 'bed', minX: 1.72, maxX: 3.76, minZ: -0.04, maxZ: 2.54 },
   ],
 
   WAYPOINTS: {
-    WP_RUG_CENTER: { id: 'WP_RUG_CENTER', x: -0.65, z: 0.58, rotY: 0.38 },
-    WP_WINDOW_GAZE: { id: 'WP_WINDOW_GAZE', x: -2.26, z: -0.22, rotY: -Math.PI / 2 },
-    WP_DESK_FRONT: { id: 'WP_DESK_FRONT', x: -0.65, z: -0.46, rotY: Math.PI },
-    ANCHOR_DESK_SEAT: { id: 'ANCHOR_DESK_SEAT', x: -0.65, z: -1.24, rotY: Math.PI },
-    WP_BOOKSHELF: { id: 'WP_BOOKSHELF', x: 1.48, z: -1.22, rotY: Math.PI },
-    WP_BED_EDGE: { id: 'WP_BED_EDGE', x: 0.62, z: 0.92, rotY: Math.PI / 2 },
+    WP_RUG_CENTER: { id: 'WP_RUG_CENTER', x: -0.75, z: 0.72, rotY: 0.38 },
+    WP_WINDOW_GAZE: { id: 'WP_WINDOW_GAZE', x: -2.92, z: -1.15, rotY: -Math.PI / 2 },
+    WP_DESK_FRONT: { id: 'WP_DESK_FRONT', x: -0.85, z: -0.96, rotY: Math.PI },
+    ANCHOR_DESK_SEAT: { id: 'ANCHOR_DESK_SEAT', x: -0.85, z: -1.82, rotY: Math.PI },
+    WP_BOOKSHELF: { id: 'WP_BOOKSHELF', x: 2.15, z: -1.92, rotY: Math.PI },
+    WP_BED_EDGE: { id: 'WP_BED_EDGE', x: 1.05, z: 1.18, rotY: Math.PI / 2 },
   },
 
   /* ---------- Pure 2D Obstacle & A* Grid Pathfinding ---------- */
@@ -267,14 +267,14 @@ const SoraDormRoom = {
     const creamMat = makeToon(0xf5efe6);
     const brassMat = makeToon(0xe5c17b);
 
-    /* ==================== 1. FLOOR SLAB + COZY RUG ==================== */
+    /* ==================== 1. FLOOR SLAB + COZY RUG (EXPANDED 8.0 x 6.6m) ==================== */
     const floorMat = new THREE.MeshToonMaterial({
       color: 0xffffff,
       map: woodFloorTex,
       gradientMap,
     });
     floorMat.userData.outlineParameters = { thickness: 0.0012, color: [0.26, 0.18, 0.14], alpha: 0.42 };
-    const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.24, 5.2), floorMat);
+    const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(8.0, 0.24, 6.6), floorMat);
     floorMesh.position.set(0, -0.12, 0);
     floorMesh.receiveShadow = true;
     floorMesh.castShadow = false;
@@ -283,18 +283,18 @@ const SoraDormRoom = {
     roomGroup.add(floorMesh);
 
     // Diorama dark outer rim skirting neatly tucked underneath floor slab
-    const baseSkirt = new THREE.Mesh(new THREE.BoxGeometry(6.44, 0.22, 5.24), darkTrimMat);
+    const baseSkirt = new THREE.Mesh(new THREE.BoxGeometry(8.04, 0.22, 6.64), darkTrimMat);
     baseSkirt.position.set(0, -0.26, 0);
     roomGroup.add(baseSkirt);
 
-    // Cozy Scandinavian Woven Area Rug (walkable)
+    // Cozy Scandinavian Woven Area Rug (spacious center walkable area)
     const rugMat = new THREE.MeshToonMaterial({
       color: 0xffffff,
       map: rugTex,
       gradientMap,
     });
-    const rugMesh = new THREE.Mesh(new THREE.RoundedBoxGeometry(2.65, 0.028, 2.02, 2, 0.01), rugMat);
-    rugMesh.position.set(-0.65, 0.014, 0.56);
+    const rugMesh = new THREE.Mesh(new THREE.RoundedBoxGeometry(3.45, 0.028, 2.65, 2, 0.01), rugMat);
+    rugMesh.position.set(-0.75, 0.014, 0.72);
     rugMesh.receiveShadow = true;
     rugMesh.userData.isFloor = true;
     roomGroup.add(rugMesh);
@@ -309,55 +309,55 @@ const SoraDormRoom = {
     const plainWallMat = makeToon(0xefe5d6);
     plainWallMat.userData.outlineParameters = { thickness: 0.0012, color: [0.28, 0.22, 0.18], alpha: 0.35 };
 
-    // Back Wall (Z = -2.6)
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(6.4, 3.4, 0.2), wallMat);
-    backWall.position.set(0, 1.7, -2.7);
+    // Back Wall (inner face Z = -3.3, height 3.85m)
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(8.0, 3.85, 0.2), wallMat);
+    backWall.position.set(0, 1.925, -3.4);
     backWall.receiveShadow = true;
     backWall.castShadow = true;
     roomGroup.add(backWall);
 
     // Baseboard & crown molding on Back Wall
-    const backBaseboard = new THREE.Mesh(new THREE.BoxGeometry(6.42, 0.14, 0.05), darkTrimMat);
-    backBaseboard.position.set(0, 0.07, -2.58);
+    const backBaseboard = new THREE.Mesh(new THREE.BoxGeometry(8.02, 0.14, 0.05), darkTrimMat);
+    backBaseboard.position.set(0, 0.07, -3.28);
     roomGroup.add(backBaseboard);
-    const backCrown = new THREE.Mesh(new THREE.BoxGeometry(6.62, 0.12, 0.26), darkTrimMat);
-    backCrown.position.set(0, 3.45, -2.7);
+    const backCrown = new THREE.Mesh(new THREE.BoxGeometry(8.22, 0.12, 0.26), darkTrimMat);
+    backCrown.position.set(0, 3.90, -3.4);
     roomGroup.add(backCrown);
 
-    // Left Wall (X = -3.2) with REAL cutout opening for Panoramic Window (Z: -1.45..+0.85, Y: 0.95..2.75)
+    // Left Wall (inner face X = -4.0) with Panoramic Window Cutout (Z: -1.85..+1.05, Y: 0.98..3.05)
     // Segment A: Bottom wall under window
-    const lwBottom = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.95, 5.4), plainWallMat);
-    lwBottom.position.set(-3.3, 0.475, -0.1);
+    const lwBottom = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.98, 6.8), plainWallMat);
+    lwBottom.position.set(-4.1, 0.49, -0.1);
     lwBottom.receiveShadow = true;
     lwBottom.castShadow = true;
     roomGroup.add(lwBottom);
 
-    // Segment B: Top header wall above window
-    const lwTop = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.65, 5.4), plainWallMat);
-    lwTop.position.set(-3.3, 3.075, -0.1);
+    // Segment B: Top header wall above window (Y: 3.05..3.85)
+    const lwTop = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.80, 6.8), plainWallMat);
+    lwTop.position.set(-4.1, 3.45, -0.1);
     lwTop.receiveShadow = true;
     lwTop.castShadow = true;
     roomGroup.add(lwTop);
 
-    // Segment C: Back left pillar (Z: -2.8 .. -1.45)
-    const lwBackPillar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.8, 1.35), plainWallMat);
-    lwBackPillar.position.set(-3.3, 1.85, -2.125);
+    // Segment C: Back left pillar (Z: -3.5 .. -1.85)
+    const lwBackPillar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.07, 1.65), plainWallMat);
+    lwBackPillar.position.set(-4.1, 2.015, -2.675);
     lwBackPillar.receiveShadow = true;
     lwBackPillar.castShadow = true;
     roomGroup.add(lwBackPillar);
 
-    // Segment D: Front left pillar (Z: +0.85 .. +2.6)
-    const lwFrontPillar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.8, 1.75), plainWallMat);
-    lwFrontPillar.position.set(-3.3, 1.85, 1.725);
+    // Segment D: Front left pillar (Z: +1.05 .. +3.30)
+    const lwFrontPillar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.07, 2.25), plainWallMat);
+    lwFrontPillar.position.set(-4.1, 2.015, 2.175);
     lwFrontPillar.receiveShadow = true;
     lwFrontPillar.castShadow = true;
     roomGroup.add(lwFrontPillar);
 
-    const leftBaseboard = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 5.22), darkTrimMat);
-    leftBaseboard.position.set(-3.18, 0.07, 0);
+    const leftBaseboard = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 6.62), darkTrimMat);
+    leftBaseboard.position.set(-3.98, 0.07, 0);
     roomGroup.add(leftBaseboard);
-    const leftCrown = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.12, 5.42), darkTrimMat);
-    leftCrown.position.set(-3.3, 3.45, -0.1);
+    const leftCrown = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.12, 6.82), darkTrimMat);
+    leftCrown.position.set(-4.1, 3.90, -0.1);
     roomGroup.add(leftCrown);
 
     // Panoramic Window Frame, Mullions (cast crisp sun shadows!), Sill & Curtains
@@ -365,30 +365,30 @@ const SoraDormRoom = {
     roomGroup.add(winFrameGroup);
 
     // Window Sill
-    const winSill = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.38, 0.08, 2.52, 2, 0.02), lightWoodMat);
-    winSill.position.set(-3.2, 0.94, -0.3);
+    const winSill = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.40, 0.08, 3.12, 2, 0.02), lightWoodMat);
+    winSill.position.set(-4.0, 0.97, -0.40);
     winSill.castShadow = true;
     winSill.receiveShadow = true;
     winFrameGroup.add(winSill);
 
     // Outer frame rails & inner shadow-casting mullions
-    const winTopRail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 2.38), walnutMat);
-    winTopRail.position.set(-3.28, 2.74, -0.3);
+    const winTopRail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 2.98), walnutMat);
+    winTopRail.position.set(-4.08, 3.04, -0.40);
     winTopRail.castShadow = true;
     winFrameGroup.add(winTopRail);
 
-    [-1.44, -0.3, 0.84].forEach((mz) => {
-      const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.82, 0.07), walnutMat);
-      vBar.position.set(-3.28, 1.85, mz);
+    [-1.84, -0.40, 1.04].forEach((mz) => {
+      const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.09, 0.075), walnutMat);
+      vBar.position.set(-4.08, 2.015, mz);
       vBar.castShadow = true;
       winFrameGroup.add(vBar);
     });
-    const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.065, 2.32), walnutMat);
-    hBar.position.set(-3.28, 1.92, -0.3);
+    const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.07, 2.92), walnutMat);
+    hBar.position.set(-4.08, 2.10, -0.40);
     hBar.castShadow = true;
     winFrameGroup.add(hBar);
 
-    // Soft glass pane (very light sheen, no outline, no shadow casting)
+    // Soft glass pane
     const glassMat = new THREE.MeshBasicMaterial({
       color: 0xd9efff,
       transparent: true,
@@ -396,47 +396,47 @@ const SoraDormRoom = {
       depthWrite: false,
     });
     glassMat.userData.outlineParameters = { visible: false };
-    const glassPane = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.8), glassMat);
-    glassPane.position.set(-3.3, 1.85, -0.3);
+    const glassPane = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 2.07), glassMat);
+    glassPane.position.set(-4.1, 2.015, -0.40);
     glassPane.rotation.y = Math.PI / 2;
     winFrameGroup.add(glassPane);
 
-    // Brass Curtain Rod + Soft Pastel-Cream Drapes framing the window
-    const curtainRod = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 2.95, 10), brassMat);
+    // Brass Curtain Rod + Soft Pastel-Cream Drapes framing the expanded window
+    const curtainRod = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 3.65, 10), brassMat);
     curtainRod.rotation.x = Math.PI / 2;
-    curtainRod.position.set(-3.08, 2.92, -0.3);
+    curtainRod.position.set(-3.88, 3.22, -0.40);
     winFrameGroup.add(curtainRod);
 
     const curtainMat = makeToon(0xf9f1e6);
-    [-1.58, 0.98].forEach((cz) => {
-      const drape = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.14, 2.28, 0.42, 3, 0.04), curtainMat);
-      drape.position.set(-3.08, 1.76, cz);
+    [-1.98, 1.18].forEach((cz) => {
+      const drape = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.14, 2.62, 0.46, 3, 0.04), curtainMat);
+      drape.position.set(-3.88, 1.90, cz);
       drape.castShadow = true;
       drape.receiveShadow = true;
       winFrameGroup.add(drape);
     });
 
-    // Cute Potted Succulent & Ceramic Mug on Window Sill
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.065, 0.14, 12), makeToon(0xd27a56));
-    pot.position.set(-3.12, 1.05, 0.44);
+    // Cute Potted Succulent on Window Sill
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.070, 0.15, 12), makeToon(0xd27a56));
+    pot.position.set(-3.92, 1.09, 0.56);
     pot.castShadow = true;
     winFrameGroup.add(pot);
     const plantMat = makeToon(0x52a874);
     for (let l = 0; l < 5; l += 1) {
       const a = (l / 5) * Math.PI * 2;
-      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), plantMat);
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 8), plantMat);
       leaf.scale.set(1.2, 0.65, 0.8);
-      leaf.position.set(-3.12 + Math.cos(a) * 0.036, 1.14 + (l % 2) * 0.02, 0.44 + Math.sin(a) * 0.036);
+      leaf.position.set(-3.92 + Math.cos(a) * 0.038, 1.18 + (l % 2) * 0.02, 0.56 + Math.sin(a) * 0.038);
       winFrameGroup.add(leaf);
     }
 
-    // Fairy String Lights draped gracefully along Window Rod (glow warmly at sunset/night!)
+    // Fairy String Lights draped gracefully along Window Rod
     const fairyBulbMats = [];
-    const fairyCount = 11;
+    const fairyCount = 13;
     for (let i = 0; i < fairyCount; i += 1) {
       const t = i / (fairyCount - 1);
-      const fz = -1.55 + t * 2.5;
-      const sag = Math.sin(t * Math.PI) * 0.22;
+      const fz = -1.94 + t * 3.08;
+      const sag = Math.sin(t * Math.PI) * 0.25;
       const fMat = new THREE.MeshStandardMaterial({
         color: 0xffe4a8,
         emissive: 0xffb957,
@@ -445,108 +445,108 @@ const SoraDormRoom = {
       });
       fMat.userData.outlineParameters = { visible: false };
       fairyBulbMats.push(fMat);
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), fMat);
-      bulb.position.set(-3.03, 2.86 - sag, fz);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 8), fMat);
+      bulb.position.set(-3.83, 3.16 - sag, fz);
       roomGroup.add(bulb);
     }
 
     // Framed Tanabata Poster on Back Wall (left of desk)
-    const posterFrame = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.86, 1.04, 0.05, 2, 0.01), walnutMat);
-    posterFrame.position.set(-2.24, 1.94, -2.56);
+    const posterFrame = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.98, 1.18, 0.05, 2, 0.01), walnutMat);
+    posterFrame.position.set(-2.82, 2.22, -3.26);
     posterFrame.castShadow = true;
     roomGroup.add(posterFrame);
     const posterMat = new THREE.MeshBasicMaterial({ map: posterTex });
     posterMat.userData.outlineParameters = { visible: false };
-    const posterArt = new THREE.Mesh(new THREE.PlaneGeometry(0.74, 0.92), posterMat);
-    posterArt.position.set(-2.24, 1.94, -2.532);
+    const posterArt = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 1.06), posterMat);
+    posterArt.position.set(-2.82, 2.22, -3.232);
     roomGroup.add(posterArt);
 
     /* ==================== 3. LIVE 3D WALL CALENDAR (HOTSPOT: 'calendar') ==================== */
     const calendarGroup = new THREE.Group();
-    calendarGroup.position.set(-0.72, 1.92, -2.56);
+    calendarGroup.position.set(-0.85, 2.20, -3.26);
     roomGroup.add(calendarGroup);
 
-    const calBoard = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.74, 0.74, 0.04, 2, 0.01), creamMat);
+    const calBoard = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.86, 0.86, 0.04, 2, 0.01), creamMat);
     calendarGroup.add(calBoard);
     const calFaceMat = new THREE.MeshBasicMaterial({ map: calendarPack.texture });
     calFaceMat.userData.outlineParameters = { visible: false };
     calFaceMat.userData._keepShared = true;
-    const calFace = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), calFaceMat);
+    const calFace = new THREE.Mesh(new THREE.PlaneGeometry(0.81, 0.81), calFaceMat);
     calFace.position.z = 0.023;
     calendarGroup.add(calFace);
-    registerInteractable('calendar', calendarGroup, [-0.72, 2.38, -2.52]);
+    registerInteractable('calendar', calendarGroup, [-0.85, 2.72, -3.22]);
 
     /* ==================== 4. STUDY DESK + NOTEBOOK (HOTSPOT: 'desk') ==================== */
     const deskGroup = new THREE.Group();
-    deskGroup.position.set(-0.65, 0, -1.98);
+    deskGroup.position.set(-0.85, 0, -2.62);
     roomGroup.add(deskGroup);
 
-    // Tabletop
-    const deskTop = new THREE.Mesh(new THREE.RoundedBoxGeometry(2.1, 0.08, 0.92, 3, 0.02), oakMat);
-    deskTop.position.set(0, 0.76, 0);
+    // Tabletop (full-size 2.36m wide, height 0.78m matching 1.62m Sora!)
+    const deskTop = new THREE.Mesh(new THREE.RoundedBoxGeometry(2.36, 0.08, 1.00, 3, 0.02), oakMat);
+    deskTop.position.set(0, 0.78, 0);
     deskGroup.add(deskTop);
 
     // Modesty back panel
-    const deskBack = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.42, 0.04), walnutMat);
-    deskBack.position.set(0, 0.51, -0.4);
+    const deskBack = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.44, 0.04), walnutMat);
+    deskBack.position.set(0, 0.52, -0.44);
     deskGroup.add(deskBack);
 
     // Left tapered legs
-    [-0.36, 0.36].forEach((lz) => {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.026, 0.74, 10), walnutMat);
-      leg.position.set(-0.92, 0.37, lz);
+    [-0.40, 0.40].forEach((lz) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.028, 0.76, 10), walnutMat);
+      leg.position.set(-1.04, 0.38, lz);
       deskGroup.add(leg);
     });
 
     // Right 3-drawer cabinet
-    const drawerCab = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.56, 0.72, 0.82, 2, 0.015), walnutMat);
-    drawerCab.position.set(0.72, 0.36, 0);
+    const drawerCab = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.60, 0.74, 0.88, 2, 0.015), walnutMat);
+    drawerCab.position.set(0.82, 0.37, 0);
     deskGroup.add(drawerCab);
     for (let d = 0; d < 3; d += 1) {
-      const face = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.48, 0.19, 0.025, 2, 0.008), lightWoodMat);
-      face.position.set(0.72, 0.16 + d * 0.22, 0.415);
+      const face = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.52, 0.20, 0.025, 2, 0.008), lightWoodMat);
+      face.position.set(0.82, 0.165 + d * 0.225, 0.445);
       deskGroup.add(face);
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), brassMat);
-      knob.position.set(0.72, 0.16 + d * 0.22, 0.44);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.023, 8, 8), brassMat);
+      knob.position.set(0.82, 0.165 + d * 0.225, 0.47);
       deskGroup.add(knob);
     }
 
     // Open Study Notebook on Desk (centered right in front of Sora's chair!)
-    const nbCover = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.44, 0.018, 0.3, 2, 0.005), makeToon(0x5288c4));
-    nbCover.position.set(-0.08, 0.81, 0.06);
+    const nbCover = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.46, 0.018, 0.32, 2, 0.005), makeToon(0x5288c4));
+    nbCover.position.set(-0.08, 0.83, 0.08);
     deskGroup.add(nbCover);
-    const nbPagesL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 0.27), creamMat);
-    nbPagesL.position.set(-0.185, 0.818, 0.06);
+    const nbPagesL = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.02, 0.29), creamMat);
+    nbPagesL.position.set(-0.19, 0.838, 0.08);
     nbPagesL.rotation.z = 0.04;
     deskGroup.add(nbPagesL);
-    const nbPagesR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 0.27), creamMat);
-    nbPagesR.position.set(0.025, 0.818, 0.06);
+    const nbPagesR = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.02, 0.29), creamMat);
+    nbPagesR.position.set(0.03, 0.838, 0.08);
     nbPagesR.rotation.z = -0.04;
     deskGroup.add(nbPagesR);
 
     // Cute ceramic pencil cup on left side
-    const penCup = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.044, 0.12, 12), makeToon(0xf4b6c8));
-    penCup.position.set(-0.52, 0.86, -0.24);
+    const penCup = new THREE.Mesh(new THREE.CylinderGeometry(0.050, 0.046, 0.13, 12), makeToon(0xf4b6c8));
+    penCup.position.set(-0.60, 0.885, -0.26);
     deskGroup.add(penCup);
 
-    registerInteractable('desk', deskGroup, [-0.65, 1.15, -1.92]);
+    registerInteractable('desk', deskGroup, [-0.85, 1.24, -2.56]);
 
     /* ==================== 5. INTERACTIVE RETRO DESK LAMP (HOTSPOT: 'lamp') ==================== */
     const lampGroup = new THREE.Group();
-    lampGroup.position.set(-1.42, 0.80, -2.06);
+    lampGroup.position.set(-1.72, 0.82, -2.72);
     roomGroup.add(lampGroup);
 
-    const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.045, 16), makeToon(0x4b556b));
-    lampBase.position.y = 0.022;
+    const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.135, 0.048, 16), makeToon(0x4b556b));
+    lampBase.position.y = 0.024;
     lampGroup.add(lampBase);
 
-    const lampArm1 = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.38, 10), brassMat);
-    lampArm1.position.set(-0.03, 0.20, -0.02);
+    const lampArm1 = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.40, 10), brassMat);
+    lampArm1.position.set(-0.03, 0.21, -0.02);
     lampArm1.rotation.z = 0.24;
     lampGroup.add(lampArm1);
 
-    const lampArm2 = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.34, 10), brassMat);
-    lampArm2.position.set(0.05, 0.48, 0.04);
+    const lampArm2 = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.36, 10), brassMat);
+    lampArm2.position.set(0.05, 0.50, 0.04);
     lampArm2.rotation.z = -0.58;
     lampGroup.add(lampArm2);
 
@@ -559,8 +559,8 @@ const SoraDormRoom = {
     });
     lampShadeMat.userData._keepShared = true;
     lampShadeMat.userData._skipHoverEmissive = true;
-    const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.145, 0.17, 18, 1, true), lampShadeMat);
-    lampShade.position.set(0.16, 0.56, 0.09);
+    const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.155, 0.18, 18, 1, true), lampShadeMat);
+    lampShade.position.set(0.17, 0.58, 0.09);
     lampShade.rotation.set(0.18, 0, -0.28);
     lampGroup.add(lampShade);
 
@@ -573,56 +573,56 @@ const SoraDormRoom = {
     lampBulbMat.userData.outlineParameters = { visible: false };
     lampBulbMat.userData._keepShared = true;
     lampBulbMat.userData._skipHoverEmissive = true;
-    const lampBulb = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), lampBulbMat);
-    lampBulb.position.set(0.16, 0.52, 0.09);
+    const lampBulb = new THREE.Mesh(new THREE.SphereGeometry(0.054, 12, 10), lampBulbMat);
+    lampBulb.position.set(0.17, 0.54, 0.09);
     lampGroup.add(lampBulb);
 
-    registerInteractable('lamp', lampGroup, [-1.32, 1.56, -2.0]);
+    registerInteractable('lamp', lampGroup, [-1.60, 1.62, -2.66]);
 
     /* ==================== 6. LAPTOP & SMARTPHONE CHAT DEVICE (HOTSPOT: 'device') ==================== */
     const deviceGroup = new THREE.Group();
-    deviceGroup.position.set(-0.04, 0.80, -2.02);
+    deviceGroup.position.set(-0.14, 0.82, -2.68);
     roomGroup.add(deviceGroup);
 
     const metalMat = makeToon(0xd4dce8);
-    const laptopBase = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.46, 0.02, 0.32, 2, 0.006), metalMat);
-    laptopBase.position.set(0, 0.01, 0);
+    const laptopBase = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.48, 0.022, 0.34, 2, 0.006), metalMat);
+    laptopBase.position.set(0, 0.011, 0);
     laptopBase.rotation.y = -0.26;
     deviceGroup.add(laptopBase);
 
     const laptopLid = new THREE.Group();
-    laptopLid.position.set(-0.04, 0.02, -0.15);
+    laptopLid.position.set(-0.04, 0.022, -0.16);
     laptopLid.rotation.set(-0.24, -0.26, 0);
     deviceGroup.add(laptopLid);
 
-    const lidShell = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.46, 0.30, 0.016, 2, 0.005), metalMat);
-    lidShell.position.set(0, 0.15, 0);
+    const lidShell = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.48, 0.31, 0.016, 2, 0.005), metalMat);
+    lidShell.position.set(0, 0.155, 0);
     laptopLid.add(lidShell);
 
     const laptopScreenMat = new THREE.MeshBasicMaterial({ map: laptopTex });
     laptopScreenMat.userData.outlineParameters = { visible: false };
-    const laptopScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.26), laptopScreenMat);
-    laptopScreen.position.set(0, 0.15, 0.01);
+    const laptopScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.27), laptopScreenMat);
+    laptopScreen.position.set(0, 0.155, 0.01);
     laptopLid.add(laptopScreen);
 
     // Standing Smartphone beside laptop
-    const phoneStand = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.11, 0.19, 0.018, 2, 0.006), makeToon(0x2d3548));
-    phoneStand.position.set(0.32, 0.095, 0.18);
+    const phoneStand = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.115, 0.20, 0.018, 2, 0.006), makeToon(0x2d3548));
+    phoneStand.position.set(0.35, 0.10, 0.18);
     phoneStand.rotation.set(-0.28, -0.45, 0);
     deviceGroup.add(phoneStand);
 
     const phoneScreenMat = new THREE.MeshBasicMaterial({ map: phoneTex });
     phoneScreenMat.userData.outlineParameters = { visible: false };
-    const phoneScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.094, 0.168), phoneScreenMat);
-    phoneScreen.position.set(0.314, 0.096, 0.19);
+    const phoneScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.098, 0.175), phoneScreenMat);
+    phoneScreen.position.set(0.344, 0.101, 0.19);
     phoneScreen.rotation.set(-0.28, -0.45, 0);
     deviceGroup.add(phoneScreen);
 
-    registerInteractable('device', deviceGroup, [0.06, 1.25, -1.96]);
+    registerInteractable('device', deviceGroup, [-0.02, 1.30, -2.62]);
 
     /* ==================== 7. SWIVEL STUDY CHAIR (HOTSPOT: 'chair') ==================== */
     const chairGroup = new THREE.Group();
-    chairGroup.position.set(-0.65, 0, -1.24);
+    chairGroup.position.set(-0.85, 0, -1.82);
     roomGroup.add(chairGroup);
 
     const chairMetal = makeToon(0x475066);
@@ -632,61 +632,61 @@ const SoraDormRoom = {
     // 5-star caster base
     for (let i = 0; i < 5; i += 1) {
       const ang = (i / 5) * Math.PI * 2;
-      const spoke = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.04, 0.032, 0.28, 2, 0.008), chairMetal);
-      spoke.position.set(Math.sin(ang) * 0.14, 0.06, Math.cos(ang) * 0.14);
+      const spoke = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.042, 0.034, 0.30, 2, 0.008), chairMetal);
+      spoke.position.set(Math.sin(ang) * 0.15, 0.06, Math.cos(ang) * 0.15);
       spoke.rotation.y = ang;
       chairGroup.add(spoke);
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.026, 10), darkTrimMat);
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.027, 10), darkTrimMat);
       wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(Math.sin(ang) * 0.25, 0.026, Math.cos(ang) * 0.25);
+      wheel.position.set(Math.sin(ang) * 0.27, 0.027, Math.cos(ang) * 0.27);
       chairGroup.add(wheel);
     }
 
     // Center stem
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.04, 0.34, 12), chairMetal);
-    stem.position.y = 0.23;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.042, 0.38, 12), chairMetal);
+    stem.position.y = 0.25;
     chairGroup.add(stem);
 
-    // Padded contoured seat cushion (top at y=0.44 -> aligns perfectly with Sora's seated pelvis!)
-    const seatShell = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.54, 0.06, 0.50, 3, 0.02), chairWoodMat);
-    seatShell.position.set(0, 0.39, 0);
+    // Padded contoured seat cushion (top at y=0.48 -> aligns naturally with 1.62m seated Sora!)
+    const seatShell = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.56, 0.06, 0.52, 3, 0.02), chairWoodMat);
+    seatShell.position.set(0, 0.43, 0);
     chairGroup.add(seatShell);
-    const seatCushion = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.50, 0.055, 0.46, 3, 0.022), cushionMat);
-    seatCushion.position.set(0, 0.435, 0);
+    const seatCushion = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.52, 0.058, 0.48, 3, 0.022), cushionMat);
+    seatCushion.position.set(0, 0.475, 0);
     chairGroup.add(seatCushion);
 
     // Backrest support spine & curved backrest on +Z side (behind seated Sora!)
-    const backPost = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.08, 0.48, 0.045, 2, 0.012), chairMetal);
-    backPost.position.set(0, 0.62, 0.25);
+    const backPost = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.082, 0.52, 0.046, 2, 0.012), chairMetal);
+    backPost.position.set(0, 0.68, 0.26);
     backPost.rotation.x = 0.08;
     chairGroup.add(backPost);
 
-    const backrest = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.50, 0.42, 0.075, 4, 0.028), cushionMat);
-    backrest.position.set(0, 0.78, 0.255);
+    const backrest = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.52, 0.46, 0.078, 4, 0.028), cushionMat);
+    backrest.position.set(0, 0.86, 0.268);
     backrest.rotation.x = 0.08;
     chairGroup.add(backrest);
 
-    registerInteractable('chair', chairGroup, [-0.65, 1.12, -1.24]);
+    registerInteractable('chair', chairGroup, [-0.85, 1.24, -1.82]);
 
     /* ==================== 8. 3-TIER WOODEN BOOKSHELF (HOTSPOT: 'bookshelf') ==================== */
     const shelfGroup = new THREE.Group();
-    shelfGroup.position.set(1.82, 0, -2.14);
+    shelfGroup.position.set(2.25, 0, -2.82);
     roomGroup.add(shelfGroup);
 
-    // Outer frame
-    const shBack = new THREE.Mesh(new THREE.BoxGeometry(1.56, 2.02, 0.05), walnutMat);
-    shBack.position.set(0, 1.01, -0.29);
+    // Outer frame (full-size 1.78m wide x 2.28m tall)
+    const shBack = new THREE.Mesh(new THREE.BoxGeometry(1.78, 2.28, 0.05), walnutMat);
+    shBack.position.set(0, 1.14, -0.31);
     shelfGroup.add(shBack);
 
-    [-0.75, 0.75].forEach((sx) => {
-      const side = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.07, 2.04, 0.62, 2, 0.012), oakMat);
-      side.position.set(sx, 1.02, 0);
+    [-0.86, 0.86].forEach((sx) => {
+      const side = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.075, 2.30, 0.66, 2, 0.012), oakMat);
+      side.position.set(sx, 1.15, 0);
       shelfGroup.add(side);
     });
 
     // 4 Horizontal boards (base + 3 tiers + top)
-    [0.06, 0.68, 1.32, 1.98].forEach((sy) => {
-      const board = new THREE.Mesh(new THREE.RoundedBoxGeometry(1.56, 0.06, 0.62, 2, 0.01), oakMat);
+    [0.06, 0.76, 1.48, 2.24].forEach((sy) => {
+      const board = new THREE.Mesh(new THREE.RoundedBoxGeometry(1.78, 0.065, 0.66, 2, 0.01), oakMat);
       board.position.set(0, sy, 0);
       shelfGroup.add(board);
     });
@@ -696,78 +696,78 @@ const SoraDormRoom = {
       0x60a5fa, 0xf472b6, 0x34d399, 0xfbbf24, 0xa78bfa,
       0xf87171, 0x38bdf8, 0xfb923c, 0x818cf8, 0x4ade80,
     ];
-    const shelfYs = [0.09, 0.71, 1.35];
+    const shelfYs = [0.095, 0.795, 1.515];
     shelfYs.forEach((baseY, tierIdx) => {
-      let bx = -0.64;
-      for (let b = 0; b < 8; b += 1) {
-        const bw = 0.075 + ((tierIdx * 5 + b * 3) % 4) * 0.018;
-        const bh = 0.34 + ((tierIdx * 3 + b * 7) % 5) * 0.036;
-        const bd = 0.36 + ((b * 2) % 3) * 0.03;
-        if (bx + bw > 0.62) break;
+      let bx = -0.74;
+      for (let b = 0; b < 9; b += 1) {
+        const bw = 0.082 + ((tierIdx * 5 + b * 3) % 4) * 0.018;
+        const bh = 0.38 + ((tierIdx * 3 + b * 7) % 5) * 0.040;
+        const bd = 0.38 + ((b * 2) % 3) * 0.03;
+        if (bx + bw > 0.72) break;
         const col = bookColors[(tierIdx * 4 + b) % bookColors.length];
         const book = new THREE.Mesh(new THREE.RoundedBoxGeometry(bw, bh, bd, 2, 0.008), makeToon(col));
-        const tilt = (b === 7) ? -0.22 : 0;
+        const tilt = (b === 8) ? -0.22 : 0;
         book.position.set(bx + bw * 0.5 + (tilt ? 0.06 : 0), baseY + bh * 0.5, 0.04);
         book.rotation.z = tilt;
         shelfGroup.add(book);
-        bx += bw + 0.022 + (b === 3 ? 0.08 : 0);
+        bx += bw + 0.024 + (b === 3 ? 0.08 : 0);
       }
     });
 
     // Cute tiny blue-star plushie mascot sitting on top-right of bookshelf
-    const plushBody = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), makeToon(0x9bd0f5));
-    plushBody.position.set(0.45, 2.12, 0.02);
+    const plushBody = new THREE.Mesh(new THREE.SphereGeometry(0.135, 12, 10), makeToon(0x9bd0f5));
+    plushBody.position.set(0.52, 2.40, 0.02);
     shelfGroup.add(plushBody);
 
-    registerInteractable('bookshelf', shelfGroup, [1.82, 2.25, -2.02]);
+    registerInteractable('bookshelf', shelfGroup, [2.25, 2.54, -2.70]);
 
     /* ==================== 9. PINK ALARM CLOCK ON BOOKSHELF TOP (HOTSPOT: 'clock') ==================== */
     const clockGroup = new THREE.Group();
-    clockGroup.position.set(1.36, 2.13, -2.04);
+    clockGroup.position.set(1.74, 2.39, -2.72);
     roomGroup.add(clockGroup);
 
     const pinkMat = makeToon(0xf490b1);
-    const clockBody = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 18), pinkMat);
+    const clockBody = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.085, 18), pinkMat);
     clockBody.rotation.x = Math.PI / 2;
     clockGroup.add(clockBody);
 
-    const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.088, 18), creamMat);
-    clockFace.position.z = 0.042;
+    const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.096, 18), creamMat);
+    clockFace.position.z = 0.044;
     clockGroup.add(clockFace);
 
     // Twin bells on top
     [-1, 1].forEach((side) => {
-      const bell = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 8), brassMat);
-      bell.position.set(side * 0.082, 0.105, 0);
+      const bell = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), brassMat);
+      bell.position.set(side * 0.088, 0.114, 0);
       clockGroup.add(bell);
     });
 
-    registerInteractable('clock', clockGroup, [1.36, 2.42, -2.04]);
+    registerInteractable('clock', clockGroup, [1.74, 2.70, -2.72]);
 
     /* ==================== 10. COZY DORM BED & NIGHTSTAND ==================== */
     const bedGroup = new THREE.Group();
-    bedGroup.position.set(2.12, 0, 0.94);
+    bedGroup.position.set(2.72, 0, 1.24);
     roomGroup.add(bedGroup);
 
-    // Wooden bed frame & slatted headboard (at +X edge facing into room)
-    const bedFrame = new THREE.Mesh(new THREE.RoundedBoxGeometry(1.68, 0.24, 2.26, 2, 0.02), oakMat);
-    bedFrame.position.set(0, 0.18, 0);
+    // Wooden bed frame & slatted headboard (full-size 1.92 x 2.48m matching 1.62m Sora!)
+    const bedFrame = new THREE.Mesh(new THREE.RoundedBoxGeometry(1.92, 0.26, 2.48, 2, 0.02), oakMat);
+    bedFrame.position.set(0, 0.19, 0);
     bedGroup.add(bedFrame);
 
-    const headboard = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.12, 1.02, 2.26, 3, 0.025), walnutMat);
-    headboard.position.set(0.8, 0.56, 0);
+    const headboard = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.13, 1.12, 2.48, 3, 0.025), walnutMat);
+    headboard.position.set(0.91, 0.62, 0);
     bedGroup.add(headboard);
 
     // 4 short wooden bed legs
-    [[-0.76, -1.04], [0.76, -1.04], [-0.76, 1.04], [0.76, 1.04]].forEach(([lx, lz]) => {
-      const bleg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.032, 0.14, 8), darkTrimMat);
-      bleg.position.set(lx, 0.07, lz);
+    [[-0.86, -1.14], [0.86, -1.14], [-0.86, 1.14], [0.86, 1.14]].forEach(([lx, lz]) => {
+      const bleg = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.036, 0.15, 8), darkTrimMat);
+      bleg.position.set(lx, 0.075, lz);
       bedGroup.add(bleg);
     });
 
     // Plush cream mattress
-    const mattress = new THREE.Mesh(new THREE.RoundedBoxGeometry(1.56, 0.22, 2.14, 3, 0.05), creamMat);
-    mattress.position.set(-0.02, 0.39, 0);
+    const mattress = new THREE.Mesh(new THREE.RoundedBoxGeometry(1.78, 0.24, 2.36, 3, 0.05), creamMat);
+    mattress.position.set(-0.02, 0.42, 0);
     bedGroup.add(mattress);
 
     // Quilted pastel-sky duvet blanket draping over front 72% of bed
@@ -776,18 +776,18 @@ const SoraDormRoom = {
       map: quiltTex,
       gradientMap,
     });
-    const duvet = new THREE.Mesh(new THREE.RoundedBoxGeometry(1.22, 0.25, 2.20, 4, 0.07), quiltMat);
-    duvet.position.set(-0.22, 0.43, 0);
+    const duvet = new THREE.Mesh(new THREE.RoundedBoxGeometry(1.38, 0.27, 2.42, 4, 0.07), quiltMat);
+    duvet.position.set(-0.25, 0.46, 0);
     bedGroup.add(duvet);
 
     // Two soft plump pillows against the headboard
-    const pillow1 = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.38, 0.16, 0.68, 4, 0.065), creamMat);
-    pillow1.position.set(0.52, 0.58, -0.42);
+    const pillow1 = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.42, 0.17, 0.74, 4, 0.065), creamMat);
+    pillow1.position.set(0.58, 0.62, -0.46);
     pillow1.rotation.z = 0.26;
     bedGroup.add(pillow1);
 
-    const pillow2 = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.36, 0.15, 0.64, 4, 0.065), makeToon(0xf7cfd8));
-    pillow2.position.set(0.52, 0.58, 0.40);
+    const pillow2 = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.40, 0.16, 0.70, 4, 0.065), makeToon(0xf7cfd8));
+    pillow2.position.set(0.58, 0.62, 0.44);
     pillow2.rotation.z = 0.24;
     pillow2.rotation.y = -0.08;
     bedGroup.add(pillow2);
@@ -801,13 +801,13 @@ const SoraDormRoom = {
 
     // Bedside Nightstand with warm ceramic teacup
     const standGroup = new THREE.Group();
-    standGroup.position.set(2.62, 0, -0.52);
+    standGroup.position.set(3.32, 0, -0.58);
     roomGroup.add(standGroup);
-    const standBody = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.58, 0.54, 0.52, 2, 0.02), oakMat);
-    standBody.position.y = 0.27;
+    const standBody = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.64, 0.58, 0.58, 2, 0.02), oakMat);
+    standBody.position.y = 0.29;
     standGroup.add(standBody);
-    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.042, 0.095, 12), creamMat);
-    cup.position.set(-0.06, 0.59, 0.04);
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.045, 0.10, 12), creamMat);
+    cup.position.set(-0.07, 0.63, 0.04);
     standGroup.add(cup);
     standGroup.traverse((c) => {
       if (c.isMesh) {

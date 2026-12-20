@@ -826,6 +826,31 @@ const SoraDormTextures = {
     return this.makeTexture(THREE, c, { repeatX: 2, repeatY: 2 });
   },
 
+  createCardiganKnitTexture(THREE) {
+    const c = this.createCanvas(256, 256);
+    if (!c) return null;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#7bb7e3';
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Subtle soft sky-blue heathered knit weave matching Sora's school cardigan
+    for (let x = 0; x < 256; x += 8) {
+      ctx.fillStyle = (x % 16 === 0) ? 'rgba(255, 255, 255, 0.11)' : 'rgba(56, 98, 138, 0.08)';
+      ctx.fillRect(x, 0, 2, 256);
+      for (let y = 0; y < 256; y += 10) {
+        ctx.strokeStyle = 'rgba(48, 86, 124, 0.09)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x + 1, y);
+        ctx.lineTo(x + 4, y + 4);
+        ctx.lineTo(x + 7, y);
+        ctx.stroke();
+      }
+    }
+
+    return this.makeTexture(THREE, c, { repeatX: 3, repeatY: 3 });
+  },
+
   createSunbeamTexture(THREE) {
     const c = this.createCanvas(256, 256);
     if (!c) return null;

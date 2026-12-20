@@ -1438,12 +1438,12 @@ test('v3.0 SoraDormRoom A* pathfinding avoids furniture obstacles and snaps bloc
   }
 
   // Points inside desk, bookshelf, and bed must be blocked
-  assert.equal(room.isPointWalkable(-0.65, -1.98), false);
-  assert.equal(room.isPointWalkable(1.82, -2.14), false);
-  assert.equal(room.isPointWalkable(2.12, 0.94), false);
+  assert.equal(room.isPointWalkable(-0.85, -2.62), false);
+  assert.equal(room.isPointWalkable(2.25, -2.82), false);
+  assert.equal(room.isPointWalkable(2.72, 1.24), false);
 
   // Clicking inside the bed snaps cleanly to nearest walkable floor point
-  const snapped = room.findNearestWalkable(2.12, 0.94);
+  const snapped = room.findNearestWalkable(2.72, 1.24);
   assert.equal(room.isPointWalkable(snapped.x, snapped.z), true);
 
   // A* routes around the desk & chair from window to bookshelf without entering any obstacle
