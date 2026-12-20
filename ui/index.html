@@ -1515,7 +1515,7 @@ body.mini-mode #mini-widget {
   .ex-split-editor { grid-template-columns: 1fr; }
 }
 
-/* ==================== SORA SANCTUARY LOBBY (v2.8) ==================== */
+/* ==================== SORA SANCTUARY 2.5D DIEGETIC DORM (v2.9) ==================== */
 body.lobby-mode #sora-art-layer {
   opacity: 0 !important;
   pointer-events: none;
@@ -1530,6 +1530,15 @@ body.lobby-mode #wallpaper-toggle-btn {
 #app.lobby-mode #sidebar-right,
 #app.lobby-mode #sidebar-toggle {
   display: none !important;
+}
+/* Slide-Over Glass Overlay entrance when opening Calendar / Exercise Bank from Dorm */
+@keyframes dormOverlayIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.992); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+#calendar-view:not([hidden]),
+#exercise-bank-view:not([hidden]) {
+  animation: dormOverlayIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 #main-area.lobby-mode-panel.glass-panel {
   grid-column: 1 / -1;
@@ -1550,21 +1559,94 @@ body.lobby-mode #wallpaper-toggle-btn {
   border-radius: var(--radius);
 }
 #sora-lobby-view[hidden] { display: none; }
+
+/* 16:9 Coordinate-Locked 2.5D Stage Frame (matches 1344x756 room 1:1) */
+#sora-stage-frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  container-type: size;
+}
+
+/* L1: Room Backplate */
 #sora-room-backdrop {
   position: absolute;
   inset: 0;
+  z-index: 1;
   background-image: url('./images/lobby/sora-room-night.jpg');
-  background-size: cover;
-  background-position: center bottom;
+  background-size: 100% 100%;
+  background-position: center;
   background-repeat: no-repeat;
   transition: filter 0.45s ease;
 }
 :root[data-theme="pastel"] #sora-room-backdrop {
-  filter: brightness(1.16) saturate(0.92) sepia(0.08);
+  filter: brightness(1.18) saturate(0.95) sepia(0.1) contrast(0.96);
 }
+
+/* L0/L1 Window Skybox FX (twinkling night stars <-> warm daylight sunbeams) */
+#sora-window-fx {
+  position: absolute;
+  left: 25%;
+  top: 22%;
+  width: 16.5%;
+  height: 35.5%;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 4px;
+  background-image:
+    radial-gradient(2px 2px at 18% 22%, rgba(255, 255, 255, 0.95), transparent),
+    radial-gradient(1.6px 1.6px at 66% 18%, rgba(162, 216, 255, 0.9), transparent),
+    radial-gradient(2.2px 2.2px at 42% 48%, rgba(255, 232, 188, 0.9), transparent),
+    radial-gradient(1.5px 1.5px at 78% 62%, rgba(255, 255, 255, 0.85), transparent),
+    radial-gradient(1.8px 1.8px at 28% 76%, rgba(196, 226, 255, 0.8), transparent);
+  animation: dormStarTwinkle 5.5s ease-in-out infinite alternate;
+  transition: background 0.55s ease, opacity 0.45s ease;
+}
+@keyframes dormStarTwinkle {
+  0% { opacity: 0.45; transform: scale(1); }
+  100% { opacity: 0.95; transform: scale(1.03); }
+}
+:root[data-theme="pastel"] #sora-window-fx {
+  background:
+    linear-gradient(145deg, rgba(255, 241, 204, 0.44) 0%, rgba(255, 224, 178, 0.22) 48%, rgba(196, 228, 255, 0.14) 100%);
+  animation: dormSunBeam 6.5s ease-in-out infinite alternate;
+}
+@keyframes dormSunBeam {
+  0% { opacity: 0.55; }
+  100% { opacity: 0.9; }
+}
+
+/* Warm Desk Lamp Ambient Glow */
+#sora-lamp-glow {
+  position: absolute;
+  left: 44%;
+  top: 34%;
+  width: 24%;
+  height: 36%;
+  z-index: 3;
+  pointer-events: none;
+  background: radial-gradient(circle at 38% 36%, rgba(255, 204, 128, 0.32) 0%, rgba(246, 178, 107, 0.12) 42%, transparent 72%);
+  mix-blend-mode: screen;
+  animation: dormLampBreath 4.2s ease-in-out infinite alternate;
+  transition: opacity 0.45s ease;
+}
+@keyframes dormLampBreath {
+  0% { opacity: 0.72; }
+  100% { opacity: 1; }
+}
+:root[data-theme="pastel"] #sora-lamp-glow {
+  opacity: 0.16;
+}
+
 #sora-room-vignette {
   position: absolute;
   inset: 0;
+  z-index: 4;
   pointer-events: none;
   background:
     linear-gradient(180deg, rgba(6, 11, 24, 0.34) 0%, rgba(6, 11, 24, 0.04) 40%, rgba(6, 11, 24, 0.14) 72%, rgba(5, 9, 20, 0.62) 100%);
@@ -1574,7 +1656,210 @@ body.lobby-mode #wallpaper-toggle-btn {
     linear-gradient(180deg, rgba(235, 226, 220, 0.25) 0%, transparent 42%, rgba(44, 34, 48, 0.24) 100%);
 }
 
-/* Floating Lobby HUD Cards */
+/* L2: 6 Diegetic Interactive Hotspots (clean by default; soft glow + glass pill on hover or Alt Vision Pulse) */
+#sora-hotspots {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.dorm-hotspot {
+  position: absolute;
+  z-index: 10;
+  pointer-events: auto;
+  background: transparent;
+  border: 1.5px solid transparent;
+  border-radius: 12px;
+  cursor: pointer;
+  padding: 0;
+  font-family: var(--font);
+  color: var(--text-main);
+  transition: border-color 0.22s ease, box-shadow 0.22s ease, background 0.22s ease, transform 0.2s ease;
+}
+.dorm-hotspot:hover,
+.dorm-hotspot:focus-visible {
+  z-index: 110;
+  outline: none;
+  border-color: rgba(124, 196, 250, 0.64);
+  background: rgba(124, 196, 250, 0.1);
+  box-shadow: 0 0 22px rgba(124, 196, 250, 0.34), inset 0 0 16px rgba(124, 196, 250, 0.16);
+}
+#sora-lobby-view.vision-pulse .dorm-hotspot {
+  border-color: rgba(124, 196, 250, 0.72);
+  background: rgba(124, 196, 250, 0.12);
+  box-shadow: 0 0 20px rgba(124, 196, 250, 0.36);
+  animation: dormVisionGlow 1.1s ease-in-out infinite alternate;
+}
+@keyframes dormVisionGlow {
+  0% { box-shadow: 0 0 12px rgba(124, 196, 250, 0.24); }
+  100% { box-shadow: 0 0 26px rgba(244, 114, 182, 0.45); }
+}
+.dorm-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 7px);
+  transform: translate(-50%, 6px) scale(0.95);
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  padding: 5px 10px;
+  border-radius: 99px;
+  background: var(--modal-bg);
+  border: 1px solid var(--border-hover);
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: var(--text-main);
+  font-size: 0.69rem;
+  font-weight: 700;
+  transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dorm-hotspot:hover .dorm-tip,
+.dorm-hotspot:focus-visible .dorm-tip,
+#sora-lobby-view.vision-pulse .dorm-hotspot .dorm-tip {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+.dorm-hotspot.tip-below .dorm-tip {
+  bottom: auto;
+  top: calc(100% + 7px);
+}
+
+/* Measured 16:9 hotspot coordinates matching sora-room-night.jpg (1344x756) */
+#hs-window { left: 18%; top: 19%; width: 30.5%; height: 45%; }
+#hs-desk-lamp { left: 49.5%; top: 41.5%; width: 6.5%; height: 15%; }
+#hs-wall-calendar {
+  left: 56.8%;
+  top: 27.5%;
+  width: 8.6%;
+  height: 15.2%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#hs-desk-notebook { left: 54.5%; top: 53.5%; width: 8%; height: 5.5%; border-radius: 8px; }
+#hs-study-chair { left: 55.2%; top: 57.6%; width: 7.5%; height: 25.4%; }
+#hs-desk-phone { left: 62.8%; top: 51%; width: 5.6%; height: 7.8%; border-radius: 8px; }
+#hs-alarm-clock { left: 71.8%; top: 44.6%; width: 3.1%; height: 4.8%; border-radius: 99px; }
+#hs-bookshelf { left: 68.5%; top: 49%; width: 10.5%; height: 29%; }
+
+/* Diegetic Wall Calendar Prop */
+.diegetic-cal-card {
+  position: relative;
+  width: 82%;
+  height: 86%;
+  border-radius: 8px;
+  background: rgba(248, 244, 236, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 6px 16px rgba(4, 8, 18, 0.36);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: visible;
+  transform: rotate(-1.5deg);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+#hs-wall-calendar:hover .diegetic-cal-card {
+  transform: rotate(0deg) scale(1.05);
+  box-shadow: 0 8px 22px rgba(124, 196, 250, 0.35);
+}
+#diegetic-cal-pin {
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #60a5fa;
+  border: 1.5px solid #fff;
+  transform: translateX(-50%);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
+}
+#diegetic-cal-pin.urgent {
+  background: #fb7185;
+  animation: dormPinPulse 1.1s ease-in-out infinite;
+}
+@keyframes dormPinPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(251, 113, 133, 0.85); }
+  50% { box-shadow: 0 0 0 7px rgba(251, 113, 133, 0); }
+}
+#diegetic-cal-month {
+  width: 100%;
+  padding: 2px 0 1px;
+  border-radius: 7px 7px 0 0;
+  background: linear-gradient(135deg, #3b82f6, #ec4899);
+  color: #fff;
+  font-size: clamp(0.46rem, 0.9cqh, 0.64rem);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+#diegetic-cal-day {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1e293b;
+  font-family: var(--mono);
+  font-size: clamp(1rem, 3.2cqh, 1.85rem);
+  font-weight: 800;
+  line-height: 1;
+}
+#diegetic-allday-sticky {
+  position: absolute;
+  left: -14%;
+  bottom: -16%;
+  max-width: 128%;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: #fde68a;
+  color: #78350f;
+  font-size: 0.52rem;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transform: rotate(3deg);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
+}
+#diegetic-allday-sticky[hidden] { display: none; }
+
+/* Smartphone glowing chat ping */
+.dorm-phone-ping {
+  position: absolute;
+  left: 52%;
+  top: 44%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #5eead4;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 12px rgba(94, 234, 212, 0.9);
+  animation: dormPhonePulse 2.4s ease-in-out infinite;
+}
+@keyframes dormPhonePulse {
+  0%, 100% { opacity: 0.45; transform: translate(-50%, -50%) scale(0.85); }
+  50% { opacity: 1; transform: translate(-50%, -50%) scale(1.22); }
+}
+
+/* L4: 2.5D Chair Backrest Foreground Occluder (exact pixel cutout from 1344x756) */
+#sora-chair-occluder {
+  position: absolute;
+  left: 55.506%;
+  top: 57.672%;
+  width: 7.292%;
+  height: 25.397%;
+  z-index: 20;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  transition: filter 0.45s ease;
+}
+#sora-chair-occluder[hidden] { display: none; }
+:root[data-theme="pastel"] #sora-chair-occluder {
+  filter: brightness(1.18) saturate(0.95) sepia(0.1) contrast(0.96);
+}
+
+/* Floating Lobby HUD Cards (L5) */
 .lobby-hud-top {
   position: absolute;
   top: 16px;
@@ -1584,7 +1869,7 @@ body.lobby-mode #wallpaper-toggle-btn {
   align-items: flex-start;
   justify-content: space-between;
   gap: 14px;
-  z-index: 12;
+  z-index: 120;
   pointer-events: none;
 }
 .lobby-glass-card {
@@ -1740,23 +2025,22 @@ body.lobby-mode #wallpaper-toggle-btn {
   display: none;
 }
 
-/* Interactive 2D Chibi Sora Stage */
+/* Interactive 2.5D Chibi Sora Stage (L3 — shares stacking context with L4 chair occluder) */
 #sora-stage {
   position: absolute;
   inset: 0;
-  z-index: 6;
   pointer-events: none;
 }
 #sora-actor-wrap {
   position: absolute;
-  bottom: 13%;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 34%;
+  top: 84%;
+  transform: translate(-50%, -100%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  pointer-events: auto;
-  will-change: left;
+  pointer-events: none;
+  will-change: left, top;
 }
 #sora-speech-bubble {
   position: relative;
@@ -1818,9 +2102,11 @@ body.lobby-mode #wallpaper-toggle-btn {
   justify-content: center;
 }
 #sora-chibi-img {
-  height: clamp(185px, 29vh, 248px);
+  height: clamp(185px, 31vh, 260px);
+  height: 33cqh;
   width: auto;
   display: block;
+  pointer-events: auto;
   cursor: pointer;
   user-select: none;
   -webkit-user-drag: none;
@@ -1859,14 +2145,14 @@ body.lobby-mode #wallpaper-toggle-btn {
   100% { opacity: 0; transform: translate(-50%, -36px) scale(0.8); }
 }
 
-/* Bottom Direct Sora Chat Dock */
+/* Bottom Direct Sora Chat Dock (L5) */
 #lobby-chat-dock {
   position: absolute;
   left: 50%;
   bottom: 14px;
   transform: translateX(-50%);
   width: min(620px, calc(100% - 28px));
-  z-index: 14;
+  z-index: 130;
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -2016,7 +2302,6 @@ body.lobby-mode #wallpaper-toggle-btn {
 @media (max-width: 720px) {
   .lobby-hud-top { flex-direction: column; align-items: stretch; }
   #lobby-upcoming-card { width: 100%; max-width: none; }
-  #sora-actor-wrap { bottom: 18%; }
 }
 
 /* ==================== RESPONSIVE ==================== */
@@ -2442,7 +2727,7 @@ body.lobby-mode #wallpaper-toggle-btn {
       <span class="arrow">‹</span>
     </button>
 
-    <div class="brand-pill" onclick="AppUpdater.onBrandClick()" title="VeloDesk v2.8.0 · Nhấn để kiểm tra cập nhật">
+    <div class="brand-pill" onclick="AppUpdater.onBrandClick()" title="VeloDesk v2.9.0 · Nhấn để kiểm tra cập nhật">
       <span class="brand-mark"><img src="./images/sora-tanabata.jpg" alt="Sora"></span>
       <span class="brand-copy">
         <span class="brand-name">VeloDesk</span>
@@ -2572,11 +2857,70 @@ body.lobby-mode #wallpaper-toggle-btn {
 
   <!-- MAIN AREA (Sora Lobby + Calendar + 3-Tier KaTeX Exercise Bank) -->
   <div id="main-area" class="glass-panel">
-    <!-- Sora Sanctuary Lobby (v2.8) -->
+    <!-- Sora Sanctuary 2.5D Diegetic Dorm (v2.9) -->
     <div id="sora-lobby-view" hidden>
-      <div id="sora-room-backdrop" aria-hidden="true"></div>
-      <div id="sora-room-vignette" aria-hidden="true"></div>
+      <div id="sora-stage-frame">
+        <!-- L1 + L0 Room Backplate & Ambient FX -->
+        <div id="sora-room-backdrop" aria-hidden="true"></div>
+        <div id="sora-window-fx" aria-hidden="true"></div>
+        <div id="sora-lamp-glow" aria-hidden="true"></div>
+        <div id="sora-room-vignette" aria-hidden="true"></div>
 
+        <!-- L2: 6 Diegetic Interactive Hotspots -->
+        <div id="sora-hotspots" aria-label="Đồ vật tương tác trong phòng Sora">
+          <button type="button" class="dorm-hotspot tip-below" id="hs-window" onclick="SoraLobby.triggerLampThemeToggle()" aria-label="Cửa sổ: đổi giao diện Sora Đêm và Ngày">
+            <span class="dorm-tip">🌙 Cửa sổ · Đổi Đêm / Ngày</span>
+          </button>
+          <button type="button" class="dorm-hotspot" id="hs-desk-lamp" onclick="SoraLobby.triggerLampThemeToggle()" aria-label="Đèn bàn: bật tắt đèn Đêm và Ngày">
+            <span class="dorm-tip">💡 Đèn bàn · Đổi Đêm / Ngày</span>
+          </button>
+          <button type="button" class="dorm-hotspot tip-below" id="hs-wall-calendar" onclick="switchMainView('calendar')" aria-label="Lịch treo tường: mở lịch học và radar thi">
+            <span class="diegetic-cal-card" aria-hidden="true">
+              <span id="diegetic-cal-pin"></span>
+              <span id="diegetic-cal-month">TH12</span>
+              <span id="diegetic-cal-day">20</span>
+              <span id="diegetic-allday-sticky" hidden></span>
+            </span>
+            <span class="dorm-tip" id="hs-desk-tip">📅 Lịch học &amp; Radar thi</span>
+          </button>
+          <button type="button" class="dorm-hotspot" id="hs-desk-notebook" onclick="switchMainView('calendar')" aria-label="Vở trên bàn: mở lịch tuần">
+            <span class="dorm-tip">📖 Vở học · Mở Lịch tuần</span>
+          </button>
+          <button type="button" class="dorm-hotspot" id="hs-study-chair" onclick="SoraLobby.toggleDeskStudySeat()" aria-label="Ghế bàn học: mời Sora ngồi học cùng">
+            <span class="dorm-tip">🪑 Ngồi học cùng Sora</span>
+          </button>
+          <button type="button" class="dorm-hotspot" id="hs-desk-phone" onclick="SoraLobby.focusLobbyChat()" aria-label="Điện thoại trên bàn: nhắn tin với Sora AI">
+            <span class="dorm-phone-ping" aria-hidden="true"></span>
+            <span class="dorm-tip">💬 Nhắn tin với Sora AI</span>
+          </button>
+          <button type="button" class="dorm-hotspot" id="hs-alarm-clock" onclick="MiniMode.enter()" aria-label="Đồng hồ báo thức: bật Mini-Mode">
+            <span class="dorm-tip">◱ Mini-Mode tập trung</span>
+          </button>
+          <button type="button" class="dorm-hotspot" id="hs-bookshelf" onclick="switchMainView('exercises')" aria-label="Kệ sách: mở Kho bài tập KaTeX và Tủ Môn">
+            <span class="dorm-tip" id="hs-bookshelf-tip">📐 Kho bài tập KaTeX &amp; Tủ Môn</span>
+          </button>
+        </div>
+
+        <!-- L3: Dynamic 2.5D Chibi Sora Actor -->
+        <div id="sora-stage">
+          <div id="sora-actor-wrap">
+            <div id="sora-speech-bubble" role="status" aria-live="polite" data-mood="calm">
+              <div id="sora-bubble-vi"></div>
+              <div id="sora-bubble-ja" class="sora-ja-sub" hidden></div>
+            </div>
+            <div id="sora-sprite-box">
+              <div id="sora-particles" aria-hidden="true"></div>
+              <div id="sora-shadow" aria-hidden="true"></div>
+              <img id="sora-chibi-img" src="./images/chibi/sora-chibi-idle.png" alt="Chibi Sora Honda" onclick="SoraLobby.handleSoraClick(event)" title="Xoa đầu hoặc chọc nhẹ Sora nha">
+            </div>
+          </div>
+        </div>
+
+        <!-- L4: 2.5D Chair Backrest Foreground Occluder -->
+        <img id="sora-chair-occluder" src="./images/lobby/chair-back-cutout.png" alt="" aria-hidden="true" hidden>
+      </div>
+
+      <!-- L5: Diegetic HUD & Direct Sora Chat Dock -->
       <div class="lobby-hud-top">
         <div id="lobby-clock-card" class="lobby-glass-card">
           <div class="lobby-zen-hideable">
@@ -2586,6 +2930,7 @@ body.lobby-mode #wallpaper-toggle-btn {
           </div>
           <div class="lobby-hud-tools">
             <button type="button" class="lobby-mini-btn" id="lobby-zen-btn" onclick="SoraLobby.toggleZenHud()" title="Ẩn/hiện các thẻ HUD">👁 Ẩn HUD</button>
+            <button type="button" class="lobby-mini-btn" id="lobby-vision-btn" onclick="SoraLobby.triggerVisionPulse(2400)" title="Hiện các vật tương tác trong phòng (Giữ Alt)">✦ Phòng</button>
             <input type="file" id="lobby-chibi-file" accept="image/png,image/webp,image/jpeg" style="display:none" onchange="SoraLobby.handleCustomSpriteFile(this.files[0]);this.value=''">
             <button type="button" class="lobby-mini-btn lobby-zen-hideable" onclick="document.getElementById('lobby-chibi-file').click()" title="Tải ảnh Chibi PNG tùy chỉnh">🖼 Chibi</button>
             <button type="button" class="lobby-mini-btn lobby-zen-hideable" onclick="SoraLobby.clearCustomSprite()" title="Đặt lại Chibi Sora mặc định">↺</button>
@@ -2598,20 +2943,6 @@ body.lobby-mode #wallpaper-toggle-btn {
             <span class="lobby-card-link">Mở lịch →</span>
           </div>
           <div id="lobby-upcoming-list"></div>
-        </div>
-      </div>
-
-      <div id="sora-stage">
-        <div id="sora-actor-wrap">
-          <div id="sora-speech-bubble" role="status" aria-live="polite" data-mood="calm">
-            <div id="sora-bubble-vi"></div>
-            <div id="sora-bubble-ja" class="sora-ja-sub" hidden></div>
-          </div>
-          <div id="sora-sprite-box">
-            <div id="sora-particles" aria-hidden="true"></div>
-            <div id="sora-shadow" aria-hidden="true"></div>
-            <img id="sora-chibi-img" src="./images/chibi/sora-chibi-idle.png" alt="Chibi Sora Honda" onclick="SoraLobby.triggerPat()" title="Nhấn để xoa đầu Sora nha">
-          </div>
         </div>
       </div>
 

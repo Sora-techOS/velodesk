@@ -1166,3 +1166,221 @@ test('ui/index.html wires Sora Sanctuary Lobby view, 3-tab switcher, and body.lo
   assert.match(html, /body\.lobby-mode #sora-art-layer/);
   assert.match(html, /document\.body\.classList\.toggle\('lobby-mode'/);
 });
+
+test('SoraLobby v2.9 2.5D NavMesh math, schedule-aware desk study occlusion, 2-zone touch, and diegetic HUD cues', () => {
+  const elements = new Map();
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        id,
+        src: '',
+        textContent: '',
+        innerHTML: '',
+        hidden: false,
+        disabled: false,
+        value: '',
+        dataset: {},
+        style: {},
+        classList: {
+          _set: new Set(),
+          add(c) { this._set.add(c); },
+          remove(c) { this._set.delete(c); },
+          toggle(c, force) {
+            if (typeof force === 'boolean') {
+              if (force) this._set.add(c); else this._set.delete(c);
+              return force;
+            }
+            if (this._set.has(c)) { this._set.delete(c); return false; }
+            this._set.add(c); return true;
+          },
+          contains(c) { return this._set.has(c); },
+        },
+        addEventListener() {},
+        appendChild() {},
+        focus() {},
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }),
+      });
+    }
+    return elements.get(id);
+  };
+
+  const sandbox = {
+    URL,
+    Date,
+    Set,
+    Map,
+    Math,
+    State: {
+      now: new Date('2026-12-20T09:30:00+07:00'),
+      events: [
+        {
+          id: 'allday-1',
+          title: 'Đăng kí học phần kì 2',
+          date: '2026-12-20',
+          start: '07:00',
+          end: '22:00',
+          allDay: true,
+          category: 'deadline',
+        },
+        {
+          id: 'exam-soon',
+          title: 'Thi Giải tích',
+          date: '2026-12-22',
+          start: '09:30',
+          end: '11:30',
+          category: 'exam',
+        },
+      ],
+      tasks: [],
+      notes: [],
+      subjects: [],
+      exercises: {
+        items: [
+          { id: 'ex-1', status: 'done' },
+          { id: 'ex-2', status: 'todo' },
+        ],
+      },
+    },
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    document: {
+      hidden: false,
+      documentElement: { getAttribute: () => 'dark' },
+      getElementById: (id) => getEl(id),
+      createElement: () => getEl(`dyn-${Math.random()}`),
+      addEventListener: () => {},
+    },
+    MiniMode: { active: false },
+  };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  for (const file of ['ui/js/natural-language.js', 'ui/js/sora-persona.js', 'ui/js/sora-lobby.js']) {
+    vm.runInContext(fs.readFileSync(file, 'utf8'), sandbox);
+  }
+  vm.runInContext('this.lobby = SoraLobby;', sandbox);
+
+  const lobby = sandbox.lobby;
+
+  // 1. Perspective scale & NavMesh pure math
+  assert.equal(lobby.perspectiveScale(76), 0.86);
+  assert.equal(lobby.perspectiveScale(94), 1.06);
+  assert.equal(lobby.perspectiveScale(50), 0.86);
+  assert.equal(lobby.perspectiveScale(120), 1.06);
+  assert.equal(lobby.easeInOutSine(0), 0);
+  assert.equal(lobby.easeInOutSine(1), 1);
+  assert.equal(lobby.isPointInFloor(28, 83), true);
+  assert.equal(lobby.isPointInFloor(58.9, 50), false);
+  const clamped = lobby.clampToFloor(99, 50);
+  assert.equal(clamped.y, 76);
+  assert.equal(clamped.x, 48);
+  const bezEnd = lobby.evalBezier({ x: 20, y: 80 }, { x: 40, y: 86 }, { x: 60, y: 82 }, 1);
+  assert.equal(bezEnd.x, 60);
+  assert.equal(bezEnd.y, 82);
+
+  // 2. All-day events MUST NOT lock Sora to the study desk
+  assert.equal(lobby.resolveActiveStudyEvent(sandbox.State.events, new Date('2026-12-20T09:30:00+07:00')), null);
+
+  // 3. Timed class activates Schedule-Aware Desk Study + Chair Backrest Occluder
+  const timedClass = {
+    id: 'class-1',
+    title: 'Nhập môn lập trình',
+    date: '2026-12-20',
+    start: '09:00',
+    end: '11:00',
+    category: 'school',
+  };
+  sandbox.State.events.push(timedClass);
+  const active = lobby.resolveActiveStudyEvent(sandbox.State.events, new Date('2026-12-20T09:30:00+07:00'));
+  assert.equal(active.id, 'class-1');
+
+  lobby.syncScheduleBehavior(new Date('2026-12-20T09:30:00+07:00'), { immediate: true });
+  assert.equal(lobby.state, 'sit_study');
+  assert.equal(lobby.chairOccluderActive, true);
+  assert.equal(getEl('sora-chair-occluder').hidden, false);
+  assert.equal(lobby.activeFrame, 'sit-study');
+
+  // Touching Sora while studying keeps her studying with a nudge
+  const studyTouch = lobby.triggerTouch('head', 10000);
+  assert.equal(studyTouch.zone, 'study');
+  assert.equal(studyTouch.frame, 'sit-study');
+
+  // When timed class ends, Sora stands up and disables the chair backrest occluder
+  lobby.syncScheduleBehavior(new Date('2026-12-20T11:30:00+07:00'));
+  assert.equal(lobby.chairOccluderActive, false);
+  assert.equal(getEl('sora-chair-occluder').hidden, true);
+  assert.equal(lobby.state, 'walk');
+
+  // 4. 2-zone Honkai-style touch hitbox: head-pat vs body-poke vs 3x pout
+  lobby.state = 'idle';
+  const headRes = lobby.triggerTouch('head', 20000);
+  assert.equal(headRes.frame, 'pat-bliss');
+  assert.equal(lobby.state, 'react_pat');
+  assert.equal(lobby.activeFrame, 'pat-bliss');
+
+  const p1 = lobby.triggerTouch('body', 21000);
+  assert.equal(p1.frame, 'flustered');
+  assert.equal(p1.pout, false);
+  const p2 = lobby.triggerTouch('body', 22000);
+  assert.equal(p2.pout, false);
+  const p3 = lobby.triggerTouch('body', 23000);
+  assert.equal(p3.frame, 'flustered');
+  assert.equal(p3.pout, true);
+  assert.equal(lobby.mood, 'warn');
+
+  // 5. Vision Pulse & Diegetic Wall Calendar / Bookshelf HUD cues
+  lobby.triggerVisionPulse(2200);
+  assert.equal(lobby.visionPulseActive, true);
+  assert.equal(getEl('sora-lobby-view').classList.contains('vision-pulse'), true);
+  lobby.clearVisionPulse();
+  assert.equal(lobby.visionPulseActive, false);
+  assert.equal(getEl('sora-lobby-view').classList.contains('vision-pulse'), false);
+
+  lobby.refreshHud();
+  assert.equal(getEl('diegetic-cal-day').textContent, '20');
+  assert.equal(getEl('diegetic-cal-month').textContent, 'TH12');
+  assert.equal(getEl('diegetic-cal-pin').classList.contains('urgent'), true);
+  assert.equal(getEl('diegetic-allday-sticky').hidden, false);
+  assert.match(getEl('diegetic-allday-sticky').textContent, /Đăng kí học phần/);
+  assert.match(getEl('hs-desk-tip').textContent, /Hôm nay: 1 tiết/);
+  assert.match(getEl('hs-bookshelf-tip').textContent, /1\/2 đã nắm/);
+});
+
+test('v2.9 2.5D Diegetic Dorm sprites, chair occluder asset, and 6 hotspot controls are bundled', () => {
+  const requiredAssets = [
+    'ui/images/lobby/sora-room-night.jpg',
+    'ui/images/lobby/chair-back-cutout.png',
+    'ui/images/chibi/sora-chibi-idle.png',
+    'ui/images/chibi/sora-chibi-blink.png',
+    'ui/images/chibi/sora-chibi-smile.png',
+    'ui/images/chibi/sora-chibi-walk1.png',
+    'ui/images/chibi/sora-chibi-walk2.png',
+    'ui/images/chibi/sora-chibi-pat-bliss.png',
+    'ui/images/chibi/sora-chibi-flustered.png',
+    'ui/images/chibi/sora-chibi-sit-study.png',
+  ];
+  for (const asset of requiredAssets) {
+    assert.equal(fs.existsSync(asset), true, `Missing required 2.5D asset: ${asset}`);
+  }
+
+  const html = fs.readFileSync('ui/index.html', 'utf8');
+  for (const id of [
+    'sora-stage-frame',
+    'sora-window-fx',
+    'sora-lamp-glow',
+    'sora-chair-occluder',
+    'hs-window',
+    'hs-desk-lamp',
+    'hs-wall-calendar',
+    'hs-desk-notebook',
+    'hs-study-chair',
+    'hs-desk-phone',
+    'hs-alarm-clock',
+    'hs-bookshelf',
+    'diegetic-cal-pin',
+    'diegetic-allday-sticky',
+    'lobby-vision-btn',
+  ]) {
+    assert.match(html, new RegExp(`id="${id}"`), `Missing #${id} in ui/index.html`);
+  }
+});

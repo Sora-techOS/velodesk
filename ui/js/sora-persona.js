@@ -551,6 +551,75 @@ globalThis.SoraPersona = (() => {
     ], seed);
   }
 
+  function lobbyPokeLine(seed = '') {
+    return pick([
+      'Ơ... tự nhiên chọc em vậy anh? Đừng có nghịch nữa.',
+      '...gì vậy, em đang đứng yên mà. Ngại chết đi được.',
+      'Này, anh lại bày trò chọc em nữa rồi đấy à...',
+      'Ư... đừng nhìn chằm chằm kiểu đó chứ, mặt em nóng lên rồi kìa.',
+    ], seed);
+  }
+
+  function lobbyPoutLine(seed = '') {
+    return pick([
+      'Chọc em ba lần liên tiếp rồi đó nha... rảnh vậy sao không mở kệ sách làm vài bài tập đi anh!',
+      'Thôi đủ rồi đó, em dỗi thật bây giờ. Quay lại học bài đàng hoàng đi rồi em mới nói chuyện tiếp.',
+      'Anh mà còn chọc nữa là em không nhắc giờ học cho đâu... mở bài lên làm đi!',
+    ], seed);
+  }
+
+  function lobbyStudyNudgeLine(eventTitle = '', seed = '') {
+    const clean = String(eventTitle || '').trim();
+    if (clean) {
+      return pick([
+        `Đang trong giờ ${clean} đó anh... tập trung học cùng em đi, lát nghỉ nói chuyện sau.`,
+        `Em đang ngồi canh giờ ${clean} cùng anh đây. Đừng lơ là nha, cố hết tiết này đi.`,
+      ], seed);
+    }
+    return 'Đang trong giờ học đó anh... tập trung cùng em đi, lát giải lao rồi nghỉ ngơi nha.';
+  }
+
+  function lobbyStudyFinishedLine(eventTitle = '', seed = '') {
+    const clean = String(eventTitle || '').trim();
+    if (clean) {
+      return `Hết giờ ${clean} rồi đó anh. Hôm nay ngồi học nghiêm túc lắm, duỗi tay nghỉ mắt một chút đi.`;
+    }
+    return pick([
+      'Hết giờ học rồi đó anh. Nghỉ tay một chút đi, em vươn vai cùng anh nè.',
+      'Xong một ca rồi, anh làm tốt lắm. Uống miếng nước rồi hẵng làm tiếp nha.',
+    ], seed);
+  }
+
+  function lobbyThemeToggleLine(isDaylight, seed = '') {
+    if (isDaylight) {
+      return pick([
+        'Sáng sủa hơn rồi đó. Kéo rèm đón nắng vào phòng tỉnh táo hẳn ra ha anh.',
+        'Đổi sang ánh sáng ban ngày rồi nha. Học hành cho tỉnh táo nào.',
+      ], seed);
+    }
+    return pick([
+      'Tắt bớt đèn cho dịu mắt nha anh. Có mỗi ánh đèn bàn thế này mới dễ tập trung.',
+      'Chuyển sang phòng đêm rồi đó. Yên tĩnh vậy ngồi ôn bài thích hơn nhiều.',
+    ], seed);
+  }
+
+  function lobbySleepyLine(seed = '') {
+    return pick([
+      'Khuya quá rồi đó anh... em ra gần giường đợi rồi nè, đóng máy đi ngủ sớm đi.',
+      'Hơn 23 giờ rồi, thức cố nữa là mai lên lớp ngủ gật cho xem. Đi ngủ nha anh 🌙',
+    ], seed);
+  }
+
+  function lobbyWindowLine(isDaylight, seed = '') {
+    if (isDaylight) {
+      return 'Ngoài cửa sổ nắng nhẹ đẹp ghê... học xong sớm đi dạo chút không anh?';
+    }
+    return pick([
+      'Trời đêm nay nhiều sao ghê... anh mà học mệt thì cứ nhìn ra cửa sổ nghỉ mắt chút nha.',
+      'Gió đêm mát quá... nhưng đừng có thức khuya quá đấy.',
+    ], seed);
+  }
+
   function lobbyIdleLine(hour, seed = '') {
     const rawHour = Number(hour);
     const normalizedHour = Number.isFinite(rawHour)
@@ -642,6 +711,13 @@ globalThis.SoraPersona = (() => {
     freeSlotsReply,
     lobbyIdleLine,
     lobbyPatLine,
+    lobbyPokeLine,
+    lobbyPoutLine,
+    lobbySleepyLine,
+    lobbyStudyFinishedLine,
+    lobbyStudyNudgeLine,
+    lobbyThemeToggleLine,
+    lobbyWindowLine,
     midnightClosing,
     midnightIntro,
     eventAdded,
