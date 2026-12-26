@@ -913,28 +913,29 @@ test('index.html calendar includes all-day modal checkbox, week/day all-day stri
   assert.equal(makeEl('ev-end').disabled, false);
 });
 
-test('SoraLobby animation engine handles blink/walk/pat states and pauses cleanly on hide/visibilitychange', () => {
-  let rafSeq = 1;
-  const rafQueue = new Map();
-  const cancelledIds = [];
-  const docListeners = new Map();
+test('SoraLobby 2D Manga Classroom VN runs with zero rAF loop, rotates 4 scenes with unique per-scene hotspots, and triggers manga speech bubble & dating-sim reactions', () => {
+  let rafCalled = 0;
   const elements = new Map();
   const getEl = (id) => {
     if (!elements.has(id)) {
       elements.set(id, {
         id,
         src: '',
+        alt: '',
         textContent: '',
         innerHTML: '',
-        hidden: false,
+        hidden: true,
         disabled: false,
         value: '',
+        attrs: {},
         dataset: {},
-        style: {},
+        style: { setProperty() {} },
+        setAttribute(k, v) { this.attrs[k] = v; },
+        getAttribute(k) { return this.attrs[k]; },
         classList: {
           _set: new Set(),
-          add(c) { this._set.add(c); },
-          remove(c) { this._set.delete(c); },
+          add(...cs) { cs.forEach((c) => this._set.add(c)); },
+          remove(...cs) { cs.forEach((c) => this._set.delete(c)); },
           toggle(c, force) {
             if (typeof force === 'boolean') {
               if (force) this._set.add(c); else this._set.delete(c);
@@ -948,31 +949,53 @@ test('SoraLobby animation engine handles blink/walk/pat states and pauses cleanl
         addEventListener() {},
         appendChild() {},
         focus() {},
-        getBoundingClientRect: () => ({ left: 0, width: 1000 }),
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }),
       });
     }
     return elements.get(id);
   };
 
+  let switchedView = '';
+  let suggestedSlots = false;
+  let themeToggled = false;
   const sandbox = {
     URL,
     Date,
     Set,
     Map,
     Math,
-    State: { now: new Date('2026-12-19T20:00:00+07:00'), events: [], tasks: [], notes: [], subjects: [] },
+    State: {
+      now: new Date('2026-12-20T09:30:00+07:00'),
+      events: [
+        {
+          id: 'exam-soon',
+          title: 'Thi Giải tích',
+          date: '2026-12-22',
+          start: '09:30',
+          end: '11:30',
+          category: 'exam',
+        },
+      ],
+      tasks: [],
+      notes: [],
+      subjects: [],
+    },
     localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-    requestAnimationFrame: (cb) => { const id = rafSeq++; rafQueue.set(id, cb); return id; },
-    cancelAnimationFrame: (id) => { cancelledIds.push(id); rafQueue.delete(id); },
+    requestAnimationFrame: () => { rafCalled += 1; return 1; },
     setTimeout: () => 1,
     clearTimeout: () => {},
+    setInterval: () => 1,
+    clearInterval: () => {},
+    switchMainView: (v) => { switchedView = v; },
+    toggleTheme: () => { themeToggled = true; },
+    IcsParser: { suggestStudySlots: () => { suggestedSlots = true; } },
     document: {
       hidden: false,
+      documentElement: { getAttribute: () => 'dark' },
       getElementById: (id) => getEl(id),
       createElement: () => getEl(`dyn-${Math.random()}`),
-      addEventListener: (ev, fn) => { docListeners.set(ev, fn); },
+      addEventListener: () => {},
     },
-    MiniMode: { active: false },
   };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
@@ -981,35 +1004,52 @@ test('SoraLobby animation engine handles blink/walk/pat states and pauses cleanl
   }
   vm.runInContext('this.lobby = SoraLobby;', sandbox);
 
-  sandbox.lobby.onShow();
-  assert.equal(sandbox.lobby.running, true);
-  assert.ok(rafQueue.size >= 1);
+  const lobby = sandbox.lobby;
+  lobby.onShow();
+  assert.equal(lobby.visible, true);
+  assert.equal(rafCalled, 0, 'Pure 2D Manga VN lobby must not spawn any requestAnimationFrame loop');
 
-  sandbox.lobby.triggerPat();
-  assert.equal(sandbox.lobby.state, 'react_smile');
-  assert.equal(sandbox.lobby.activeFrame, 'smile');
-  assert.ok(getEl('sora-bubble-vi').textContent.length > 5);
-  assert.equal(getEl('sora-speech-bubble').dataset.mood, 'blush');
+  // Verify 4 rotating scenes & distinct per-scene interactive hotspots
+  assert.equal(lobby.SCENES.length, 4);
+  assert.equal(lobby.getCurrentScene().id, 'gaze');
+  assert.match(getEl('vn-panel-hotspots').innerHTML, /hs-gaze-board/);
+  assert.match(getEl('sora-hotspots').innerHTML, /hs-flank-cabinet/);
 
-  // Hide cancels animation frame
-  sandbox.lobby.onHide();
-  assert.equal(sandbox.lobby.running, false);
-  assert.ok(cancelledIds.length >= 1);
+  lobby.cycleScene(1);
+  assert.equal(lobby.getCurrentScene().id, 'window');
+  assert.match(getEl('vn-panel-hotspots').innerHTML, /hs-win-glass/);
+  assert.doesNotMatch(getEl('vn-panel-hotspots').innerHTML, /hs-gaze-board/);
 
-  // Re-show then simulate tab becoming hidden via visibilitychange
-  sandbox.lobby.onShow();
-  assert.equal(sandbox.lobby.running, true);
-  sandbox.document.hidden = true;
-  docListeners.get('visibilitychange')();
-  assert.equal(sandbox.lobby.running, false);
+  lobby.cycleScene(1);
+  assert.equal(lobby.getCurrentScene().id, 'blush');
+  assert.match(getEl('vn-panel-hotspots').innerHTML, /hs-blush-bubble/);
 
-  // Restoring visibility resumes animation
-  sandbox.document.hidden = false;
-  docListeners.get('visibilitychange')();
-  assert.equal(sandbox.lobby.running, true);
+  lobby.cycleScene(1);
+  assert.equal(lobby.getCurrentScene().id, 'classroom');
+  assert.equal(getEl('vn-panel-hotspots').innerHTML, '');
+  assert.match(getEl('sora-hotspots').innerHTML, /hs-cls-cabinet/);
+  assert.match(getEl('sora-hotspots').innerHTML, /hs-cls-right-book/);
+
+  // Patting Sora switches to blush manga expression, triggers dating-sim motion & opens comic speech bubble
+  lobby.interactWithSora('pat');
+  assert.equal(lobby.getCurrentScene().id, 'blush');
+  assert.equal(getEl('vn-sora-frame').classList.contains('vn-react-blush'), true);
+  assert.equal(getEl('manga-speech-bubble').hidden, false);
+  assert.equal(getEl('manga-speech-bubble').attrs['data-mood'], 'blush');
+  assert.ok(getEl('manga-bubble-text').textContent.length > 5);
+
+  // Hotspot actions
+  lobby.handleHotspotAction('theme');
+  assert.equal(themeToggled, true);
+  lobby.handleHotspotAction('suggest');
+  assert.equal(switchedView, 'calendar');
+  assert.equal(suggestedSlots, true);
+
+  lobby.onHide();
+  assert.equal(lobby.visible, false);
 });
 
-test('SoraLobby.sendChat uses /api/chat when cloud configured, falls back offline cleanly, and prunes local memory at 7 days', async () => {
+test('SoraLobby.sendChat uses /api/chat when cloud configured, updates Manga speech bubble, falls back offline cleanly, and prunes local memory at 7 days', async () => {
   const storage = new Map();
   const nowMs = Date.now();
   const eightDaysAgo = nowMs - 8 * 86400 * 1000;
@@ -1024,13 +1064,16 @@ test('SoraLobby.sendChat uses /api/chat when cloud configured, falls back offlin
       elements.set(id, {
         id,
         src: '',
+        alt: '',
         textContent: '',
         innerHTML: '',
-        hidden: false,
+        hidden: true,
         disabled: false,
         value: '',
+        attrs: {},
         dataset: {},
-        style: {},
+        style: { setProperty() {} },
+        setAttribute(k, v) { this.attrs[k] = v; },
         classList: { add() {}, remove() {}, toggle() {} },
         addEventListener() {},
         focus() {},
@@ -1052,6 +1095,8 @@ test('SoraLobby.sendChat uses /api/chat when cloud configured, falls back offlin
       setItem: (k, v) => storage.set(k, String(v)),
       removeItem: (k) => storage.delete(k),
     },
+    setTimeout: () => 1,
+    clearTimeout: () => {},
     document: {
       hidden: false,
       getElementById: (id) => getEl(id),
@@ -1092,12 +1137,13 @@ test('SoraLobby.sendChat uses /api/chat when cloud configured, falls back offlin
   }
   vm.runInContext('this.lobby = SoraLobby;', sandbox);
 
-  // 1. Cloud path succeeds
+  // 1. Cloud path succeeds & updates Manga Speech Bubble beside Sora
   const cloudRes = await sandbox.lobby.sendChat('hi em');
   assert.equal(cloudRes.source, 'cloud');
   assert.equal(cloudRes.reply, 'Chào anh.');
   assert.equal(cloudRes.mood, 'happy');
-  assert.equal(getEl('sora-bubble-vi').textContent, 'Chào anh.');
+  assert.equal(getEl('manga-speech-bubble').hidden, false);
+  assert.equal(getEl('manga-bubble-text').textContent, 'Chào anh.');
   assert.equal(getEl('lobby-chat-input').disabled, false);
 
   // 2. Offline fallback executes local NLU mutation and prunes >7 day memory
@@ -1118,514 +1164,28 @@ test('SoraLobby.sendChat uses /api/chat when cloud configured, falls back offlin
   assert.equal(getEl('lobby-chat-input').disabled, false);
 });
 
-test('SoraLobby recovers cleanly when custom chibi sprite fails to load', () => {
-  const storage = new Map();
-  const imgEl = {
-    id: 'sora-chibi-img',
-    src: '',
-    dataset: {},
-    style: {},
-    onerror: null,
-  };
-  const sandbox = {
-    URL,
-    Date,
-    localStorage: {
-      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
-      setItem: (k, v) => storage.set(k, String(v)),
-      removeItem: (k) => storage.delete(k),
-    },
-    document: {
-      hidden: false,
-      getElementById: (id) => (id === 'sora-chibi-img' ? imgEl : null),
-      addEventListener: () => {},
-    },
-  };
-  sandbox.globalThis = sandbox;
-  vm.createContext(sandbox);
-  vm.runInContext(fs.readFileSync('ui/js/sora-lobby.js', 'utf8'), sandbox);
-  vm.runInContext('this.lobby = SoraLobby;', sandbox);
-
-  sandbox.lobby.setCustomSprite('data:image/png;base64,broken');
-  assert.equal(storage.get('ls_chibi_custom_sprite'), 'data:image/png;base64,broken');
-  assert.equal(imgEl.src, 'data:image/png;base64,broken');
-
-  imgEl.onerror();
-  assert.equal(storage.has('ls_chibi_custom_sprite'), false);
-  assert.equal(imgEl.src, './images/chibi/sora-chibi-idle.png');
-});
-
-test('ui/index.html wires Sora Sanctuary Lobby view, 3-tab switcher, and body.lobby-mode backdrop hiding', () => {
-  const html = fs.readFileSync('ui/index.html', 'utf8');
-  assert.match(html, /id="ws-tab-lobby"/);
-  assert.match(html, /id="sora-lobby-view"/);
-  assert.match(html, /sora-room-night\.jpg/);
-  assert.match(html, /sora-chibi-idle\.png/);
-  assert.match(html, /src="\.\/js\/sora-lobby\.js"/);
-  assert.match(html, /ls_v28_lobby_defaulted/);
-  assert.match(html, /body\.lobby-mode #sora-art-layer/);
-  assert.match(html, /document\.body\.classList\.toggle\('lobby-mode'/);
-});
-
-test('SoraLobby v2.9 2.5D NavMesh math, schedule-aware desk study occlusion, 2-zone touch, and diegetic HUD cues', () => {
-  const elements = new Map();
-  const getEl = (id) => {
-    if (!elements.has(id)) {
-      elements.set(id, {
-        id,
-        src: '',
-        textContent: '',
-        innerHTML: '',
-        hidden: false,
-        disabled: false,
-        value: '',
-        dataset: {},
-        style: {},
-        classList: {
-          _set: new Set(),
-          add(c) { this._set.add(c); },
-          remove(c) { this._set.delete(c); },
-          toggle(c, force) {
-            if (typeof force === 'boolean') {
-              if (force) this._set.add(c); else this._set.delete(c);
-              return force;
-            }
-            if (this._set.has(c)) { this._set.delete(c); return false; }
-            this._set.add(c); return true;
-          },
-          contains(c) { return this._set.has(c); },
-        },
-        addEventListener() {},
-        appendChild() {},
-        focus() {},
-        getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }),
-      });
-    }
-    return elements.get(id);
-  };
-
-  const sandbox = {
-    URL,
-    Date,
-    Set,
-    Map,
-    Math,
-    State: {
-      now: new Date('2026-12-20T09:30:00+07:00'),
-      events: [
-        {
-          id: 'allday-1',
-          title: 'Đăng kí học phần kì 2',
-          date: '2026-12-20',
-          start: '07:00',
-          end: '22:00',
-          allDay: true,
-          category: 'deadline',
-        },
-        {
-          id: 'exam-soon',
-          title: 'Thi Giải tích',
-          date: '2026-12-22',
-          start: '09:30',
-          end: '11:30',
-          category: 'exam',
-        },
-      ],
-      tasks: [],
-      notes: [],
-      subjects: [],
-      exercises: {
-        items: [
-          { id: 'ex-1', status: 'done' },
-          { id: 'ex-2', status: 'todo' },
-        ],
-      },
-    },
-    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-    setTimeout: () => 1,
-    clearTimeout: () => {},
-    document: {
-      hidden: false,
-      documentElement: { getAttribute: () => 'dark' },
-      getElementById: (id) => getEl(id),
-      createElement: () => getEl(`dyn-${Math.random()}`),
-      addEventListener: () => {},
-    },
-    MiniMode: { active: false },
-  };
-  sandbox.globalThis = sandbox;
-  vm.createContext(sandbox);
-  for (const file of ['ui/js/natural-language.js', 'ui/js/sora-persona.js', 'ui/js/sora-lobby.js']) {
-    vm.runInContext(fs.readFileSync(file, 'utf8'), sandbox);
-  }
-  vm.runInContext('this.lobby = SoraLobby;', sandbox);
-
-  const lobby = sandbox.lobby;
-
-  // 1. Perspective scale & NavMesh pure math
-  assert.equal(lobby.perspectiveScale(76), 0.86);
-  assert.equal(lobby.perspectiveScale(94), 1.06);
-  assert.equal(lobby.perspectiveScale(50), 0.86);
-  assert.equal(lobby.perspectiveScale(120), 1.06);
-  assert.equal(lobby.easeInOutSine(0), 0);
-  assert.equal(lobby.easeInOutSine(1), 1);
-  assert.equal(lobby.isPointInFloor(28, 83), true);
-  assert.equal(lobby.isPointInFloor(58.9, 50), false);
-  const clamped = lobby.clampToFloor(99, 50);
-  assert.equal(clamped.y, 76);
-  assert.equal(clamped.x, 48);
-  const bezEnd = lobby.evalBezier({ x: 20, y: 80 }, { x: 40, y: 86 }, { x: 60, y: 82 }, 1);
-  assert.equal(bezEnd.x, 60);
-  assert.equal(bezEnd.y, 82);
-
-  // 2. All-day events MUST NOT lock Sora to the study desk
-  assert.equal(lobby.resolveActiveStudyEvent(sandbox.State.events, new Date('2026-12-20T09:30:00+07:00')), null);
-
-  // 3. Timed class activates Schedule-Aware Desk Study + Chair Backrest Occluder
-  const timedClass = {
-    id: 'class-1',
-    title: 'Nhập môn lập trình',
-    date: '2026-12-20',
-    start: '09:00',
-    end: '11:00',
-    category: 'school',
-  };
-  sandbox.State.events.push(timedClass);
-  const active = lobby.resolveActiveStudyEvent(sandbox.State.events, new Date('2026-12-20T09:30:00+07:00'));
-  assert.equal(active.id, 'class-1');
-
-  lobby.syncScheduleBehavior(new Date('2026-12-20T09:30:00+07:00'), { immediate: true });
-  assert.equal(lobby.state, 'sit_study');
-  assert.equal(lobby.chairOccluderActive, true);
-  assert.equal(getEl('sora-chair-occluder').hidden, false);
-  assert.equal(lobby.activeFrame, 'sit-study');
-
-  // Touching Sora while studying keeps her studying with a nudge
-  const studyTouch = lobby.triggerTouch('head', 10000);
-  assert.equal(studyTouch.zone, 'study');
-  assert.equal(studyTouch.frame, 'sit-study');
-
-  // When timed class ends, Sora stands up and disables the chair backrest occluder
-  lobby.syncScheduleBehavior(new Date('2026-12-20T11:30:00+07:00'));
-  assert.equal(lobby.chairOccluderActive, false);
-  assert.equal(getEl('sora-chair-occluder').hidden, true);
-  assert.equal(lobby.state, 'walk');
-
-  // 4. 2-zone Honkai-style touch hitbox: head-pat vs body-poke vs 3x pout
-  lobby.state = 'idle';
-  const headRes = lobby.triggerTouch('head', 20000);
-  assert.equal(headRes.frame, 'pat-bliss');
-  assert.equal(lobby.state, 'react_pat');
-  assert.equal(lobby.activeFrame, 'pat-bliss');
-
-  const p1 = lobby.triggerTouch('body', 21000);
-  assert.equal(p1.frame, 'flustered');
-  assert.equal(p1.pout, false);
-  const p2 = lobby.triggerTouch('body', 22000);
-  assert.equal(p2.pout, false);
-  const p3 = lobby.triggerTouch('body', 23000);
-  assert.equal(p3.frame, 'flustered');
-  assert.equal(p3.pout, true);
-  assert.equal(lobby.mood, 'warn');
-
-  // 5. Vision Pulse & Diegetic Wall Calendar / Bookshelf HUD cues
-  lobby.triggerVisionPulse(2200);
-  assert.equal(lobby.visionPulseActive, true);
-  assert.equal(getEl('sora-lobby-view').classList.contains('vision-pulse'), true);
-  lobby.clearVisionPulse();
-  assert.equal(lobby.visionPulseActive, false);
-  assert.equal(getEl('sora-lobby-view').classList.contains('vision-pulse'), false);
-
-  lobby.refreshHud();
-  assert.equal(getEl('diegetic-cal-day').textContent, '20');
-  assert.equal(getEl('diegetic-cal-month').textContent, 'TH12');
-  assert.equal(getEl('diegetic-cal-pin').classList.contains('urgent'), true);
-  assert.equal(getEl('diegetic-allday-sticky').hidden, false);
-  assert.match(getEl('diegetic-allday-sticky').textContent, /Đăng kí học phần/);
-  assert.match(getEl('hs-desk-tip').textContent, /Hôm nay: 1 tiết/);
-  assert.match(getEl('hs-bookshelf-tip').textContent, /1\/2 đã nắm/);
-});
-
-test('v2.9 2.5D Diegetic Dorm sprites, chair occluder asset, and 6 hotspot controls are bundled', () => {
-  const requiredAssets = [
-    'ui/images/lobby/sora-room-night.jpg',
-    'ui/images/lobby/chair-back-cutout.png',
-    'ui/images/chibi/sora-chibi-idle.png',
-    'ui/images/chibi/sora-chibi-blink.png',
-    'ui/images/chibi/sora-chibi-smile.png',
-    'ui/images/chibi/sora-chibi-walk1.png',
-    'ui/images/chibi/sora-chibi-walk2.png',
-    'ui/images/chibi/sora-chibi-pat-bliss.png',
-    'ui/images/chibi/sora-chibi-flustered.png',
-    'ui/images/chibi/sora-chibi-sit-study.png',
-  ];
-  for (const asset of requiredAssets) {
-    assert.equal(fs.existsSync(asset), true, `Missing required 2.5D asset: ${asset}`);
-  }
-
-  const html = fs.readFileSync('ui/index.html', 'utf8');
-  for (const id of [
-    'sora-stage-frame',
-    'sora-window-fx',
-    'sora-lamp-glow',
-    'sora-chair-occluder',
-    'hs-window',
-    'hs-desk-lamp',
-    'hs-wall-calendar',
-    'hs-desk-notebook',
-    'hs-study-chair',
-    'hs-desk-phone',
-    'hs-alarm-clock',
-    'hs-bookshelf',
-    'diegetic-cal-pin',
-    'diegetic-allday-sticky',
-    'lobby-vision-btn',
+test('ui/index.html bundles B&W Manga Classroom + 3 Manga Sora frames with zero 3D/Frieren/Chibi bloat', () => {
+  for (const asset of [
+    'ui/images/lobby/classroom-bw.jpg',
+    'ui/images/lobby/sora-manga-gaze.jpg',
+    'ui/images/lobby/sora-manga-window.jpg',
+    'ui/images/lobby/sora-manga-blush.jpg',
   ]) {
-    assert.match(html, new RegExp(`id="${id}"`), `Missing #${id} in ui/index.html`);
+    assert.equal(fs.existsSync(asset), true, `Missing required Manga VN asset: ${asset}`);
   }
-});
-
-test('v3.0 SoraDormSky real-time 4-phase lighting cycle & overrides and SoraPersona 4-phase window/lamp lines', () => {
-  const sandbox = { Date, Math };
-  sandbox.globalThis = sandbox;
-  vm.createContext(sandbox);
-  vm.runInContext(fs.readFileSync('ui/js/dorm3d/sky-lighting.js', 'utf8'), sandbox);
-  vm.runInContext(fs.readFileSync('ui/js/sora-persona.js', 'utf8'), sandbox);
-  vm.runInContext('this.sky = SoraDormSky; this.persona = SoraPersona;', sandbox);
-
-  const mkTime = (h, m) => new Date(2026, 11, 20, h, m, 0);
-  assert.equal(sandbox.sky.resolveTimePhase(mkTime(5, 29), 'auto'), 'night');
-  assert.equal(sandbox.sky.resolveTimePhase(mkTime(5, 30), 'auto'), 'morning');
-  assert.equal(sandbox.sky.resolveTimePhase(mkTime(11, 59), 'auto'), 'morning');
-  assert.equal(sandbox.sky.resolveTimePhase(mkTime(12, 0), 'auto'), 'day');
-  assert.equal(sandbox.sky.resolveTimePhase(mkTime(16, 29), 'auto'), 'day');
-  assert.equal(sandbox.sky.resolveTimePhase(mkTime(16, 30), 'auto'), 'sunset');
-  assert.equal(sandbox.sky.resolveTimePhase(mkTime(18, 29), 'auto'), 'sunset');
-  assert.equal(sandbox.sky.resolveTimePhase(mkTime(18, 30), 'auto'), 'night');
-
-  // Manual preview overrides win over system clock
-  assert.equal(sandbox.sky.resolveTimePhase(mkTime(22, 0), 'morning'), 'morning');
-  assert.equal(sandbox.sky.resolveTimePhase(mkTime(9, 0), 'sunset'), 'sunset');
-  assert.equal(sandbox.sky.resolveTimePhase(mkTime(9, 0), 'night'), 'night');
-
-  // Night automatically enables desk lamp; morning/day keep it off by default
-  assert.equal(sandbox.sky.PHASES.night.autoLamp, true);
-  assert.equal(sandbox.sky.PHASES.morning.autoLamp, false);
-  assert.equal(sandbox.sky.PHASES.day.autoLamp, false);
-
-  // Persona time-of-day window & lamp lines
-  const mLine = sandbox.persona.lobbyWindowLine('morning', 1);
-  const sLine = sandbox.persona.lobbyWindowLine('sunset', 1);
-  const nLine = sandbox.persona.lobbyWindowLine('night', 1);
-  assert.notEqual(mLine, sLine);
-  assert.notEqual(sLine, nLine);
-  assert.ok(sandbox.persona.lobbyLampLine(true, 1).length > 10);
-  assert.ok(sandbox.persona.lobbyLampLine(false, 1).length > 10);
-});
-
-test('v3.0 SoraDormRoom A* pathfinding avoids furniture obstacles and snaps blocked clicks cleanly', () => {
-  const sandbox = { Math, Number, Set, Map, Uint8Array, Float32Array };
-  sandbox.globalThis = sandbox;
-  vm.createContext(sandbox);
-  vm.runInContext(fs.readFileSync('ui/js/dorm3d/room.js', 'utf8'), sandbox);
-  vm.runInContext('this.room = SoraDormRoom;', sandbox);
-
-  const room = sandbox.room;
-  // All standing waypoints must be walkable
-  for (const id of ['WP_RUG_CENTER', 'WP_WINDOW_GAZE', 'WP_DESK_FRONT', 'WP_BOOKSHELF', 'WP_BED_EDGE']) {
-    const wp = room.WAYPOINTS[id];
-    assert.equal(room.isPointWalkable(wp.x, wp.z), true, `Waypoint ${id} should be walkable`);
-  }
-
-  // Points inside desk, bookshelf, and bed must be blocked
-  assert.equal(room.isPointWalkable(-0.85, -2.62), false);
-  assert.equal(room.isPointWalkable(2.25, -2.82), false);
-  assert.equal(room.isPointWalkable(2.72, 1.24), false);
-
-  // Clicking inside the bed snaps cleanly to nearest walkable floor point
-  const snapped = room.findNearestWalkable(2.72, 1.24);
-  assert.equal(room.isPointWalkable(snapped.x, snapped.z), true);
-
-  // A* routes around the desk & chair from window to bookshelf without entering any obstacle
-  const path = room.findPath(room.WAYPOINTS.WP_WINDOW_GAZE, room.WAYPOINTS.WP_BOOKSHELF);
-  assert.ok(path.length >= 2, 'Path around desk/chair should have multiple waypoints');
-  for (const pt of path) {
-    assert.equal(room.isPointWalkable(pt.x, pt.z), true, `Path point (${pt.x}, ${pt.z}) must be walkable`);
-  }
-  const last = path[path.length - 1];
-  assert.ok(Math.hypot(last.x - room.WAYPOINTS.WP_BOOKSHELF.x, last.z - room.WAYPOINTS.WP_BOOKSHELF.z) < 0.05);
-});
-
-test('v3.0 Three.js bundle constructs 3D Dorm room, sky system, and articulated Chibi Sora with 2-zone hitboxes offline', () => {
-  const requiredFiles = [
-    'ui/vendor/three/sora-three.min.js',
-    'ui/js/dorm3d/textures.js',
-    'ui/js/dorm3d/sky-lighting.js',
-    'ui/js/dorm3d/character.js',
-    'ui/js/dorm3d/room.js',
-    'ui/js/dorm3d/engine.js',
-  ];
-  for (const f of requiredFiles) {
-    assert.equal(fs.existsSync(f), true, `Missing v3.0 3D file: ${f}`);
-  }
-  for (const facePng of [
-    'ui/images/chibi/faces/face-idle.png',
-    'ui/images/chibi/faces/face-blink.png',
-    'ui/images/chibi/faces/face-smile.png',
-    'ui/images/chibi/faces/face-flustered.png',
-  ]) {
-    assert.equal(fs.existsSync(facePng), true, `Missing manga face decal PNG: ${facePng}`);
-  }
+  assert.equal(fs.existsSync('ui/models'), false, 'Frieren VRM folder must be deleted');
+  assert.equal(fs.existsSync('ui/js/frieren3d'), false, 'Frieren 3D folder must be deleted');
+  assert.equal(fs.existsSync('ui/js/dorm3d'), false, '3D dorm folder must be deleted');
+  assert.equal(fs.existsSync('ui/vendor/three'), false, 'Three.js vendor bundle must be deleted');
+  assert.equal(fs.existsSync('ui/images/chibi'), false, 'Chibi sprite folder must be deleted');
 
   const html = fs.readFileSync('ui/index.html', 'utf8');
-  assert.doesNotMatch(html, /unpkg\.com\/three|cdn\.jsdelivr\.net\/npm\/three|cdnjs\.cloudflare\.com\/ajax\/libs\/three/i);
-  for (const id of ['sora-3d-container', 'sora-3d-canvas', 'dorm3d-speech-anchor', 'dorm3d-hover-tip', 'dorm3d-vision-pins', 'dorm-phase-pill', 'sora-bubble-action']) {
-    assert.match(html, new RegExp(`id="${id}"`), `Missing #${id} in ui/index.html`);
-  }
-
-  // Construct real Three.js Scene + Room + Sky + Chibi Sora inside VM using bundled sora-three.min.js
-  const noopCtx = new Proxy({}, {
-    get: (_t, prop) => {
-      if (prop === 'createLinearGradient' || prop === 'createRadialGradient') {
-        return () => ({ addColorStop() {} });
-      }
-      return () => {};
-    },
-  });
-  const sandbox = {
-    window: {},
-    self: {},
-    navigator: { userAgent: '' },
-    document: {
-      createElement: () => ({ width: 512, height: 512, getContext: () => noopCtx }),
-      createElementNS: () => ({}),
-    },
-    Date,
-    Math,
-    Number,
-    Set,
-    Map,
-    Uint8Array,
-    Float32Array,
-  };
-  sandbox.globalThis = sandbox;
-  vm.createContext(sandbox);
-  for (const f of requiredFiles) {
-    vm.runInContext(fs.readFileSync(f, 'utf8'), sandbox);
-  }
-  vm.runInContext(`
-    const THREE = globalThis.THREE;
-    const scene = new THREE.Scene();
-    const grad = SoraDormTextures.createToonGradientMap(THREE);
-    const room = SoraDormRoom.build(THREE, scene, grad);
-    const sky = SoraDormSky.createSystem(THREE, scene, room);
-    const chibi = SoraChibi3D.create(THREE, grad);
-    scene.add(chibi.root);
-
-    let headMeshes = 0;
-    let bodyMeshes = 0;
-    chibi.root.traverse((obj) => {
-      if (obj.isMesh && obj.userData.interactable === 'sora') {
-        if (obj.userData.soraZone === 'head') headMeshes += 1;
-        if (obj.userData.soraZone === 'body') bodyMeshes += 1;
-      }
-    });
-
-    const hasSkyDome = Boolean(scene.getObjectByName('dorm_sky_dome_360'));
-
-    for (const mode of ['idle', 'walk', 'sit_study', 'react_pat', 'react_flustered']) {
-      chibi.update(0.016, { mode, lookYaw: 0.2 });
-    }
-    sky.setOverride('morning');
-    sky.update(0.05);
-    sky.setOverride('sunset');
-    sky.update(0.05);
-    const lampState = sky.toggleLamp();
-
-    this.verify3d = {
-      revision: THREE.REVISION,
-      hasOrbitControls: typeof THREE.OrbitControls === 'function',
-      hasOutlineEffect: typeof THREE.OutlineEffect === 'function',
-      hasSkyDome,
-      interactables: Object.keys(room.interactableGroups).sort(),
-      headMeshes,
-      bodyMeshes,
-      lampState,
-      finalExpr: chibi.getExpression(),
-    };
-  `, sandbox);
-
-  assert.equal(sandbox.verify3d.hasOrbitControls, true);
-  assert.equal(sandbox.verify3d.hasOutlineEffect, true);
-  assert.equal(sandbox.verify3d.hasSkyDome, true);
-  assert.deepEqual(
-    [...sandbox.verify3d.interactables],
-    ['bookshelf', 'calendar', 'chair', 'clock', 'desk', 'device', 'lamp']
-  );
-  assert.ok(sandbox.verify3d.headMeshes >= 15, 'Expected sculpted Kashikaze bob hair & face meshes');
-  assert.ok(sandbox.verify3d.bodyMeshes >= 25, 'Expected detailed articulated cardigan/skirt/limb meshes');
-  assert.equal(sandbox.verify3d.finalExpr, 'flustered');
-});
-
-test('v3.0 Sora-Ayaka persona, compact Manga bubble summarizer, and 5-9s auto-dismiss timer', () => {
-  let scheduledMs = 0;
-  let scheduledCb = null;
-  const bubbleClasses = new Set();
-  const els = {
-    'sora-speech-bubble': {
-      dataset: {},
-      classList: {
-        add: (c) => bubbleClasses.add(c),
-        remove: (c) => bubbleClasses.delete(c),
-        contains: (c) => bubbleClasses.has(c),
-      },
-    },
-    'sora-bubble-vi': { textContent: '' },
-    'sora-bubble-ja': { textContent: '', hidden: true },
-    'sora-bubble-action': { textContent: '', hidden: true, dataset: {} },
-  };
-  const sandbox = {
-    Date,
-    Math,
-    Set,
-    Map,
-    setTimeout: (cb, ms) => { scheduledCb = cb; scheduledMs = ms; return 42; },
-    clearTimeout: () => {},
-    document: { getElementById: (id) => els[id] || null },
-    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-  };
-  sandbox.globalThis = sandbox;
-  vm.createContext(sandbox);
-  vm.runInContext(fs.readFileSync('ui/js/sora-persona.js', 'utf8'), sandbox);
-  vm.runInContext(fs.readFileSync('ui/js/sora-lobby.js', 'utf8'), sandbox);
-  vm.runInContext('this.persona = SoraPersona; this.lobby = SoraLobby;', sandbox);
-
-  // 1. Persona speaks faithfully as Honda Sora (tớ) to Sakurai Ayaka (Ayaka / cậu)
-  assert.match(sandbox.persona.greeting(), /Ayaka|tớ|cậu/i);
-  assert.doesNotMatch(sandbox.persona.greeting(), /\banh\b|\bem\b/i);
-  assert.match(sandbox.persona.lobbyPatLine(1), /Ayaka|tớ|cậu/i);
-  assert.doesNotMatch(sandbox.persona.lobbyPatLine(1), /\banh\b|\bem\b/i);
-
-  // 2. Short reply stays untouched and auto-dismisses in ~5.8s
-  sandbox.lobby.showSpeech('Được thôi, Ayaka.', { summarize: true });
-  assert.equal(els['sora-bubble-vi'].textContent, 'Được thôi, Ayaka.');
-  assert.equal(els['sora-bubble-action'].hidden, true);
-  assert.equal(bubbleClasses.has('visible'), true);
-  assert.ok(scheduledMs >= 5000 && scheduledMs <= 7000);
-  scheduledCb();
-  assert.equal(bubbleClasses.has('visible'), false);
-
-  // 3. Multi-line schedule reply summarizes cleanly for Manga bubble + exposes Calendar action chip
-  const longAgenda = [
-    'Lịch hôm nay của Ayaka đây:',
-    '• 07:30–09:30 — Giải tích · 📍 B1.04',
-    '• 13:30–15:30 — Nhập môn lập trình · 📍 C202',
-    '• 19:00–21:00 — Hóa học · 📍 B3.12',
-    '📌 Còn 4 việc chưa hoàn thành.',
-  ].join('\n');
-  sandbox.lobby.showSpeech(longAgenda, { summarize: true });
-  assert.ok(els['sora-bubble-vi'].textContent.length <= 140);
-  assert.equal(els['sora-bubble-action'].hidden, false);
-  assert.equal(els['sora-bubble-action'].dataset.action, 'calendar');
-  assert.ok(scheduledMs >= 7500 && scheduledMs <= 10000);
+  assert.match(html, /classroom-bw\.jpg/);
+  assert.match(html, /sora-manga-gaze\.jpg/);
+  assert.match(html, /id="vn-sora-frame"/);
+  assert.match(html, /id="vn-panel-hotspots"/);
+  assert.match(html, /id="manga-speech-bubble"/);
+  assert.match(html, /id="vn-scene-next"/);
+  assert.match(html, /id="vn-auto-rotate-btn"/);
+  assert.doesNotMatch(html, /frieren|sora-three|sora-chibi-idle|sora-chair-occluder/i);
 });

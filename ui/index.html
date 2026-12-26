@@ -1560,176 +1560,7 @@ body.lobby-mode #wallpaper-toggle-btn {
 }
 #sora-lobby-view[hidden] { display: none; }
 
-/* ==================== SORA 3D DORMITORY (v3.0 — Three.js WebGL) ==================== */
-#sora-3d-container {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: none;
-  overflow: hidden;
-  border-radius: var(--radius);
-  user-select: none;
-}
-#sora-lobby-view.dorm-3d-active #sora-3d-container {
-  display: block;
-}
-#sora-lobby-view.dorm-3d-active #sora-stage-frame {
-  display: none;
-}
-#sora-lobby-view.dorm-3d-active .lobby-2d-only {
-  display: none;
-}
-#sora-3d-canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-  cursor: grab;
-  outline: none;
-}
-#sora-3d-canvas:active { cursor: grabbing; }
-
-#dorm3d-speech-anchor {
-  position: absolute;
-  left: 50%;
-  top: 40%;
-  transform: translate(0, -100%);
-  z-index: 24;
-  pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  transition: left 0.08s linear, top 0.08s linear;
-}
-#dorm3d-speech-anchor.bubble-side-left {
-  transform: translate(-100%, -100%);
-  align-items: flex-end;
-}
-#dorm3d-sparkles {
-  position: absolute;
-  left: -48px;
-  top: 100%;
-  width: 96px;
-  height: 54px;
-  transform: translateX(-50%);
-  pointer-events: none;
-  overflow: visible;
-}
-#dorm3d-speech-anchor.bubble-side-left #dorm3d-sparkles {
-  left: calc(100% + 48px);
-}
-#dorm3d-hover-tip {
-  position: absolute;
-  z-index: 30;
-  transform: translate(-50%, -100%);
-  pointer-events: none;
-  white-space: nowrap;
-  padding: 5px 11px;
-  border-radius: 99px;
-  background: var(--modal-bg);
-  border: 1px solid var(--border-hover);
-  box-shadow: var(--shadow-sm);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  color: var(--text-main);
-  font-size: 0.7rem;
-  font-weight: 700;
-  transition: opacity 0.14s ease;
-}
-#dorm3d-hover-tip[hidden] { display: none; }
-
-#dorm3d-vision-pins {
-  position: absolute;
-  inset: 0;
-  z-index: 28;
-  pointer-events: none;
-}
-#dorm3d-vision-pins[hidden] { display: none; }
-.dorm3d-vision-pin {
-  position: absolute;
-  transform: translate(-50%, -100%);
-  white-space: nowrap;
-  padding: 4px 10px;
-  border-radius: 99px;
-  background: var(--modal-bg);
-  border: 1px solid rgba(124, 196, 250, 0.72);
-  box-shadow: 0 4px 16px rgba(124, 196, 250, 0.34);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  color: var(--text-main);
-  font-size: 0.67rem;
-  font-weight: 700;
-  animation: dormVisionGlow 1.1s ease-in-out infinite alternate;
-}
-
-/* Real-Time Sky Preview Bar inside Clock Card */
-.dorm-time-bar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 9px;
-  padding: 3px 4px;
-  border-radius: 10px;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  flex-wrap: nowrap;
-}
-#dorm-phase-pill {
-  font-size: 0.62rem;
-  font-weight: 750;
-  color: var(--accent);
-  padding: 0 5px 0 4px;
-  white-space: nowrap;
-  border-right: 1px solid var(--border);
-  margin-right: 1px;
-}
-.dorm-time-btn {
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-soft);
-  border-radius: 7px;
-  padding: 3px 6px;
-  font-family: inherit;
-  font-size: 0.64rem;
-  font-weight: 650;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  white-space: nowrap;
-}
-.dorm-time-btn:hover {
-  color: var(--text-main);
-  background: var(--bg-glass-hover);
-}
-.dorm-time-btn.active {
-  color: #fff;
-  background: var(--accent-grad);
-  box-shadow: 0 2px 8px var(--accent-glow);
-}
-
-#dorm3d-controls-hint {
-  position: absolute;
-  right: 14px;
-  bottom: 14px;
-  z-index: 25;
-  padding: 5px 10px;
-  border-radius: 10px;
-  background: var(--panel-bg);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  color: var(--text-muted);
-  font-size: 0.63rem;
-  font-weight: 600;
-  pointer-events: none;
-  transition: opacity 0.25s ease;
-}
-#sora-lobby-view.zen-hud #dorm3d-controls-hint {
-  opacity: 0;
-}
-@media (max-width: 1120px) {
-  #dorm3d-controls-hint { display: none; }
-}
-
-/* 16:9 Coordinate-Locked 2.5D Stage Frame (automatic fallback if WebGL unavailable) */
+/* 16:9 Coordinate-Locked 2.5D Stage Frame (matches 1344x756 room 1:1) */
 #sora-stage-frame {
   position: absolute;
   left: 50%;
@@ -1741,99 +1572,67 @@ body.lobby-mode #wallpaper-toggle-btn {
   container-type: size;
 }
 
-/* L1: Room Backplate */
+/* L1: B&W Manga Classroom Backplate */
 #sora-room-backdrop {
   position: absolute;
   inset: 0;
   z-index: 1;
-  background-image: url('./images/lobby/sora-room-night.jpg');
-  background-size: 100% 100%;
+  background-image: url('./images/lobby/classroom-bw.jpg');
+  background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
-  transition: filter 0.45s ease;
+  filter: brightness(0.66) contrast(1.08);
+  transition: filter 0.4s ease, transform 0.55s ease;
+}
+#sora-lobby-view[data-scene="classroom"] #sora-room-backdrop {
+  filter: brightness(0.86) contrast(1.06);
 }
 :root[data-theme="pastel"] #sora-room-backdrop {
-  filter: brightness(1.18) saturate(0.95) sepia(0.1) contrast(0.96);
+  filter: brightness(0.94) contrast(1.03);
+}
+:root[data-theme="pastel"] #sora-lobby-view[data-scene="classroom"] #sora-room-backdrop {
+  filter: brightness(0.98) contrast(1.02);
 }
 
-/* L0/L1 Window Skybox FX (twinkling night stars <-> warm daylight sunbeams) */
-#sora-window-fx {
+/* Subtle Manga Screentone Halftone Texture over B&W Classroom */
+#manga-halftone {
   position: absolute;
-  left: 25%;
-  top: 22%;
-  width: 16.5%;
-  height: 35.5%;
+  inset: 0;
   z-index: 2;
   pointer-events: none;
-  overflow: hidden;
-  border-radius: 4px;
-  background-image:
-    radial-gradient(2px 2px at 18% 22%, rgba(255, 255, 255, 0.95), transparent),
-    radial-gradient(1.6px 1.6px at 66% 18%, rgba(162, 216, 255, 0.9), transparent),
-    radial-gradient(2.2px 2.2px at 42% 48%, rgba(255, 232, 188, 0.9), transparent),
-    radial-gradient(1.5px 1.5px at 78% 62%, rgba(255, 255, 255, 0.85), transparent),
-    radial-gradient(1.8px 1.8px at 28% 76%, rgba(196, 226, 255, 0.8), transparent);
-  animation: dormStarTwinkle 5.5s ease-in-out infinite alternate;
-  transition: background 0.55s ease, opacity 0.45s ease;
+  background-image: radial-gradient(rgba(15, 23, 42, 0.24) 1px, transparent 1px);
+  background-size: 7px 7px;
+  opacity: 0.34;
 }
-@keyframes dormStarTwinkle {
-  0% { opacity: 0.45; transform: scale(1); }
-  100% { opacity: 0.95; transform: scale(1.03); }
-}
-:root[data-theme="pastel"] #sora-window-fx {
-  background:
-    linear-gradient(145deg, rgba(255, 241, 204, 0.44) 0%, rgba(255, 224, 178, 0.22) 48%, rgba(196, 228, 255, 0.14) 100%);
-  animation: dormSunBeam 6.5s ease-in-out infinite alternate;
-}
-@keyframes dormSunBeam {
-  0% { opacity: 0.55; }
-  100% { opacity: 0.9; }
-}
-
-/* Warm Desk Lamp Ambient Glow */
-#sora-lamp-glow {
-  position: absolute;
-  left: 44%;
-  top: 34%;
-  width: 24%;
-  height: 36%;
-  z-index: 3;
-  pointer-events: none;
-  background: radial-gradient(circle at 38% 36%, rgba(255, 204, 128, 0.32) 0%, rgba(246, 178, 107, 0.12) 42%, transparent 72%);
-  mix-blend-mode: screen;
-  animation: dormLampBreath 4.2s ease-in-out infinite alternate;
-  transition: opacity 0.45s ease;
-}
-@keyframes dormLampBreath {
-  0% { opacity: 0.72; }
-  100% { opacity: 1; }
-}
-:root[data-theme="pastel"] #sora-lamp-glow {
+:root[data-theme="pastel"] #manga-halftone {
   opacity: 0.16;
 }
 
 #sora-room-vignette {
   position: absolute;
   inset: 0;
-  z-index: 4;
+  z-index: 3;
   pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(6, 11, 24, 0.34) 0%, rgba(6, 11, 24, 0.04) 40%, rgba(6, 11, 24, 0.14) 72%, rgba(5, 9, 20, 0.62) 100%);
+    radial-gradient(ellipse 74% 72% at 50% 48%, transparent 32%, rgba(6, 10, 20, 0.58) 100%),
+    linear-gradient(180deg, rgba(6, 10, 20, 0.34) 0%, transparent 28%, transparent 70%, rgba(6, 10, 20, 0.62) 100%);
 }
 :root[data-theme="pastel"] #sora-room-vignette {
   background:
-    linear-gradient(180deg, rgba(235, 226, 220, 0.25) 0%, transparent 42%, rgba(44, 34, 48, 0.24) 100%);
+    radial-gradient(ellipse 78% 76% at 50% 48%, transparent 45%, rgba(40, 36, 48, 0.24) 100%),
+    linear-gradient(180deg, rgba(240, 236, 232, 0.22) 0%, transparent 30%, rgba(40, 36, 48, 0.26) 100%);
 }
 
-/* L2: 6 Diegetic Interactive Hotspots (clean by default; soft glow + glass pill on hover or Alt Vision Pulse) */
+/* L2: Per-Scene Interactive Hotspots (rendered dynamically for each of the 4 scenes) */
 #sora-hotspots {
   position: absolute;
   inset: 0;
+  z-index: 12;
   pointer-events: none;
 }
 .dorm-hotspot {
   position: absolute;
-  z-index: 10;
+  z-index: 14;
   pointer-events: auto;
   background: transparent;
   border: 1.5px solid transparent;
@@ -1842,45 +1641,60 @@ body.lobby-mode #wallpaper-toggle-btn {
   padding: 0;
   font-family: var(--font);
   color: var(--text-main);
-  transition: border-color 0.22s ease, box-shadow 0.22s ease, background 0.22s ease, transform 0.2s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+.hs-beacon {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fffdf9;
+  border: 2px solid #111827;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.42), 0 2px 8px rgba(0, 0, 0, 0.45);
+  opacity: 0.72;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease, background 0.2s ease;
+}
+.dorm-hotspot:hover .hs-beacon,
+.dorm-hotspot:focus-visible .hs-beacon,
+#sora-lobby-view.vision-pulse .hs-beacon {
+  opacity: 1;
+  background: #7cc4fa;
+  transform: translate(-50%, -50%) scale(1.26);
 }
 .dorm-hotspot:hover,
 .dorm-hotspot:focus-visible {
-  z-index: 110;
+  z-index: 120;
   outline: none;
-  border-color: rgba(124, 196, 250, 0.64);
-  background: rgba(124, 196, 250, 0.1);
-  box-shadow: 0 0 22px rgba(124, 196, 250, 0.34), inset 0 0 16px rgba(124, 196, 250, 0.16);
+  border-color: rgba(17, 24, 39, 0.85);
+  background: rgba(255, 253, 249, 0.22);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55), 0 6px 20px rgba(0, 0, 0, 0.28);
 }
 #sora-lobby-view.vision-pulse .dorm-hotspot {
-  border-color: rgba(124, 196, 250, 0.72);
-  background: rgba(124, 196, 250, 0.12);
-  box-shadow: 0 0 20px rgba(124, 196, 250, 0.36);
-  animation: dormVisionGlow 1.1s ease-in-out infinite alternate;
-}
-@keyframes dormVisionGlow {
-  0% { box-shadow: 0 0 12px rgba(124, 196, 250, 0.24); }
-  100% { box-shadow: 0 0 26px rgba(244, 114, 182, 0.45); }
+  border-color: rgba(17, 24, 39, 0.88);
+  background: rgba(255, 253, 249, 0.18);
+  box-shadow: 0 0 0 2px rgba(124, 196, 250, 0.65);
 }
 .dorm-tip {
   position: absolute;
   left: 50%;
-  bottom: calc(100% + 7px);
+  bottom: calc(100% + 8px);
   transform: translate(-50%, 6px) scale(0.95);
   opacity: 0;
   pointer-events: none;
   white-space: nowrap;
   padding: 5px 10px;
   border-radius: 99px;
-  background: var(--modal-bg);
-  border: 1px solid var(--border-hover);
-  box-shadow: var(--shadow-sm);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  color: var(--text-main);
+  background: #fffdf9;
+  border: 2px solid #111827;
+  box-shadow: 3px 3px 0 rgba(17, 24, 39, 0.85);
+  color: #111827;
   font-size: 0.69rem;
-  font-weight: 700;
-  transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  font-weight: 800;
+  transition: opacity 0.18s ease, transform 0.18s ease;
 }
 .dorm-hotspot:hover .dorm-tip,
 .dorm-hotspot:focus-visible .dorm-tip,
@@ -1890,142 +1704,279 @@ body.lobby-mode #wallpaper-toggle-btn {
 }
 .dorm-hotspot.tip-below .dorm-tip {
   bottom: auto;
-  top: calc(100% + 7px);
+  top: calc(100% + 8px);
+}
+.dorm-hotspot.tip-left .dorm-tip {
+  left: auto;
+  right: calc(100% + 9px);
+  bottom: 50%;
+  transform: translate(6px, 50%) scale(0.95);
+}
+.dorm-hotspot.tip-left:hover .dorm-tip,
+.dorm-hotspot.tip-left:focus-visible .dorm-tip,
+#sora-lobby-view.vision-pulse .dorm-hotspot.tip-left .dorm-tip {
+  transform: translate(0, 50%) scale(1);
+}
+.dorm-hotspot.tip-right .dorm-tip {
+  left: calc(100% + 9px);
+  bottom: 50%;
+  transform: translate(-6px, 50%) scale(0.95);
+}
+.dorm-hotspot.tip-right:hover .dorm-tip,
+.dorm-hotspot.tip-right:focus-visible .dorm-tip,
+#sora-lobby-view.vision-pulse .dorm-hotspot.tip-right .dorm-tip {
+  transform: translate(0, 50%) scale(1);
 }
 
-/* Measured 16:9 hotspot coordinates matching sora-room-night.jpg (1344x756) */
-#hs-window { left: 18%; top: 19%; width: 30.5%; height: 45%; }
-#hs-desk-lamp { left: 49.5%; top: 41.5%; width: 6.5%; height: 15%; }
-#hs-wall-calendar {
-  left: 56.8%;
-  top: 27.5%;
-  width: 8.6%;
-  height: 15.2%;
+/* L3: 2D Visual Novel Manga Portrait Stage + Comic Speech Bubble */
+#vn-manga-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 58px 24px 112px;
+  gap: 22px;
+  pointer-events: none;
 }
-#hs-desk-notebook { left: 54.5%; top: 53.5%; width: 8%; height: 5.5%; border-radius: 8px; }
-#hs-study-chair { left: 55.2%; top: 57.6%; width: 7.5%; height: 25.4%; }
-#hs-desk-phone { left: 62.8%; top: 51%; width: 5.6%; height: 7.8%; border-radius: 8px; }
-#hs-alarm-clock { left: 71.8%; top: 44.6%; width: 3.1%; height: 4.8%; border-radius: 99px; }
-#hs-bookshelf { left: 68.5%; top: 49%; width: 10.5%; height: 29%; }
-
-/* Diegetic Wall Calendar Prop */
-.diegetic-cal-card {
+#sora-lobby-view[data-scene="classroom"] #vn-manga-stage {
+  justify-content: flex-start;
+  align-items: flex-end;
+  padding: 60px 22px 118px;
+}
+#vn-sora-frame {
   position: relative;
-  width: 82%;
-  height: 86%;
-  border-radius: 8px;
-  background: rgba(248, 244, 236, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.65);
-  box-shadow: 0 6px 16px rgba(4, 8, 18, 0.36);
+  width: clamp(265px, 46cqh, 395px);
+  aspect-ratio: 1 / 1;
+  background: #fffdf9;
+  border: 3px solid #111827;
+  border-radius: 6px;
+  padding: 5px;
+  box-shadow: 10px 10px 0 rgba(12, 16, 28, 0.84), 0 18px 42px rgba(0, 0, 0, 0.42);
+  pointer-events: auto;
+  flex-shrink: 0;
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+}
+#sora-lobby-view[data-scene="classroom"] #vn-sora-frame {
+  display: none;
+}
+#vn-sora-viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 1.5px solid #1f2937;
+  background: #f8f7f3;
+}
+/* Subtle 2D Dating-Sim Living Motion (gentle breath + cursor parallax + talk/blush spring) */
+#vn-sora-parallax {
+  width: 100%;
+  height: 100%;
+  transform: translate3d(var(--vn-px, 0px), var(--vn-py, 0px), 0);
+  transition: transform 0.28s ease-out;
+  will-change: transform;
+}
+#vn-sora-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+  transform-origin: center 75%;
+  animation: vnSoraBreathe 4.4s ease-in-out infinite;
+  transition: opacity 0.24s ease;
+}
+@keyframes vnSoraBreathe {
+  0%, 100% { transform: scale(1.035) translateY(0px) rotate(-0.3deg); }
+  50%      { transform: scale(1.052) translateY(-3.5px) rotate(0.35deg); }
+}
+#vn-sora-frame.vn-react-talk #vn-sora-img {
+  animation: vnTalkNod 0.56s cubic-bezier(0.22, 1, 0.36, 1), vnSoraBreathe 4.4s ease-in-out 0.56s infinite;
+}
+@keyframes vnTalkNod {
+  0%   { transform: scale(1.035) translateY(0px) rotate(0deg); }
+  32%  { transform: scale(1.072) translateY(-7px) rotate(-1.1deg); }
+  66%  { transform: scale(1.050) translateY(2px) rotate(0.6deg); }
+  100% { transform: scale(1.035) translateY(0px) rotate(-0.3deg); }
+}
+#vn-sora-frame.vn-react-blush #vn-sora-img {
+  animation: vnBlushSway 0.68s cubic-bezier(0.22, 1, 0.36, 1), vnSoraBreathe 4.4s ease-in-out 0.68s infinite;
+}
+@keyframes vnBlushSway {
+  0%   { transform: scale(1.035) translateX(0) rotate(0deg); }
+  25%  { transform: scale(1.075) translateX(-4px) translateY(-5px) rotate(-1.8deg); }
+  55%  { transform: scale(1.062) translateX(4px) translateY(-2px) rotate(1.4deg); }
+  100% { transform: scale(1.035) translateX(0) rotate(-0.3deg); }
+}
+#vn-panel-hotspots {
+  position: absolute;
+  inset: 5px;
+  z-index: 25;
+  pointer-events: none;
+}
+#vn-panel-caption {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 26;
+  padding: 2px 8px;
+  background: #111827;
+  color: #fffdf9;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+/* Authentic Japanese Manga Speech Bubble beside Sora */
+#manga-speech-bubble {
+  position: relative;
+  width: clamp(230px, 26vw, 315px);
+  max-height: 250px;
+  padding: 14px 16px 13px;
+  background: #fffdf9;
+  color: #111827;
+  border: 2.5px solid #111827;
+  border-radius: 22px;
+  box-shadow: 6px 6px 0 rgba(17, 24, 39, 0.85), 0 12px 28px rgba(0, 0, 0, 0.28);
+  pointer-events: auto;
+  opacity: 0;
+  transform: translateX(-10px) scale(0.95);
+  transition: opacity 0.24s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  overflow: visible;
-  transform: rotate(-1.5deg);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  gap: 7px;
 }
-#hs-wall-calendar:hover .diegetic-cal-card {
-  transform: rotate(0deg) scale(1.05);
-  box-shadow: 0 8px 22px rgba(124, 196, 250, 0.35);
+#manga-speech-bubble.visible {
+  opacity: 1;
+  transform: translateX(0) scale(1);
 }
-#diegetic-cal-pin {
+#manga-speech-bubble[hidden] {
+  display: none;
+}
+/* Crisp left-pointing Manga Speech Tail */
+#manga-speech-bubble::before {
+  content: '';
   position: absolute;
-  top: -4px;
-  left: 50%;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #60a5fa;
-  border: 1.5px solid #fff;
-  transform: translateX(-50%);
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
+  left: -15px;
+  top: 38%;
+  width: 0;
+  height: 0;
+  border-top: 9px solid transparent;
+  border-bottom: 9px solid transparent;
+  border-right: 15px solid #111827;
 }
-#diegetic-cal-pin.urgent {
-  background: #fb7185;
-  animation: dormPinPulse 1.1s ease-in-out infinite;
+#manga-speech-bubble::after {
+  content: '';
+  position: absolute;
+  left: -10.5px;
+  top: calc(38% + 2.5px);
+  width: 0;
+  height: 0;
+  border-top: 6.5px solid transparent;
+  border-bottom: 6.5px solid transparent;
+  border-right: 12px solid #fffdf9;
 }
-@keyframes dormPinPulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(251, 113, 133, 0.85); }
-  50% { box-shadow: 0 0 0 7px rgba(251, 113, 133, 0); }
+#sora-lobby-view[data-scene="classroom"] #manga-speech-bubble::before,
+#sora-lobby-view[data-scene="classroom"] #manga-speech-bubble::after {
+  display: none;
 }
-#diegetic-cal-month {
-  width: 100%;
-  padding: 2px 0 1px;
-  border-radius: 7px 7px 0 0;
-  background: linear-gradient(135deg, #3b82f6, #ec4899);
-  color: #fff;
-  font-size: clamp(0.46rem, 0.9cqh, 0.64rem);
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-align: center;
+#manga-speech-bubble[data-mood="blush"] {
+  background: #fff7fa;
+  border-color: #9d174d;
+  box-shadow: 6px 6px 0 rgba(157, 23, 77, 0.75);
 }
-#diegetic-cal-day {
-  flex: 1;
+#manga-speech-bubble[data-mood="blush"]::before { border-right-color: #9d174d; }
+#manga-speech-bubble[data-mood="blush"]::after  { border-right-color: #fff7fa; }
+#manga-speech-bubble[data-mood="warn"] {
+  background: #fffbeb;
+  border-color: #92400e;
+}
+.manga-bubble-head {
   display: flex;
   align-items: center;
-  justify-content: center;
-  color: #1e293b;
-  font-family: var(--mono);
-  font-size: clamp(1rem, 3.2cqh, 1.85rem);
+  justify-content: space-between;
+  gap: 8px;
+}
+.manga-speaker-tag {
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #111827;
+  padding: 1px 6px;
+  border: 1.5px solid #111827;
+  border-radius: 4px;
+  background: #f1f5f9;
+}
+.manga-bubble-close {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 0.78rem;
   font-weight: 800;
+  cursor: pointer;
+  padding: 0 3px;
   line-height: 1;
 }
-#diegetic-allday-sticky {
-  position: absolute;
-  left: -14%;
-  bottom: -16%;
-  max-width: 128%;
-  padding: 2px 5px;
-  border-radius: 4px;
-  background: #fde68a;
-  color: #78350f;
-  font-size: 0.52rem;
-  font-weight: 800;
+.manga-bubble-close:hover { color: #111827; }
+#manga-bubble-text {
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.52;
+  color: #111827;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-y: auto;
+  max-height: 155px;
+}
+#manga-bubble-action {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  border: 1.5px solid #111827;
+  background: #111827;
+  color: #fffdf9;
+  font-family: inherit;
+  font-size: 0.67rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+#manga-bubble-action:hover { transform: translateY(-1px); opacity: 0.92; }
+#manga-bubble-action[hidden] { display: none; }
+
+/* Scene Switcher Row inside Top-Left Clock Card */
+.vn-scene-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 9px;
+}
+.vn-scene-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--text-soft);
+  text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  transform: rotate(3deg);
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
+  padding: 3px 6px;
+  border-radius: 7px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
 }
-#diegetic-allday-sticky[hidden] { display: none; }
-
-/* Smartphone glowing chat ping */
-.dorm-phone-ping {
-  position: absolute;
-  left: 52%;
-  top: 44%;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #5eead4;
-  transform: translate(-50%, -50%);
-  box-shadow: 0 0 12px rgba(94, 234, 212, 0.9);
-  animation: dormPhonePulse 2.4s ease-in-out infinite;
-}
-@keyframes dormPhonePulse {
-  0%, 100% { opacity: 0.45; transform: translate(-50%, -50%) scale(0.85); }
-  50% { opacity: 1; transform: translate(-50%, -50%) scale(1.22); }
-}
-
-/* L4: 2.5D Chair Backrest Foreground Occluder (exact pixel cutout from 1344x756) */
-#sora-chair-occluder {
-  position: absolute;
-  left: 55.506%;
-  top: 57.672%;
-  width: 7.292%;
-  height: 25.397%;
-  z-index: 20;
-  pointer-events: none;
-  user-select: none;
-  -webkit-user-drag: none;
-  transition: filter 0.45s ease;
-}
-#sora-chair-occluder[hidden] { display: none; }
-:root[data-theme="pastel"] #sora-chair-occluder {
-  filter: brightness(1.18) saturate(0.95) sepia(0.1) contrast(0.96);
+.lobby-mini-btn.active {
+  color: var(--text-main);
+  border-color: var(--accent);
+  background: var(--bg-glass-hover);
 }
 
 /* Floating Lobby HUD Cards (L5) */
@@ -2194,169 +2145,7 @@ body.lobby-mode #wallpaper-toggle-btn {
   display: none;
 }
 
-/* Interactive 2.5D Chibi Sora Stage (L3 — shares stacking context with L4 chair occluder) */
-#sora-stage {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-#sora-actor-wrap {
-  position: absolute;
-  left: 34%;
-  top: 84%;
-  transform: translate(-50%, -100%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  pointer-events: none;
-  will-change: left, top;
-}
-/* Authentic Kashikaze Manga White Oval Speech Bubble (compact, side-anchored, auto-dismiss) */
-#sora-speech-bubble {
-  position: relative;
-  max-width: min(226px, 52vw);
-  min-width: 96px;
-  margin-bottom: 6px;
-  padding: 8px 14px;
-  border-radius: 22px;
-  background: #fffefb;
-  border: 1.8px solid #241e28;
-  box-shadow: 2px 3px 0 rgba(22, 16, 28, 0.24), 0 6px 18px rgba(10, 12, 24, 0.18);
-  color: #1e1924;
-  font-size: 0.705rem;
-  font-weight: 600;
-  line-height: 1.42;
-  text-align: center;
-  opacity: 0;
-  transform: translateY(5px) scale(0.95);
-  transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
-  pointer-events: none;
-  cursor: pointer;
-  word-break: break-word;
-}
-#sora-bubble-vi {
-  white-space: pre-wrap;
-}
-#sora-speech-bubble.visible {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-  pointer-events: auto;
-}
-#sora-speech-bubble[data-mood="blush"] {
-  border-color: #d45b83;
-  box-shadow: 2px 3px 0 rgba(212, 91, 131, 0.26), 0 6px 18px rgba(244, 114, 182, 0.2);
-}
-#sora-speech-bubble[data-mood="happy"] {
-  border-color: #2e7da8;
-}
-#sora-speech-bubble[data-mood="warn"] {
-  border-color: #c96a1c;
-}
-/* Manga pointed side tail pointing back toward Sora's head */
-#sora-speech-bubble::after {
-  content: '';
-  position: absolute;
-  left: -6px;
-  bottom: 12px;
-  width: 11px;
-  height: 11px;
-  background: #fffefb;
-  border-left: 1.8px solid #241e28;
-  border-bottom: 1.8px solid #241e28;
-  transform: rotate(32deg) skewX(-16deg);
-}
-#sora-speech-bubble[data-mood="blush"]::after { border-color: #d45b83; }
-#sora-speech-bubble[data-mood="happy"]::after { border-color: #2e7da8; }
-#sora-speech-bubble[data-mood="warn"]::after { border-color: #c96a1c; }
-
-#dorm3d-speech-anchor.bubble-side-left #sora-speech-bubble::after {
-  left: auto;
-  right: -6px;
-  border-left: none;
-  border-bottom: none;
-  border-right: 1.8px solid #241e28;
-  border-top: 1.8px solid #241e28;
-  transform: rotate(122deg) skewX(-16deg);
-}
-#dorm3d-speech-anchor.bubble-side-left #sora-speech-bubble[data-mood="blush"]::after { border-color: #d45b83; }
-#dorm3d-speech-anchor.bubble-side-left #sora-speech-bubble[data-mood="happy"]::after { border-color: #2e7da8; }
-#dorm3d-speech-anchor.bubble-side-left #sora-speech-bubble[data-mood="warn"]::after { border-color: #c96a1c; }
-
-#sora-bubble-ja {
-  margin-top: 3px;
-  font-size: 0.63rem;
-  color: #6b6375;
-}
-#sora-bubble-action {
-  display: inline-block;
-  margin-top: 5px;
-  padding: 2px 8px;
-  border-radius: 99px;
-  border: 1px solid rgba(46, 125, 168, 0.35);
-  background: rgba(124, 196, 250, 0.16);
-  color: #1f5c8a;
-  font-family: inherit;
-  font-size: 0.63rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
-}
-#sora-bubble-action:hover {
-  background: rgba(124, 196, 250, 0.32);
-  border-color: #1f5c8a;
-}
-#sora-bubble-action[hidden] { display: none; }
-#sora-sprite-box {
-  position: relative;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-#sora-chibi-img {
-  height: clamp(185px, 31vh, 260px);
-  height: 33cqh;
-  width: auto;
-  display: block;
-  pointer-events: auto;
-  cursor: pointer;
-  user-select: none;
-  -webkit-user-drag: none;
-  transform-origin: center bottom;
-  will-change: transform;
-  filter: drop-shadow(0 8px 18px rgba(4, 8, 18, 0.35));
-}
-#sora-shadow {
-  position: absolute;
-  left: 50%;
-  bottom: 4px;
-  width: 58%;
-  height: 16px;
-  border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(4, 8, 18, 0.48) 0%, rgba(4, 8, 18, 0) 72%);
-  transform: translateX(-50%);
-  pointer-events: none;
-  z-index: -1;
-}
-#sora-particles {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: visible;
-}
-.sora-sparkle {
-  position: absolute;
-  font-size: 0.92rem;
-  opacity: 0;
-  animation: soraSparkleFloat 0.95s ease-out forwards;
-  pointer-events: none;
-}
-@keyframes soraSparkleFloat {
-  0%   { opacity: 0; transform: translate(-50%, 6px) scale(0.5); }
-  25%  { opacity: 1; transform: translate(-50%, -10px) scale(1.1); }
-  100% { opacity: 0; transform: translate(-50%, -36px) scale(0.8); }
-}
-
-/* Bottom Direct Sora Chat Dock (L5) */
+/* Bottom Direct Sora Chat Dock */
 #lobby-chat-dock {
   position: absolute;
   left: 50%;
@@ -2938,7 +2727,7 @@ body.lobby-mode #wallpaper-toggle-btn {
       <span class="arrow">‹</span>
     </button>
 
-    <div class="brand-pill" onclick="AppUpdater.onBrandClick()" title="VeloDesk v2.9.0 · Nhấn để kiểm tra cập nhật">
+    <div class="brand-pill" onclick="AppUpdater.onBrandClick()" title="VeloDesk v3.1.0 · Nhấn để kiểm tra cập nhật">
       <span class="brand-mark"><img src="./images/sora-tanabata.jpg" alt="Sora"></span>
       <span class="brand-copy">
         <span class="brand-name">VeloDesk</span>
@@ -3048,7 +2837,7 @@ body.lobby-mode #wallpaper-toggle-btn {
       <div id="sora-companion-av"><img id="sora-companion-img" src="./images/sora-tanabata.jpg" alt="Sora Honda"></div>
       <div id="sora-companion-copy">
         <div class="sora-companion-tag"><span class="status-dot"></span>Sora Honda</div>
-        <div id="sora-companion-line">Học nhẹ nhàng thôi nha Ayaka, có tớ trông lịch rồi nè 🌸</div>
+        <div id="sora-companion-line">Học nhẹ nhàng thôi nha anh, có em trông lịch rồi nè 🌸</div>
       </div>
     </div>
 
@@ -3068,103 +2857,56 @@ body.lobby-mode #wallpaper-toggle-btn {
 
   <!-- MAIN AREA (Sora Lobby + Calendar + 3-Tier KaTeX Exercise Bank) -->
   <div id="main-area" class="glass-panel">
-    <!-- Sora Sanctuary 3D Dormitory (v3.0 — Three.js WebGL + 2.5D Fallback) -->
-    <div id="sora-lobby-view" hidden>
-      <!-- Three.js 3D Dormitory Viewport -->
-      <div id="sora-3d-container">
-        <canvas id="sora-3d-canvas" aria-label="Không gian Ký túc xá 3D của Sora Honda"></canvas>
-        <div id="dorm3d-speech-anchor">
-          <div id="dorm3d-sparkles" aria-hidden="true"></div>
-        </div>
-        <div id="dorm3d-hover-tip" hidden></div>
-        <div id="dorm3d-vision-pins" hidden></div>
-        <div id="dorm3d-controls-hint">Chuột trái kéo: Xoay · Chuột phải sàn: Đi tới · Alt: Soi đồ vật</div>
-      </div>
-
+    <!-- 2D Manga Classroom Visual Novel Lobby (Rotating Manga Frames + Per-Scene Hotspots) -->
+    <div id="sora-lobby-view" data-scene="gaze" hidden>
       <div id="sora-stage-frame">
-        <!-- L1 + L0 Room Backplate & Ambient FX -->
         <div id="sora-room-backdrop" aria-hidden="true"></div>
-        <div id="sora-window-fx" aria-hidden="true"></div>
-        <div id="sora-lamp-glow" aria-hidden="true"></div>
+        <div id="manga-halftone" aria-hidden="true"></div>
         <div id="sora-room-vignette" aria-hidden="true"></div>
 
-        <!-- L2: 6 Diegetic Interactive Hotspots -->
-        <div id="sora-hotspots" aria-label="Đồ vật tương tác trong phòng Sora">
-          <button type="button" class="dorm-hotspot tip-below" id="hs-window" onclick="SoraLobby.triggerLampThemeToggle()" aria-label="Cửa sổ: đổi giao diện Sora Đêm và Ngày">
-            <span class="dorm-tip">🌙 Cửa sổ · Đổi Đêm / Ngày</span>
-          </button>
-          <button type="button" class="dorm-hotspot" id="hs-desk-lamp" onclick="SoraLobby.triggerLampThemeToggle()" aria-label="Đèn bàn: bật tắt đèn Đêm và Ngày">
-            <span class="dorm-tip">💡 Đèn bàn · Đổi Đêm / Ngày</span>
-          </button>
-          <button type="button" class="dorm-hotspot tip-below" id="hs-wall-calendar" onclick="switchMainView('calendar')" aria-label="Lịch treo tường: mở lịch học và radar thi">
-            <span class="diegetic-cal-card" aria-hidden="true">
-              <span id="diegetic-cal-pin"></span>
-              <span id="diegetic-cal-month">TH12</span>
-              <span id="diegetic-cal-day">20</span>
-              <span id="diegetic-allday-sticky" hidden></span>
-            </span>
-            <span class="dorm-tip" id="hs-desk-tip">📅 Lịch học &amp; Radar thi</span>
-          </button>
-          <button type="button" class="dorm-hotspot" id="hs-desk-notebook" onclick="switchMainView('calendar')" aria-label="Vở trên bàn: mở lịch tuần">
-            <span class="dorm-tip">📖 Vở học · Mở Lịch tuần</span>
-          </button>
-          <button type="button" class="dorm-hotspot" id="hs-study-chair" onclick="SoraLobby.toggleDeskStudySeat()" aria-label="Ghế bàn học: mời Sora ngồi học cùng">
-            <span class="dorm-tip">🪑 Ngồi học cùng Sora</span>
-          </button>
-          <button type="button" class="dorm-hotspot" id="hs-desk-phone" onclick="SoraLobby.focusLobbyChat()" aria-label="Điện thoại trên bàn: nhắn tin với Sora AI">
-            <span class="dorm-phone-ping" aria-hidden="true"></span>
-            <span class="dorm-tip">💬 Nhắn tin với Sora AI</span>
-          </button>
-          <button type="button" class="dorm-hotspot" id="hs-alarm-clock" onclick="MiniMode.enter()" aria-label="Đồng hồ báo thức: bật Mini-Mode">
-            <span class="dorm-tip">◱ Mini-Mode tập trung</span>
-          </button>
-          <button type="button" class="dorm-hotspot" id="hs-bookshelf" onclick="switchMainView('exercises')" aria-label="Kệ sách: mở Kho bài tập KaTeX và Tủ Môn">
-            <span class="dorm-tip" id="hs-bookshelf-tip">📐 Kho bài tập KaTeX &amp; Tủ Môn</span>
-          </button>
-        </div>
+        <!-- Classroom-layer dynamic hotspots (changes per active scene!) -->
+        <div id="sora-hotspots" aria-label="Các vùng chạm tương tác trên nền lớp học"></div>
 
-        <!-- L3: Dynamic 2.5D Chibi Sora Actor -->
-        <div id="sora-stage">
-          <div id="sora-actor-wrap">
-            <div id="sora-speech-bubble" role="status" aria-live="polite" data-mood="calm" title="Nhấn để đóng bong bóng thoại">
-              <div id="sora-bubble-vi"></div>
-              <div id="sora-bubble-ja" class="sora-ja-sub" hidden></div>
-              <button type="button" id="sora-bubble-action" onclick="SoraLobby.handleBubbleAction(event)" hidden></button>
+        <!-- 2D Manga Visual Novel Portrait & Comic Speech Bubble -->
+        <div id="vn-manga-stage">
+          <div id="vn-sora-frame">
+            <div id="vn-sora-viewport">
+              <div id="vn-sora-parallax">
+                <img id="vn-sora-img" src="./images/lobby/sora-manga-gaze.jpg" alt="Sora Honda — Manga">
+              </div>
             </div>
-            <div id="sora-sprite-box">
-              <div id="sora-particles" aria-hidden="true"></div>
-              <div id="sora-shadow" aria-hidden="true"></div>
-              <img id="sora-chibi-img" src="./images/chibi/sora-chibi-idle.png" alt="Chibi Sora Honda" onclick="SoraLobby.handleSoraClick(event)" title="Xoa đầu hoặc chọc nhẹ Sora nha">
+            <div id="vn-panel-hotspots" aria-label="Các vùng chạm tương tác trên khung truyện Sora"></div>
+            <div id="vn-panel-caption">Sora · Lớp học</div>
+          </div>
+
+          <div id="manga-speech-bubble" role="status" aria-live="polite" data-mood="calm" hidden>
+            <div class="manga-bubble-head">
+              <span class="manga-speaker-tag">SORA</span>
+              <button type="button" class="manga-bubble-close" onclick="SoraLobby.hideSpeech()" title="Đóng khung thoại">✕</button>
             </div>
+            <div id="manga-bubble-text"></div>
+            <button type="button" id="manga-bubble-action" onclick="SoraLobby.handleBubbleAction()" hidden></button>
           </div>
         </div>
-
-        <!-- L4: 2.5D Chair Backrest Foreground Occluder -->
-        <img id="sora-chair-occluder" src="./images/lobby/chair-back-cutout.png" alt="" aria-hidden="true" hidden>
       </div>
 
-      <!-- L5: Diegetic HUD & Direct Sora Chat Dock -->
+      <!-- Compact Floating HUD & Scene Rotator -->
       <div class="lobby-hud-top">
         <div id="lobby-clock-card" class="lobby-glass-card">
           <div class="lobby-zen-hideable">
             <div id="lobby-clock">--:--</div>
             <div id="lobby-date">...</div>
-            <div id="lobby-time-line">Tớ vẫn ở sảnh canh lịch giùm cậu nè, Ayaka.</div>
+            <div id="lobby-time-line">Chạm vào khung truyện hoặc đồ vật lớp học để mở chức năng ✨</div>
           </div>
-          <div class="dorm-time-bar lobby-zen-hideable" role="group" aria-label="Khung giờ bầu trời và ánh sáng 3D">
-            <span id="dorm-phase-pill">🌙 Đêm</span>
-            <button type="button" class="dorm-time-btn active" data-time="auto" onclick="SoraLobby.setDormTimeOverride('auto')" title="Đồng bộ thời gian thực theo đồng hồ máy tính">Tự động</button>
-            <button type="button" class="dorm-time-btn" data-time="morning" onclick="SoraLobby.setDormTimeOverride('morning')" title="Buổi sáng (05:30–11:59)">🌅</button>
-            <button type="button" class="dorm-time-btn" data-time="day" onclick="SoraLobby.setDormTimeOverride('day')" title="Buổi trưa (12:00–16:29)">☀️</button>
-            <button type="button" class="dorm-time-btn" data-time="sunset" onclick="SoraLobby.setDormTimeOverride('sunset')" title="Hoàng hôn (16:30–18:29)">🌇</button>
-            <button type="button" class="dorm-time-btn" data-time="night" onclick="SoraLobby.setDormTimeOverride('night')" title="Ban đêm (18:30–05:29)">🌙</button>
+          <div class="vn-scene-bar lobby-zen-hideable" role="group" aria-label="Luân phiên khung hình Manga">
+            <button type="button" class="lobby-mini-btn" id="vn-scene-prev" onclick="SoraLobby.cycleScene(-1)" title="Khung hình trước">◀</button>
+            <span class="vn-scene-label" id="vn-scene-label">1/4 · Trong lớp</span>
+            <button type="button" class="lobby-mini-btn" id="vn-scene-next" onclick="SoraLobby.cycleScene(1)" title="Khung hình tiếp theo">▶</button>
           </div>
           <div class="lobby-hud-tools">
             <button type="button" class="lobby-mini-btn" id="lobby-zen-btn" onclick="SoraLobby.toggleZenHud()" title="Ẩn/hiện các thẻ HUD">👁 Ẩn HUD</button>
-            <button type="button" class="lobby-mini-btn" id="lobby-vision-btn" onclick="SoraLobby.triggerVisionPulse(2400)" title="Hiện các vật tương tác trong phòng (Giữ Alt)">✦ Phòng</button>
-            <input type="file" id="lobby-chibi-file" accept="image/png,image/webp,image/jpeg" style="display:none" onchange="SoraLobby.handleCustomSpriteFile(this.files[0]);this.value=''">
-            <button type="button" class="lobby-mini-btn lobby-zen-hideable lobby-2d-only" onclick="document.getElementById('lobby-chibi-file').click()" title="Tải ảnh Chibi PNG tùy chỉnh">🖼 Chibi</button>
-            <button type="button" class="lobby-mini-btn lobby-zen-hideable lobby-2d-only" onclick="SoraLobby.clearCustomSprite()" title="Đặt lại Chibi Sora mặc định">↺</button>
+            <button type="button" class="lobby-mini-btn" id="lobby-vision-btn" onclick="SoraLobby.triggerVisionPulse(3200)" title="Hiện toàn bộ vùng chạm của khung hình hiện tại (Giữ Alt)">✦ Vùng chạm</button>
+            <button type="button" class="lobby-mini-btn active" id="vn-auto-rotate-btn" onclick="SoraLobby.toggleAutoRotate()" title="Tự động luân phiên khung hình manga">↻ Tự đổi</button>
           </div>
         </div>
 
@@ -3332,12 +3074,6 @@ body.lobby-mode #wallpaper-toggle-btn {
 <script src="./js/ics-parser.js"></script>
 <script src="./js/minimode.js"></script>
 <script src="./js/updater.js"></script>
-<script src="./vendor/three/sora-three.min.js"></script>
-<script src="./js/dorm3d/textures.js"></script>
-<script src="./js/dorm3d/sky-lighting.js"></script>
-<script src="./js/dorm3d/character.js"></script>
-<script src="./js/dorm3d/room.js"></script>
-<script src="./js/dorm3d/engine.js"></script>
 <script src="./js/sora-lobby.js"></script>
 <script>
 'use strict';
@@ -3759,7 +3495,7 @@ function checkStudyLimit(now) {
   triggeredEvents.add(reminderKey);
   const message = globalThis.SoraPersona
     ? globalThis.SoraPersona.studyLimitReminder(studyEndHour)
-    : `🌙 Ayaka ơi, đến ${String(studyEndHour).padStart(2, '0')}:00 rồi đó... Cất sách nghỉ ngơi đi, mai học tiếp nha.`;
+    : `🌙 Anh ơi, đến ${String(studyEndHour).padStart(2, '0')}:00 rồi nè! Cất sách nghỉ ngơi để mai học tiếp nha 💜`;
   showToast('🌙', 'Đến giờ nghỉ học', message, 'warn', { notify: true });
   TelegramModule.sendReminder(message);
 }
@@ -4991,29 +4727,29 @@ function getSoraLines() {
   const h = new Date().getHours();
   if (h >= 22 || h < 5) {
     return [
-      'Khuya rồi nè Ayaka, học xong nhớ ngủ sớm nha 🌙',
-      'Cố nốt chút xíu rồi nghỉ ngơi đi, tớ canh giờ cho cậu đó ✨',
-      'Nhớ uống ngụm nước ấm trước khi đi ngủ nha cậu 💜',
+      'Khuya rồi nè anh ơi, học xong nhớ ngủ sớm nha 🌙',
+      'Cố nốt chút xíu rồi nghỉ ngơi đi, Sora canh giờ cho anh đó ✨',
+      'Nhớ uống ngụm nước ấm trước khi đi ngủ nha anh 💜',
     ];
   }
   if (h < 12) {
     return [
-      'Sáng rồi nè! Chúc Ayaka một ngày học thật nhẹ nhàng nha ☀️',
-      'Hôm nay có lịch gì thì cứ để tớ nhắc cậu nha 🌸',
-      'Khởi động từ từ thôi Ayaka, ăn sáng rồi hẵng học bài nhé ✨',
+      'Sáng rồi nè! Chúc anh một ngày học thật nhẹ nhàng nha ☀️',
+      'Hôm nay có lịch gì thì cứ để Sora nhắc anh nha 🌸',
+      'Khởi động từ từ thôi anh ơi, ăn sáng rồi hẵng cày bài nhé ✨',
     ];
   }
   if (h < 18) {
     return [
-      'Chiều rồi, duỗi tay nghỉ mắt một xíu đi Ayaka 🤍',
-      'Cần thêm lịch hay ghi chú gì cứ nhắn tớ liền nha 🌸',
-      'Từng chút một thôi, cậu làm tốt lắm đó 💜',
+      'Chiều rồi, duỗi tay nghỉ mắt một xíu đi anh ơi 🤍',
+      'Cần thêm lịch hay ghi chú gì cứ nhắn Sora liền nha 🌸',
+      'Từng chút một thôi, anh làm tốt lắm đó 💜',
     ];
   }
   return [
-    'Tối rồi nè, hôm nay Ayaka vất vả nhiều rồi đó ✨',
-    'Hoàn thành xong việc nào nhớ tick vào để tớ khen nha 🎉',
-    'Nghe chút nhạc chill rồi ôn bài nhẹ nhàng thôi cậu 🌸',
+    'Tối rồi nè, hôm nay anh vất vả nhiều rồi đó ✨',
+    'Hoàn thành xong việc nào nhớ tick vào để em khen nha 🎉',
+    'Nghe chút nhạc chill rồi ôn bài nhẹ nhàng thôi anh 🌸',
   ];
 }
 
