@@ -910,7 +910,7 @@ const SoraLobby = {
         try {
           const res = await tg.cloudRequest('/api/chat', {
             method: 'POST',
-            body: { text },
+            body: { text, persona: 'sora' },
           });
           if (res && res.ok && typeof res.reply === 'string') {
             if (Array.isArray(res.chatMemory)) {

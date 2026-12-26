@@ -1,0 +1,476 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import test from 'node:test';
+import worker, { testUtils } from './index.mjs';
+import {
+  base64UrlEncode,
+  buildVapidAuthHeader,
+  decryptWebPushPayload,
+  encryptWebPushPayload,
+  generateVapidKeys,
+  isValidPushSubscription,
+  sendWebPushNotification,
+} from './web-push.mjs';
+
+function makeInMemoryEnv(initialState = {}, extra = {}) {
+  const key = Buffer.alloc(32, 61).toString('base64');
+  const syncSecret = 'mobile-pwa-test-sync-secret-at-least-32-chars';
+  const storedRow = {
+    id: 1,
+    ciphertext: '',
+    nonce: '',
+    morning_sent_date: null,
+    evening_sent_date: null,
+    last_update_id: 0,
+  };
+
+  const env = {
+    DATA_ENCRYPTION_KEY: key,
+    SYNC_SECRET: syncSecret,
+    TELEGRAM_WEBHOOK_SECRET: 'webhook-secret-mobile-pwa-test',
+    DB: {
+      prepare: (sql) => ({
+        first: async () => (storedRow.ciphertext ? storedRow : null),
+        bind: (...args) => ({
+          run: async () => {
+            if (sql.includes('SET ciphertext = ?')) {
+              storedRow.ciphertext = args[0];
+              storedRow.nonce = args[1];
+              if (sql.includes('last_update_id = ?')) storedRow.last_update_id = args[3];
+            } else if (sql.includes('morning_sent_date = ?')) {
+              storedRow.morning_sent_date = args[0];
+            } else if (sql.includes('evening_sent_date = ?')) {
+              storedRow.evening_sent_date = args[0];
+            }
+          },
+        }),
+      }),
+    },
+    ...extra,
+  };
+
+  const seed = async () => {
+    const sealed = await testUtils.encryptPayload({
+      botToken: '123456:secret_bot_token_mobile',
+      chatId: '987654321',
+      events: [],
+      tasks: [],
+      subjects: [],
+      notes: [],
+      exercises: { chapters: [], items: [], customSubjects: [] },
+      tombstones: [],
+      pendingNotes: [],
+      chatMemory: [],
+      ayakaChatMemory: [],
+      pushSubscriptions: [],
+      ...initialState,
+    }, env);
+    storedRow.ciphertext = sealed.ciphertext;
+    storedRow.nonce = sealed.nonce;
+  };
+
+  const readState = () => testUtils.decryptPayload(storedRow, env);
+  return { env, syncSecret, storedRow, seed, readState };
+}
+
+test('Sora and Ayaka personas contain zero technical leaks and Ayaka hands off cleanly to Sora', () => {
+  const soraSrc = fs.readFileSync('ui/js/sora-persona.js', 'utf8');
+  const ayakaSrc = fs.readFileSync('ui/js/ayaka-persona.js', 'utf8');
+  const pwaAyakaSrc = fs.readFileSync('cloud/worker/public/app/ayaka-persona.js', 'utf8');
+  const nluSrc = fs.readFileSync('ui/js/natural-language.js', 'utf8');
+  const pwaNluSrc = fs.readFileSync('cloud/worker/public/app/natural-language.js', 'utf8');
+
+  assert.equal(ayakaSrc, pwaAyakaSrc, 'PWA copy of ayaka-persona.js must stay identical to ui/js/ayaka-persona.js');
+  assert.equal(nluSrc, pwaNluSrc, 'PWA copy of natural-language.js must stay identical to ui/js/natural-language.js');
+
+  const forbidden = /hộp thư mã hóa|xóa khỏi cloud|\bWorker\b|trong 10 phút/i;
+  assert.doesNotMatch(soraSrc, forbidden);
+  assert.doesNotMatch(ayakaSrc, forbidden);
+
+  const ayaka = globalThis.AyakaPersona;
+  const noteReply = ayaka.noteSaved('Ôn chương 4 Giải tích', 0);
+  assert.match(noteReply, /Tớ|tớ/);
+  assert.match(noteReply, /cậu/);
+  assert.match(noteReply, /Sora/);
+  assert.doesNotMatch(noteReply, /\banh\b|\bem\b/i);
+
+  const evReply = ayaka.eventAdded({ title: 'Học NMLT', date: '2026-12-27', start: '08:00', end: '10:00', location: 'Tòa E' }, 0);
+  assert.match(evReply, /Sora/);
+  assert.match(evReply, /cậu/);
+
+  const delReply = ayaka.examsDeletedReply(2, 'all');
+  assert.match(delReply, /Sora/);
+  assert.match(delReply, /2 lịch thi/);
+});
+
+test('POST /api/chat isolates 7-day AI memories for Sora vs Ayaka while injecting 1-line cross-device context', async () => {
+  const capturedPrompts = [];
+  const { env, syncSecret, seed, readState } = makeInMemoryEnv({}, {
+    AI: {
+      run: async (_model, payload) => {
+        capturedPrompts.push(payload.messages);
+        const sys = payload.messages[0].content;
+        if (sys.includes('Ayaka Sakurai')) {
+          return { response: 'Tớ nghe cậu nói rồi nè, cố lên nha cậu!' };
+        }
+        return { response: 'Em nghe rồi anh, đừng quên nghỉ mắt nha.' };
+      },
+    },
+  });
+  await seed();
+
+  const postChat = (body) => worker.fetch(
+    new Request('https://worker.example/api/chat', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+    env
+  ).then((r) => r.json());
+
+  // 1. Ayaka notes something on phone -> creates shared note + sets handoff from Ayaka
+  const ayakaNote = await postChat({ text: 'note lại mua bút highlight màu xanh', persona: 'ayaka' });
+  assert.equal(ayakaNote.ok, true);
+  assert.equal(ayakaNote.persona, 'ayaka');
+  assert.equal(ayakaNote.mutated, true);
+  assert.match(ayakaNote.reply, /Sora/);
+  assert.equal(ayakaNote.snapshot.notes.length, 1);
+
+  // 2. Sora chats on PC -> sees 1-line cross-device context from Ayaka, does NOT see Ayaka's chat turns
+  const soraChat = await postChat({ text: 'chiều nay trời âm u ghê em ơi', persona: 'sora' });
+  assert.equal(soraChat.ok, true);
+  assert.equal(soraChat.persona, 'sora');
+  assert.match(soraChat.crossContext, /Ayaka trên điện thoại vừa gửi qua/);
+  assert.equal(capturedPrompts.length, 1);
+  assert.match(capturedPrompts[0][0].content, /Ayaka trên điện thoại vừa gửi qua/);
+  assert.equal(
+    capturedPrompts[0].some((m) => m.role !== 'system' && m.content.includes('mua bút highlight')),
+    false,
+    'Sora chat history must remain strictly separate from Ayaka chat history'
+  );
+
+  // 3. Sora adds a task on PC -> flips cross-device handoff to Sora
+  const soraTask = await postChat({ text: 'Sora nhắc anh nộp lab 5 thứ 6', persona: 'sora' });
+  assert.equal(soraTask.mutated, true);
+
+  // 4. Ayaka chats on phone -> sees 1-line cross-device context from Sora, keeps her own separate history
+  const ayakaChat = await postChat({ text: 'trời hôm nay mát ghê cậu nhỉ', persona: 'ayaka' });
+  assert.equal(ayakaChat.ok, true);
+  assert.match(ayakaChat.crossContext, /Sora ở bàn máy tính vừa cập nhật/);
+  assert.equal(capturedPrompts.length, 2);
+  assert.match(capturedPrompts[1][0].content, /Sora ở bàn máy tính vừa cập nhật/);
+  assert.equal(
+    capturedPrompts[1].some((m) => m.role !== 'system' && m.content.includes('trời âm u ghê')),
+    false,
+    'Ayaka chat history must never mix with Sora chat turns'
+  );
+
+  const persisted = await readState();
+  assert.equal(persisted.chatMemory.length, 4);
+  assert.equal(persisted.ayakaChatMemory.length, 4);
+  assert.equal(persisted.notes.length, 1);
+  assert.equal(persisted.tasks.length, 1);
+});
+
+test('POST /api/photo returns numbered items (1, 2, 3...) and supports multi-field chat edits, partial single-item removal, and direct card edits', async () => {
+  const { env, syncSecret, seed, readState } = makeInMemoryEnv({
+    subjects: [{ id: 'sub-ma', name: 'Giải tích', code: 'MA006', links: [] }],
+  }, {
+    AI: {
+      run: async () => ({
+        response: JSON.stringify({
+          exams: [
+            { title: 'Giải tích', subjectCode: 'MA006', date: '2027-01-08', start: '09:30', end: '11:00', location: 'B1.08' },
+          ],
+          tasks: [
+            { text: 'Làm bài tập chương 3', subjectCode: 'MA006', dueDate: '2026-12-28', diff: 3 },
+          ],
+          notes: [
+            { text: 'Công thức tích phân $\\int_0^1 x^2 dx = \\frac{1}{3}$' },
+          ],
+        }),
+      }),
+    },
+  });
+  await seed();
+
+  const fakeImg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]).toString('base64')}`;
+
+  // 1. Scan photo via POST /api/photo
+  const scanRes = await worker.fetch(
+    new Request('https://worker.example/api/photo', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ imageDataUrl: fakeImg, caption: 'lịch thi và bài tập', persona: 'ayaka' }),
+    }),
+    env
+  );
+  assert.equal(scanRes.status, 200);
+  const scanJson = await scanRes.json();
+  assert.equal(scanJson.ok, true);
+  assert.equal(scanJson.batch.items.length, 3);
+  assert.deepEqual(scanJson.batch.items.map((i) => [i.index, i.kind]), [
+    [1, 'event'],
+    [2, 'task'],
+    [3, 'note'],
+  ]);
+  assert.match(scanJson.reply, /1\./);
+  assert.match(scanJson.reply, /2\./);
+  assert.match(scanJson.reply, /3\./);
+  assert.match(scanJson.reply, /Sora/);
+
+  const postChat = (text) => worker.fetch(
+    new Request('https://worker.example/api/chat', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ text, persona: 'ayaka' }),
+    }),
+    env
+  ).then((r) => r.json());
+
+  // 2. Multi-field edit on event #1 in ONE sentence (date + time range + room!)
+  const editEv = await postChat('sửa mục 1 ngày 12/01 từ 13h30 đến 15h30 phòng B2.05');
+  assert.equal(editEv.mutated, true);
+  let state = await readState();
+  assert.equal(state.events[0].date, '2027-01-12');
+  assert.equal(state.events[0].start, '13:30');
+  assert.equal(state.events[0].end, '15:30');
+  assert.equal(state.events[0].location, 'B2.05');
+
+  // 3. Multi-field edit on task #2 (dueDate + diff stars) + note #3 edit in ONE multi-clause sentence!
+  const editMulti = await postChat('sửa mục 2 hạn 30/12 độ khó 5 sao; sửa mục 3 thành Nộp file PDF đặt tên MSSV');
+  assert.equal(editMulti.mutated, true);
+  state = await readState();
+  assert.equal(state.tasks[0].dueDate, '2026-12-30');
+  assert.equal(state.tasks[0].diff, 5);
+  assert.equal(state.notes[0].text, 'Nộp file PDF đặt tên MSSV');
+
+  // 4. Remove ONLY item #2 by ordinal (items #1 and #3 MUST remain!)
+  const removeTwo = await postChat('bỏ mục 2 đi');
+  assert.equal(removeTwo.mutated, true);
+  state = await readState();
+  assert.equal(state.events.length, 1);
+  assert.equal(state.tasks.length, 0);
+  assert.equal(state.notes.length, 1);
+  assert.equal(state.tombstones.some((t) => t.type === 'tasks'), true);
+
+  // 5. Direct card tap-edit via POST /api/photo/item on note #3
+  const noteId = state.notes[0].id;
+  const tapEdit = await worker.fetch(
+    new Request('https://worker.example/api/photo/item', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        action: 'update',
+        kind: 'note',
+        id: noteId,
+        patch: { text: 'Ghi chú đã chạm sửa trực tiếp' },
+        persona: 'ayaka',
+      }),
+    }),
+    env
+  ).then((r) => r.json());
+  assert.equal(tapEdit.ok, true);
+  state = await readState();
+  assert.equal(state.notes[0].text, 'Ghi chú đã chạm sửa trực tiếp');
+
+  // 6. Direct card tap-delete via POST /api/photo/item on note #3
+  const tapDel = await worker.fetch(
+    new Request('https://worker.example/api/photo/item', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'delete', kind: 'note', id: noteId, persona: 'ayaka' }),
+    }),
+    env
+  ).then((r) => r.json());
+  assert.equal(tapDel.ok, true);
+  state = await readState();
+  assert.equal(state.notes.length, 0);
+  assert.equal(state.events.length, 1);
+});
+
+test('Web Push VAPID + RFC 8291 aes128gcm round-trips cleanly and Cron delivers push with optional Telegram toggle', async () => {
+  const vapid = await generateVapidKeys();
+  const subscriberKeys = await crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveBits']
+  );
+  const uaPublic = new Uint8Array(await crypto.subtle.exportKey('raw', subscriberKeys.publicKey));
+  const authSecret = crypto.getRandomValues(new Uint8Array(16));
+  const subscription = {
+    endpoint: 'https://fcm.googleapis.com/fcm/send/test-device-1',
+    keys: {
+      p256dh: base64UrlEncode(uaPublic),
+      auth: base64UrlEncode(authSecret),
+    },
+  };
+  assert.equal(isValidPushSubscription(subscription), true);
+
+  // 1. Verify RFC 8292 VAPID JWT & RFC 8291 aes128gcm encrypt/decrypt round-trip
+  const authHeader = await buildVapidAuthHeader({
+    endpoint: subscription.endpoint,
+    publicKey: vapid.publicKey,
+    privateKey: vapid.privateKey,
+  });
+  assert.match(authHeader, /^vapid t=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+, k=/);
+
+  const encryptedBody = await encryptWebPushPayload({ title: 'Ayaka', body: 'Sắp tới tiết Giải tích!' }, subscription);
+  const decrypted = JSON.parse(await decryptWebPushPayload(encryptedBody, subscriberKeys.privateKey, uaPublic, authSecret));
+  assert.deepEqual(decrypted, { title: 'Ayaka', body: 'Sắp tới tiết Giải tích!' });
+
+  // 2. End-to-end subscription, prefs toggle (Telegram OFF, Web Push ON), and Cron 30m reminder delivery
+  const pushCalls = [];
+  const telegramCalls = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    const target = String(url);
+    if (target.startsWith('https://fcm.googleapis.com/')) {
+      pushCalls.push({ url: target, headers: options.headers, body: options.body });
+      if (target.includes('expired-device')) return new Response(null, { status: 410 });
+      return new Response(null, { status: 201 });
+    }
+    if (target.includes('api.telegram.org')) {
+      telegramCalls.push(JSON.parse(options.body));
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }
+    throw new Error(`Unexpected fetch: ${target}`);
+  };
+
+  try {
+    const { env, syncSecret, seed, readState } = makeInMemoryEnv({
+      events: [
+        {
+          id: 'ev-8h',
+          title: 'Giải tích',
+          date: '2026-12-27',
+          start: '08:00',
+          end: '10:00',
+          location: 'B2.05',
+          source: 'ics',
+        },
+      ],
+    }, {
+      VAPID_PUBLIC_KEY: vapid.publicKey,
+      VAPID_PRIVATE_KEY: vapid.privateKey,
+    });
+    await seed();
+
+    // Subscribe Android device + an expired stale device
+    const subRes = await worker.fetch(
+      new Request('https://worker.example/api/push/subscribe', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ subscription, deviceLabel: 'iQOO Z11' }),
+      }),
+      env
+    );
+    assert.equal(subRes.status, 200);
+
+    await worker.fetch(
+      new Request('https://worker.example/api/push/subscribe', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          subscription: { ...subscription, endpoint: 'https://fcm.googleapis.com/fcm/send/expired-device' },
+          deviceLabel: 'Old phone',
+        }),
+      }),
+      env
+    );
+
+    // Turn Telegram Bot notifications OFF while keeping Web Push ON
+    const prefRes = await worker.fetch(
+      new Request('https://worker.example/api/push/prefs', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ telegramEnabled: false, webPushEnabled: true }),
+      }),
+      env
+    );
+    assert.equal(prefRes.status, 200);
+
+    // Run Cron at 07:40 (20 mins before 08:00 class) -> fires Web Push ONLY, skips Telegram, prunes 410 device!
+    await testUtils.runScheduled(env, new Date('2026-12-27T07:40:00+07:00'));
+    assert.equal(telegramCalls.length, 0, 'Telegram must stay silent when telegramEnabled is false');
+    assert.equal(pushCalls.length, 2);
+
+    const pushPayload = JSON.parse(await decryptWebPushPayload(
+      pushCalls[0].body,
+      subscriberKeys.privateKey,
+      uaPublic,
+      authSecret
+    ));
+    assert.match(pushPayload.title, /Giải tích/);
+    assert.match(pushPayload.body, /20 phút/);
+    assert.match(pushPayload.body, /cậu/);
+
+    const afterState = await readState();
+    assert.equal(afterState.pushSubscriptions.length, 1, '410 Gone subscription must be auto-pruned');
+    assert.equal(afterState.pushSubscriptions[0].endpoint, subscription.endpoint);
+
+    // Run 05:30 morning digest on next day with BOTH channels ON -> fires both Web Push & Telegram!
+    await worker.fetch(
+      new Request('https://worker.example/api/push/prefs', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ telegramEnabled: true, webPushEnabled: true }),
+      }),
+      env
+    );
+    await testUtils.runScheduled(env, new Date('2026-12-27T05:35:00+07:00'));
+    assert.equal(telegramCalls.length, 1);
+    assert.equal(pushCalls.length, 3);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('Worker serves Mobile PWA routes (/app, /manifest.webmanifest, /sw.js) with strict CSP and offline assets', async () => {
+  const mockAssets = {
+    fetch: async (req) => {
+      const p = new URL(req.url).pathname;
+      const diskPath = `cloud/worker/public${p}`;
+      if (!fs.existsSync(diskPath)) return new Response(null, { status: 404 });
+      return new Response(fs.readFileSync(diskPath), { status: 200 });
+    },
+  };
+
+  const appRes = await worker.fetch(new Request('https://worker.example/app'), { ASSETS: mockAssets });
+  assert.equal(appRes.status, 200);
+  assert.match(appRes.headers.get('content-security-policy'), /script-src 'self'/);
+  const html = await appRes.text();
+  assert.match(html, /manifest\.webmanifest/);
+  assert.match(html, /ayaka-persona\.js/);
+  assert.match(html, /katex\.min\.js/);
+  assert.doesNotMatch(html, /\sonclick=|\sonchange=|\sonsubmit=/i, 'PWA HTML must have zero inline event handlers under strict CSP');
+
+  const manifestRes = await worker.fetch(new Request('https://worker.example/manifest.webmanifest'), { ASSETS: mockAssets });
+  assert.equal(manifestRes.status, 200);
+  assert.match(manifestRes.headers.get('content-type'), /application\/manifest\+json/);
+  const manifest = await manifestRes.json();
+  assert.equal(manifest.start_url, '/app');
+  assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.icons.length, 2);
+
+  const swRes = await worker.fetch(new Request('https://worker.example/sw.js'), { ASSETS: mockAssets });
+  assert.equal(swRes.status, 200);
+  assert.equal(swRes.headers.get('service-worker-allowed'), '/');
+  const swText = await swRes.text();
+  assert.match(swText, /addEventListener\('push'/);
+  assert.match(swText, /addEventListener\('notificationclick'/);
+
+  // Verify Ayaka portrait frames, icons, and offline KaTeX bundle exist
+  for (const rel of [
+    'cloud/worker/public/images/ayaka-selfie.jpg',
+    'cloud/worker/public/images/ayaka-classroom.jpg',
+    'cloud/worker/public/images/ayaka-cat.jpg',
+    'cloud/worker/public/images/ayaka-icon-192.png',
+    'cloud/worker/public/images/ayaka-icon-512.png',
+    'cloud/worker/public/vendor/katex/katex.min.css',
+    'cloud/worker/public/vendor/katex/katex.min.js',
+    'cloud/worker/public/vendor/katex/contrib/auto-render.min.js',
+  ]) {
+    assert.equal(fs.existsSync(rel), true, `Missing PWA asset: ${rel}`);
+  }
+});

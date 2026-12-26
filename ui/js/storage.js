@@ -70,8 +70,7 @@ function comparableCloudRecord(record) {
   return JSON.stringify(copy);
 }
 
-function stampCloudChanges(key, items, type, now) {
-  const previous = readStoredArray(key);
+function stampArrayChanges(previous, items, type, now) {
   const previousById = new Map(previous.filter((item) => item && item.id).map((item) => [item.id, item]));
   const currentIds = new Set();
   items.forEach((item) => {
@@ -98,23 +97,43 @@ function stampCloudChanges(key, items, type, now) {
   localStorage.setItem('ls_cloud_tombstones', JSON.stringify([...latest.values()]));
 }
 
+function stampCloudChanges(key, items, type, now) {
+  stampArrayChanges(readStoredArray(key), items, type, now);
+}
+
+function stampExerciseChanges(bank, now) {
+  let prev = createEmptyExerciseBank();
+  try {
+    prev = normalizeExerciseBank(JSON.parse(localStorage.getItem('ls_exercises') || 'null'));
+  } catch {
+    prev = createEmptyExerciseBank();
+  }
+  stampArrayChanges(prev.chapters, bank.chapters, 'exerciseChapters', now);
+  stampArrayChanges(prev.items, bank.items, 'exerciseItems', now);
+  stampArrayChanges(prev.customSubjects, bank.customSubjects, 'exerciseCustomSubjects', now);
+}
+
 function saveToStorage() {
   try {
     const cloudEnabled = Boolean(localStorage.getItem('ls_telegram_cloud_url'));
     const telegramModule = globalThis.TelegramModule;
     const cloudSyncSuppressed = Boolean(telegramModule && telegramModule.suppressCloudSync);
+    const normalizedExercises = normalizeExerciseBank(State.exercises);
+    State.exercises = normalizedExercises;
     if (cloudEnabled && !cloudSyncSuppressed) {
       const now = Date.now();
       stampCloudChanges('ls_events', State.events, 'events', now);
       stampCloudChanges('ls_tasks', State.tasks, 'tasks', now);
       stampCloudChanges('ls_subjects', State.subjects, 'subjects', now);
+      stampCloudChanges('ls_notes', Array.isArray(State.notes) ? State.notes : [], 'notes', now);
+      stampExerciseChanges(normalizedExercises, now);
       localStorage.setItem('ls_cloud_dirty', '1');
     }
     localStorage.setItem('ls_events', JSON.stringify(State.events));
     localStorage.setItem('ls_tasks', JSON.stringify(State.tasks));
     localStorage.setItem('ls_notes', JSON.stringify(State.notes));
     localStorage.setItem('ls_subjects', JSON.stringify(State.subjects));
-    localStorage.setItem('ls_exercises', JSON.stringify(normalizeExerciseBank(State.exercises)));
+    localStorage.setItem('ls_exercises', JSON.stringify(normalizedExercises));
     if (cloudEnabled && !cloudSyncSuppressed && telegramModule && typeof telegramModule.scheduleCloudSync === 'function') {
       telegramModule.scheduleCloudSync();
     }
@@ -177,7 +196,7 @@ const StorageBackup = {
   exportJson() {
     const payload = {
       app: 'VeloDesk',
-      version: '2.9.0',
+      version: '3.2.0',
       exportedAt: new Date().toISOString(),
       events: State.events,
       tasks: State.tasks,

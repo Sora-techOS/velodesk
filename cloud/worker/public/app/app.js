@@ -1,0 +1,1980 @@
+'use strict';
+
+(() => {
+  const SYNC_KEY_STORAGE = 'vd_pwa_sync_key';
+  const BASE_URL_STORAGE = 'vd_pwa_base_url';
+  const CACHE_STATE_STORAGE = 'vd_pwa_cached_state';
+  const SCENE_STORAGE = 'vd_ayaka_scene_id';
+  const AUTO_ROTATE_STORAGE = 'vd_ayaka_auto_rotate';
+  const REFRESH_MS = 15000;
+  const AUTO_ROTATE_MS = 40000;
+
+  const KATEX_DELIMITERS = [
+    { left: '$$', right: '$$', display: true },
+    { left: '\\[', right: '\\]', display: true },
+    { left: '$', right: '$', display: false },
+    { left: '\\(', right: '\\)', display: false },
+  ];
+
+  const SCENES = [
+    {
+      id: 'selfie',
+      shortLabel: 'Selfie',
+      img: '/images/ayaka-selfie.jpg',
+      hotspots: [
+        { id: 'hs-selfie-window', left: 3, top: 32, width: 22, height: 28, tipPos: 'tip-left', label: '📅 Lịch & Radar thi', action: 'calendar' },
+        { id: 'hs-selfie-face', left: 27, top: 20, width: 44, height: 32, tipPos: 'tip-below', label: '✨ Xoa đầu Ayaka', action: 'pat' },
+        { id: 'hs-selfie-heart', left: 73, top: 18, width: 22, height: 16, tipPos: 'tip-right', label: '♡ Thả tim', action: 'poke' },
+        { id: 'hs-selfie-thumb', left: 4, top: 62, width: 24, height: 11, tipPos: 'tip-left', label: '📐 Kho bài tập KaTeX', action: 'exercises' },
+        { id: 'hs-selfie-shutter', left: 37, top: 61, width: 28, height: 12, tipPos: '', label: '📷 Quét ảnh OCR', action: 'ocr' },
+      ],
+    },
+    {
+      id: 'classroom',
+      shortLabel: 'Cửa sổ',
+      img: '/images/ayaka-classroom.jpg',
+      hotspots: [
+        { id: 'hs-cls-sky', left: 2, top: 40, width: 24, height: 28, tipPos: 'tip-left', label: '✨ Gợi ý giờ trống', action: 'freeSlots' },
+        { id: 'hs-cls-hair', left: 16, top: 14, width: 58, height: 20, tipPos: 'tip-below', label: '✨ Xoa đầu Ayaka', action: 'pat' },
+        { id: 'hs-cls-face', left: 24, top: 35, width: 48, height: 22, tipPos: '', label: '💬 Nhắn Ayaka', action: 'talk' },
+        { id: 'hs-cls-blazer', left: 34, top: 59, width: 46, height: 15, tipPos: '', label: '✅ Việc & Ghi chú', action: 'tasks' },
+      ],
+    },
+    {
+      id: 'cat',
+      shortLabel: 'Mèo trắng',
+      img: '/images/ayaka-cat.jpg',
+      hotspots: [
+        { id: 'hs-cat-pet', left: 4, top: 34, width: 44, height: 36, tipPos: 'tip-left', label: '🐾 Vuốt mèo · Việc & Note', action: 'cat' },
+        { id: 'hs-cat-ayaka', left: 48, top: 16, width: 46, height: 28, tipPos: 'tip-right', label: '💬 Trò chuyện cùng Ayaka', action: 'talk' },
+        { id: 'hs-cat-crest', left: 54, top: 48, width: 40, height: 22, tipPos: 'tip-right', label: '📐 Kho bài tập KaTeX', action: 'exercises' },
+        { id: 'hs-cat-top', left: 4, top: 16, width: 34, height: 14, tipPos: 'tip-left', label: '🎯 Radar kỳ thi', action: 'calendar' },
+      ],
+    },
+  ];
+
+  const App = {
+    syncKey: '',
+    baseUrl: '',
+    state: {
+      events: [],
+      tasks: [],
+      subjects: [],
+      notes: [],
+      exercises: { chapters: [], items: [], customSubjects: [] },
+      tombstones: [],
+      chatMemory: [],
+      lastPhotoBatch: null,
+      crossContext: '',
+      notificationPrefs: { webPushEnabled: true, telegramEnabled: true },
+      telegramConfigured: false,
+      pushConfigured: false,
+    },
+    activeTab: 'lobby',
+    sceneIndex: 0,
+    autoRotate: true,
+    selectedDate: '',
+    weekOffset: 0,
+    tasksPane: 'tasks',
+    exSubjectId: '',
+    exChapterId: '__all__',
+    exStatusFilter: 'all',
+    exSearch: '',
+    expandedSolutions: new Set(),
+    editingOcrItemId: '',
+    pendingPhotoDataUrl: '',
+    drawerOpen: false,
+    sendingChat: false,
+    deferredInstallPrompt: null,
+    bubbleActionKind: '',
+    bubbleTimer: null,
+    pulseTimer: null,
+    rotateTimer: null,
+    refreshTimer: null,
+    syncDebounceTimer: null,
+    toastTimer: null,
+    activeMathTarget: 'ex-prompt',
+    swRegistration: null,
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function uid() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+
+  function fmtDate(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function displayDate(dateStr) {
+    if (globalThis.AyakaPersona) return globalThis.AyakaPersona.formatDisplayDate(dateStr);
+    const m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : dateStr;
+  }
+
+  function showToast(msg, durationMs = 2800) {
+    const el = $('toast');
+    if (!el || !msg) return;
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(App.toastTimer);
+    App.toastTimer = setTimeout(() => { el.hidden = true; }, durationMs);
+  }
+
+  function setSyncDot(status) {
+    const dot = $('sync-dot');
+    if (!dot) return;
+    dot.classList.remove('syncing', 'offline');
+    if (status === 'syncing') dot.classList.add('syncing');
+    else if (status === 'offline') dot.classList.add('offline');
+  }
+
+  function renderMathInto(el, rawText) {
+    if (!el) return;
+    el.textContent = rawText == null ? '' : String(rawText);
+    if (typeof window.renderMathInElement === 'function') {
+      try {
+        window.renderMathInElement(el, {
+          delimiters: KATEX_DELIMITERS,
+          throwOnError: false,
+          strict: false,
+          trust: false,
+        });
+      } catch (_e) {}
+    }
+  }
+
+  function getApiBase() {
+    if (App.baseUrl) return App.baseUrl.replace(/\/+$/, '');
+    return window.location.origin;
+  }
+
+  async function apiRequest(path, options = {}, keyOverride = '', baseOverride = '') {
+    const base = (baseOverride || getApiBase()).replace(/\/+$/, '');
+    const key = keyOverride || App.syncKey;
+    const headers = {
+      authorization: `Bearer ${key}`,
+      ...(options.body && !(options.body instanceof FormData) ? { 'content-type': 'application/json' } : {}),
+      ...(options.headers || {}),
+    };
+    const res = await fetch(`${base}${path}`, {
+      method: options.method || 'GET',
+      cache: 'no-store',
+      headers,
+      body: options.body
+        ? (options.body instanceof FormData ? options.body : JSON.stringify(options.body))
+        : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Lỗi kết nối (${res.status})`);
+    }
+    return data;
+  }
+
+  function saveCachedState() {
+    try {
+      localStorage.setItem(CACHE_STATE_STORAGE, JSON.stringify(App.state));
+    } catch (_e) {}
+  }
+
+  function loadCachedState() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(CACHE_STATE_STORAGE) || 'null');
+      if (parsed && typeof parsed === 'object') {
+        applySnapshot(parsed, { persistCache: false });
+      }
+    } catch (_e) {}
+  }
+
+  function applySnapshot(snap, { persistCache = true } = {}) {
+    if (!snap || typeof snap !== 'object') return;
+    if (Array.isArray(snap.events)) App.state.events = snap.events;
+    if (Array.isArray(snap.tasks)) App.state.tasks = snap.tasks;
+    if (Array.isArray(snap.subjects)) App.state.subjects = snap.subjects;
+    if (Array.isArray(snap.notes)) App.state.notes = snap.notes;
+    if (snap.exercises && typeof snap.exercises === 'object') {
+      App.state.exercises = {
+        chapters: Array.isArray(snap.exercises.chapters) ? snap.exercises.chapters : [],
+        items: Array.isArray(snap.exercises.items) ? snap.exercises.items : [],
+        customSubjects: Array.isArray(snap.exercises.customSubjects) ? snap.exercises.customSubjects : [],
+      };
+    }
+    if (Array.isArray(snap.tombstones)) App.state.tombstones = snap.tombstones;
+    if (Array.isArray(snap.chatMemory)) App.state.chatMemory = snap.chatMemory;
+    if ('lastPhotoBatch' in snap) App.state.lastPhotoBatch = snap.lastPhotoBatch || null;
+    if (typeof snap.crossContext === 'string') App.state.crossContext = snap.crossContext;
+    if (snap.notificationPrefs) App.state.notificationPrefs = snap.notificationPrefs;
+    if (typeof snap.telegramConfigured === 'boolean') App.state.telegramConfigured = snap.telegramConfigured;
+    if (typeof snap.pushConfigured === 'boolean') App.state.pushConfigured = snap.pushConfigured;
+    if (persistCache) saveCachedState();
+    renderAll();
+  }
+
+  function addTombstone(type, id) {
+    if (!Array.isArray(App.state.tombstones)) App.state.tombstones = [];
+    App.state.tombstones.push({ type, id, updatedAt: Date.now() });
+  }
+
+  async function pullState(silent = true) {
+    if (!App.syncKey) return;
+    setSyncDot('syncing');
+    try {
+      const data = await apiRequest('/api/state?persona=ayaka');
+      applySnapshot(data);
+      setSyncDot('ok');
+      if (!silent) showToast('Đã đồng bộ dữ liệu mới nhất ✨');
+    } catch (err) {
+      setSyncDot('offline');
+      if (!silent) showToast(err.message || 'Chưa đồng bộ được, kiểm tra mạng nha.');
+    }
+  }
+
+  function schedulePushSync() {
+    saveCachedState();
+    renderAll();
+    clearTimeout(App.syncDebounceTimer);
+    App.syncDebounceTimer = setTimeout(() => { pushSync(); }, 450);
+  }
+
+  async function pushSync() {
+    if (!App.syncKey) return;
+    setSyncDot('syncing');
+    try {
+      const res = await apiRequest('/api/sync', {
+        method: 'POST',
+        body: {
+          source: 'mobile',
+          events: App.state.events,
+          tasks: App.state.tasks,
+          subjects: App.state.subjects,
+          notes: App.state.notes,
+          exercises: App.state.exercises,
+          tombstones: App.state.tombstones,
+        },
+      });
+      if (res && res.snapshot) applySnapshot(res.snapshot);
+      setSyncDot('ok');
+    } catch (_e) {
+      setSyncDot('offline');
+    }
+  }
+
+  function isEventOnDate(ev, targetDate) {
+    if (!ev || !ev.date) return false;
+    if (ev.until && targetDate > ev.until) return false;
+    if (ev.date === targetDate) return true;
+    if (!ev.recur || ev.recur === 'none') return false;
+    const s = new Date(`${ev.date}T00:00:00Z`);
+    const t = new Date(`${targetDate}T00:00:00Z`);
+    if (!Number.isFinite(s.getTime()) || t < s) return false;
+    const interval = Math.max(1, Number(ev.interval) || 1);
+    const diffDays = Math.floor((t - s) / 86400000);
+    if (ev.recur === 'daily') return diffDays % interval === 0;
+    if (ev.recur === 'weekly') return s.getUTCDay() === t.getUTCDay() && Math.floor(diffDays / 7) % interval === 0;
+    if (ev.recur === 'monthly') {
+      const mDiff = (t.getUTCFullYear() - s.getUTCFullYear()) * 12 + (t.getUTCMonth() - s.getUTCMonth());
+      return s.getUTCDate() === t.getUTCDate() && mDiff % interval === 0;
+    }
+    if (ev.recur === 'yearly') return s.getUTCDate() === t.getUTCDate() && s.getUTCMonth() === t.getUTCMonth();
+    return false;
+  }
+
+  function getEventsForDate(dateStr) {
+    return (App.state.events || [])
+      .filter((ev) => isEventOnDate(ev, dateStr))
+      .sort((a, b) => (a.allDay ? -1 : b.allDay ? 1 : String(a.start || '').localeCompare(String(b.start || ''))));
+  }
+
+  /* ---------- Navigation & Sheets ---------- */
+  function switchTab(tab) {
+    App.activeTab = tab;
+    document.querySelectorAll('.tab-view').forEach((el) => {
+      el.classList.toggle('active', el.id === `tab-${tab}`);
+    });
+    document.querySelectorAll('.nav-btn[data-tab]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === tab);
+    });
+    if (tab !== 'lobby') toggleDrawer(false);
+    renderAll();
+  }
+
+  function openSheet(id) {
+    const el = $(id);
+    if (el) el.hidden = false;
+  }
+
+  function closeSheet(id) {
+    const el = $(id);
+    if (el) el.hidden = true;
+  }
+
+  /* ---------- TAB 1: AYAKA LOBBY ---------- */
+  function applyScene(index, { persist = true } = {}) {
+    const len = SCENES.length;
+    App.sceneIndex = ((Number(index) || 0) % len + len) % len;
+    const scene = SCENES[App.sceneIndex];
+    if (persist) {
+      try { localStorage.setItem(SCENE_STORAGE, scene.id); } catch (_e) {}
+    }
+    const lobby = $('tab-lobby');
+    if (lobby) lobby.dataset.scene = scene.id;
+    const img = $('ayaka-scene-img');
+    if (img) img.src = scene.img;
+    const lbl = $('scene-label');
+    if (lbl) lbl.textContent = `${App.sceneIndex + 1}/${len} · ${scene.shortLabel}`;
+    renderHotspots(scene);
+  }
+
+  function renderHotspots(scene) {
+    const host = $('ayaka-hotspots');
+    if (!host) return;
+    host.textContent = '';
+    for (const hs of scene.hotspots) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `vn-hotspot${hs.tipPos ? ` ${hs.tipPos}` : ''}`;
+      btn.style.left = `${hs.left}%`;
+      btn.style.top = `${hs.top}%`;
+      btn.style.width = `${hs.width}%`;
+      btn.style.height = `${hs.height}%`;
+      btn.setAttribute('aria-label', hs.label);
+
+      const beacon = document.createElement('span');
+      beacon.className = 'hs-beacon';
+      beacon.setAttribute('aria-hidden', 'true');
+      const tip = document.createElement('span');
+      tip.className = 'hs-tip';
+      tip.textContent = hs.label;
+      btn.append(beacon, tip);
+      btn.addEventListener('click', () => handleHotspot(hs.action));
+      host.appendChild(btn);
+    }
+  }
+
+  function triggerMotion(kind = 'talk') {
+    const wrap = $('ayaka-portrait-wrap');
+    if (!wrap) return;
+    wrap.classList.remove('vn-react-talk', 'vn-react-blush');
+    void wrap.offsetWidth;
+    wrap.classList.add(kind === 'blush' ? 'vn-react-blush' : 'vn-react-talk');
+    setTimeout(() => wrap.classList.remove('vn-react-talk', 'vn-react-blush'), 760);
+  }
+
+  function showBubble(rawText, { mood = 'calm', durationMs = 9500 } = {}) {
+    const bubble = $('ayaka-bubble');
+    const textEl = $('ayaka-bubble-text');
+    const actionBtn = $('ayaka-bubble-action');
+    if (!bubble || !textEl) return;
+
+    const clean = String(rawText || '').trim();
+    if (!clean) return;
+    let display = clean;
+    let actionKind = '';
+    if (clean.length > 210 || clean.split('\n').length > 4) {
+      const compact = clean.split('\n').filter(Boolean).slice(0, 4).join('\n');
+      display = compact.length > 210 ? `${compact.slice(0, 207)}…` : compact;
+      actionKind = /radar|kỳ thi|lịch/i.test(clean) ? 'calendar' : 'drawer';
+    }
+    textEl.textContent = display;
+    bubble.dataset.mood = mood || 'calm';
+    bubble.hidden = false;
+    App.bubbleActionKind = actionKind;
+    if (actionBtn) {
+      if (actionKind === 'calendar') {
+        actionBtn.textContent = '📅 Mở Lịch xem đủ →';
+        actionBtn.hidden = false;
+      } else if (actionKind === 'drawer') {
+        actionBtn.textContent = '💬 Xem đầy đủ trong đoạn chat';
+        actionBtn.hidden = false;
+      } else {
+        actionBtn.hidden = true;
+      }
+    }
+    clearTimeout(App.bubbleTimer);
+    if (durationMs > 0) {
+      App.bubbleTimer = setTimeout(() => { bubble.hidden = true; }, durationMs);
+    }
+  }
+
+  function triggerHotspotPulse(ms = 3600) {
+    const lobby = $('tab-lobby');
+    if (!lobby) return;
+    lobby.classList.add('vision-pulse');
+    clearTimeout(App.pulseTimer);
+    App.pulseTimer = setTimeout(() => lobby.classList.remove('vision-pulse'), ms);
+  }
+
+  function handleHotspot(action) {
+    const persona = globalThis.AyakaPersona;
+    if (action === 'calendar') { switchTab('calendar'); return; }
+    if (action === 'tasks') { switchTab('tasks'); return; }
+    if (action === 'exercises') { switchTab('exercises'); return; }
+    if (action === 'ocr') { openOcrSheet(); return; }
+    if (action === 'freeSlots') { sendChat('Hôm nay rảnh lúc nào?'); return; }
+    if (action === 'pat') {
+      triggerMotion('blush');
+      showBubble(persona ? persona.lobbyPatLine(Date.now()) : 'Hì hì, ấm quá trời luôn!', { mood: 'blush' });
+      return;
+    }
+    if (action === 'poke') {
+      triggerMotion('blush');
+      showBubble(persona ? persona.lobbyPokeLine(Date.now()) : 'Thả tim lại cho cậu nè ♡', { mood: 'blush' });
+      return;
+    }
+    if (action === 'cat') {
+      triggerMotion('talk');
+      showBubble(persona ? persona.lobbyCatLine(Date.now()) : 'Bé mèo hiền lắm luôn á!', { mood: 'happy' });
+      setTimeout(() => switchTab('tasks'), 900);
+      return;
+    }
+    triggerMotion('talk');
+    showBubble(persona ? persona.chatReply('greeting', Date.now()) : 'Ayaka nghe đây cậu!', { mood: 'happy' });
+    const inp = $('lobby-chat-input');
+    if (inp) inp.focus();
+  }
+
+  function toggleDrawer(force) {
+    App.drawerOpen = typeof force === 'boolean' ? force : !App.drawerOpen;
+    const drawer = $('chat-drawer');
+    if (drawer) drawer.hidden = !App.drawerOpen;
+    if (App.drawerOpen) {
+      renderChatHistory();
+      renderDrawerBatch();
+    }
+  }
+
+  function renderLobbyHud() {
+    const now = new Date();
+    const dows = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+    const clock = $('hud-clock');
+    const dateEl = $('hud-date');
+    if (clock) clock.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    if (dateEl) dateEl.textContent = `${dows[now.getDay()]}, ${now.getDate()}/${now.getMonth() + 1}`;
+
+    const todayStr = fmtDate(now);
+    const todayEvs = getEventsForDate(todayStr);
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    const nextEv = todayEvs.find((ev) => {
+      if (ev.allDay) return true;
+      const parts = String(ev.end || '').split(':').map(Number);
+      return parts.length === 2 && (parts[0] * 60 + parts[1]) >= nowMins;
+    });
+    const exams = globalThis.SoraNaturalLanguage
+      ? globalThis.SoraNaturalLanguage.collectUpcomingExams(App.state.events || [], todayStr)
+      : [];
+
+    const nextPill = $('hud-next-pill');
+    if (nextPill) {
+      if (nextEv) {
+        const timeStr = nextEv.allDay ? '☀️ Cả ngày' : nextEv.start;
+        nextPill.textContent = `${timeStr} · ${nextEv.title}${nextEv.location ? ` (${nextEv.location})` : ''}`;
+      } else if (exams.length) {
+        const ex = exams[0];
+        const left = ex.daysLeft <= 0 ? 'Hôm nay!' : ex.daysLeft === 1 ? 'Ngày mai' : `Còn ${ex.daysLeft} ngày`;
+        nextPill.textContent = `🎯 ${ex.title} — ${left}`;
+      } else {
+        const pending = (App.state.tasks || []).filter((t) => !t.done).length;
+        nextPill.textContent = pending ? `Hôm nay trống lịch · ${pending} việc chờ` : 'Hôm nay nhẹ nhàng ✨';
+      }
+    }
+
+    const crossPill = $('hud-cross-pill');
+    if (crossPill) {
+      if (App.state.crossContext) {
+        crossPill.textContent = `💌 ${App.state.crossContext}`;
+        crossPill.hidden = false;
+      } else {
+        crossPill.hidden = true;
+      }
+    }
+  }
+
+  function renderChatHistory() {
+    const list = $('chat-history-list');
+    if (!list) return;
+    list.textContent = '';
+    const turns = (App.state.chatMemory || []).slice(-20);
+    if (!turns.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-box';
+      empty.textContent = 'Chưa có tin nhắn nào — thử hỏi Ayaka “Hôm nay có gì?”, ghi chú nhanh hoặc chụp ảnh gửi tớ nha!';
+      list.appendChild(empty);
+      return;
+    }
+    for (const turn of turns) {
+      const div = document.createElement('div');
+      div.className = `chat-msg ${turn.role === 'user' ? 'user' : 'assistant'}`;
+      const who = document.createElement('span');
+      who.className = 'chat-msg-who';
+      who.textContent = turn.role === 'user' ? 'Cậu' : 'Ayaka';
+      const body = document.createElement('div');
+      body.textContent = turn.text;
+      div.append(who, body);
+      list.appendChild(div);
+    }
+    list.scrollTop = list.scrollHeight;
+  }
+
+  async function sendChat(rawText) {
+    const text = String(rawText || '').trim();
+    if (!text || App.sendingChat) return;
+    App.sendingChat = true;
+    const inp = $('lobby-chat-input');
+    const btn = $('lobby-chat-send');
+    if (inp) inp.disabled = true;
+    if (btn) btn.disabled = true;
+
+    try {
+      const res = await apiRequest('/api/chat', {
+        method: 'POST',
+        body: { text, persona: 'ayaka' },
+      });
+      if (res && res.ok) {
+        if (Array.isArray(res.chatMemory)) App.state.chatMemory = res.chatMemory;
+        if (res.snapshot) applySnapshot(res.snapshot);
+        else {
+          if ('batch' in res) App.state.lastPhotoBatch = res.batch || null;
+          if (typeof res.crossContext === 'string') App.state.crossContext = res.crossContext;
+          saveCachedState();
+          renderAll();
+        }
+        const mood = res.mood || 'calm';
+        triggerMotion(mood === 'blush' ? 'blush' : 'talk');
+        showBubble(res.reply, { mood });
+      }
+    } catch (err) {
+      showBubble(err.message || 'Ối, mạng hơi chập chờn rồi cậu thử gửi lại nha.', { mood: 'warn' });
+    } finally {
+      App.sendingChat = false;
+      if (inp) {
+        inp.disabled = false;
+        inp.value = '';
+      }
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  /* ---------- OCR SHEET & EDITABLE NUMBERED CARDS ---------- */
+  function openOcrSheet() {
+    openSheet('ocr-sheet');
+    renderOcrCards();
+  }
+
+  function compressImageFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Không đọc được ảnh.'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Định dạng ảnh không hỗ trợ.'));
+        img.onload = () => {
+          const maxSide = 1600;
+          let { width, height } = img;
+          if (width > maxSide || height > maxSide) {
+            const scale = maxSide / Math.max(width, height);
+            width = Math.round(width * scale);
+            height = Math.round(height * scale);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', 0.85));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handlePickedFile(file) {
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file);
+      App.pendingPhotoDataUrl = dataUrl;
+      $('ocr-preview-img').src = dataUrl;
+      $('ocr-preview-wrap').hidden = false;
+      $('ocr-status').hidden = true;
+    } catch (err) {
+      showToast(err.message || 'Không mở được ảnh này.');
+    }
+  }
+
+  async function submitOcrPhoto() {
+    if (!App.pendingPhotoDataUrl) return;
+    const scanBtn = $('ocr-scan-btn');
+    const status = $('ocr-status');
+    scanBtn.disabled = true;
+    status.textContent = '✨ Ayaka đang đọc ảnh cho cậu, đợi xíu nha...';
+    status.hidden = false;
+
+    try {
+      const caption = ($('ocr-caption-input').value || '').trim();
+      const res = await apiRequest('/api/photo', {
+        method: 'POST',
+        body: {
+          imageDataUrl: App.pendingPhotoDataUrl,
+          caption,
+          persona: 'ayaka',
+        },
+      });
+      if (res.snapshot) applySnapshot(res.snapshot);
+      if (Array.isArray(res.chatMemory)) App.state.chatMemory = res.chatMemory;
+      if ('batch' in res) App.state.lastPhotoBatch = res.batch || null;
+      saveCachedState();
+      status.textContent = res.reply || 'Đã quét xong!';
+      App.pendingPhotoDataUrl = '';
+      $('ocr-preview-wrap').hidden = true;
+      $('ocr-caption-input').value = '';
+      renderOcrCards();
+      renderDrawerBatch();
+      renderChatHistory();
+      showBubble(res.reply, { mood: res.mood || 'happy' });
+      triggerMotion('talk');
+    } catch (err) {
+      status.textContent = err.message || 'Chưa quét được ảnh, cậu thử lại nha.';
+    } finally {
+      scanBtn.disabled = false;
+    }
+  }
+
+  function buildOcrCardsDom(container) {
+    container.textContent = '';
+    const batch = App.state.lastPhotoBatch;
+    if (!batch || !Array.isArray(batch.items) || !batch.items.length) return false;
+
+    for (const item of batch.items) {
+      const rec = item.record || {};
+      const card = document.createElement('div');
+      card.className = 'ocr-card';
+
+      const head = document.createElement('div');
+      head.className = 'ocr-card-head';
+      const badge = document.createElement('span');
+      badge.className = 'ocr-num-badge';
+      const kindLabel = item.kind === 'event'
+        ? (rec.category === 'exam' ? '🎯 Lịch thi' : '📅 Lịch')
+        : item.kind === 'task' ? '📌 Bài tập' : '📝 Ghi chú';
+      badge.textContent = `#${item.index} · ${kindLabel}`;
+
+      const tools = document.createElement('div');
+      tools.style.display = 'flex';
+      tools.style.gap = '6px';
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'mini-btn';
+      editBtn.textContent = App.editingOcrItemId === item.id ? 'Đóng' : '✏️ Sửa';
+      editBtn.addEventListener('click', () => {
+        App.editingOcrItemId = App.editingOcrItemId === item.id ? '' : item.id;
+        renderOcrCards();
+        renderDrawerBatch();
+      });
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'mini-btn danger';
+      delBtn.textContent = '🗑 Bỏ';
+      delBtn.addEventListener('click', () => mutateOcrItem('delete', item, {}));
+      tools.append(editBtn, delBtn);
+      head.append(badge, tools);
+
+      const summary = document.createElement('div');
+      summary.className = 'ocr-card-summary';
+      if (item.kind === 'event') {
+        const loc = rec.location ? ` · 📍 ${rec.location}` : '';
+        summary.textContent = `${rec.title || ''}\n${displayDate(rec.date)} · ${rec.start || ''}–${rec.end || ''}${loc}`;
+      } else if (item.kind === 'task') {
+        const due = rec.dueDate ? ` · hạn ${displayDate(rec.dueDate)}` : '';
+        const stars = rec.diff > 0 ? ` · ${'★'.repeat(Math.min(5, rec.diff))}` : '';
+        summary.textContent = `${rec.text || ''}${due}${stars}`;
+      } else {
+        renderMathInto(summary, rec.text || '');
+      }
+      card.append(head, summary);
+
+      if (App.editingOcrItemId === item.id) {
+        const form = document.createElement('form');
+        form.className = 'ocr-card-edit';
+        form.autocomplete = 'off';
+
+        if (item.kind === 'event') {
+          const tIn = document.createElement('input');
+          tIn.type = 'text'; tIn.value = rec.title || ''; tIn.placeholder = 'Tên môn / lịch';
+          const dIn = document.createElement('input');
+          dIn.type = 'date'; dIn.value = rec.date || '';
+          const row = document.createElement('div');
+          row.className = 'two-col';
+          const sIn = document.createElement('input'); sIn.type = 'time'; sIn.value = rec.start || '08:00';
+          const eIn = document.createElement('input'); eIn.type = 'time'; eIn.value = rec.end || '10:00';
+          row.append(sIn, eIn);
+          const locIn = document.createElement('input');
+          locIn.type = 'text'; locIn.value = rec.location || ''; locIn.placeholder = 'Phòng / Địa điểm';
+          const save = document.createElement('button');
+          save.type = 'submit'; save.className = 'btn-primary btn-sm'; save.textContent = 'Lưu mục này';
+          form.append(tIn, dIn, row, locIn, save);
+          form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            mutateOcrItem('update', item, {
+              title: tIn.value.trim(),
+              date: dIn.value,
+              start: sIn.value,
+              end: eIn.value,
+              location: locIn.value.trim(),
+            });
+          });
+        } else if (item.kind === 'task') {
+          const txtIn = document.createElement('input');
+          txtIn.type = 'text'; txtIn.value = rec.text || ''; txtIn.placeholder = 'Nội dung bài tập';
+          const row = document.createElement('div');
+          row.className = 'two-col';
+          const dueIn = document.createElement('input'); dueIn.type = 'date'; dueIn.value = rec.dueDate || '';
+          const diffIn = document.createElement('select');
+          for (let d = 1; d <= 5; d += 1) {
+            const opt = document.createElement('option');
+            opt.value = String(d);
+            opt.textContent = `${'★'.repeat(d)} (${d}/5)`;
+            if (Number(rec.diff) === d) opt.selected = true;
+            diffIn.appendChild(opt);
+          }
+          row.append(dueIn, diffIn);
+          const save = document.createElement('button');
+          save.type = 'submit'; save.className = 'btn-primary btn-sm'; save.textContent = 'Lưu mục này';
+          form.append(txtIn, row, save);
+          form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            mutateOcrItem('update', item, {
+              text: txtIn.value.trim(),
+              dueDate: dueIn.value,
+              diff: Number(diffIn.value),
+            });
+          });
+        } else {
+          const noteIn = document.createElement('textarea');
+          noteIn.rows = 3; noteIn.value = rec.text || ''; noteIn.placeholder = 'Nội dung ghi chú';
+          const save = document.createElement('button');
+          save.type = 'submit'; save.className = 'btn-primary btn-sm'; save.textContent = 'Lưu ghi chú';
+          form.append(noteIn, save);
+          form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            mutateOcrItem('update', item, { text: noteIn.value.trim() });
+          });
+        }
+        card.appendChild(form);
+      }
+
+      container.appendChild(card);
+    }
+    return true;
+  }
+
+  function renderOcrCards() {
+    const sec = $('ocr-results-section');
+    const list = $('ocr-cards-list');
+    if (!sec || !list) return;
+    const has = buildOcrCardsDom(list);
+    sec.hidden = !has;
+  }
+
+  function renderDrawerBatch() {
+    const host = $('drawer-batch-host');
+    if (!host) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'ocr-cards-list';
+    const has = buildOcrCardsDom(wrap);
+    host.textContent = '';
+    if (!has) {
+      host.hidden = true;
+      return;
+    }
+    const title = document.createElement('div');
+    title.className = 'tier-label';
+    title.style.marginBottom = '6px';
+    title.textContent = '📷 Kết quả vừa quét (chạm sửa hoặc nhắn theo số)';
+    host.append(title, wrap);
+    host.hidden = false;
+  }
+
+  async function mutateOcrItem(action, item, patch) {
+    try {
+      const res = await apiRequest('/api/photo/item', {
+        method: 'POST',
+        body: { action, kind: item.kind, id: item.id, patch, persona: 'ayaka' },
+      });
+      App.editingOcrItemId = '';
+      if (res.snapshot) applySnapshot(res.snapshot);
+      if ('batch' in res) App.state.lastPhotoBatch = res.batch || null;
+      saveCachedState();
+      renderOcrCards();
+      renderDrawerBatch();
+      if (res.reply) {
+        const st = $('ocr-status');
+        if (st) { st.textContent = res.reply; st.hidden = false; }
+        showToast(action === 'delete' ? `Đã bỏ mục #${item.index}` : `Đã cập nhật mục #${item.index} ✨`);
+      }
+    } catch (err) {
+      showToast(err.message || 'Không sửa được mục này.');
+    }
+  }
+
+  /* ---------- TAB 2: CALENDAR & EXAM RADAR ---------- */
+  function getWeekStart(offsetWeeks = 0) {
+    const now = new Date();
+    const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7) + offsetWeeks * 7);
+    return mon;
+  }
+
+  function renderCalendarTab() {
+    const todayStr = fmtDate(new Date());
+    if (!App.selectedDate) App.selectedDate = todayStr;
+
+    // Exam Radar
+    const exams = globalThis.SoraNaturalLanguage
+      ? globalThis.SoraNaturalLanguage.collectUpcomingExams(App.state.events || [], todayStr)
+      : [];
+    $('radar-count').textContent = String(exams.length);
+    const radarList = $('exam-radar-list');
+    radarList.textContent = '';
+    if (!exams.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-box';
+      empty.style.width = '100%';
+      empty.textContent = 'Chưa có lịch thi sắp tới — chụp ảnh lịch thi gửi Ayaka để lên radar nha!';
+      radarList.appendChild(empty);
+    } else {
+      for (const ex of exams.slice(0, 12)) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `radar-card${ex.daysLeft <= 3 ? ' urgent' : ex.daysLeft <= 7 ? ' soon' : ''}`;
+        card.style.textAlign = 'left';
+        const badge = document.createElement('div');
+        badge.className = 'radar-badge';
+        badge.textContent = ex.daysLeft <= 0 ? '🔴 Hôm nay!' : ex.daysLeft === 1 ? '🔴 Ngày mai' : `Còn ${ex.daysLeft} ngày`;
+        const title = document.createElement('div');
+        title.className = 'radar-title';
+        title.textContent = ex.title;
+        const meta = document.createElement('div');
+        meta.className = 'radar-meta';
+        meta.textContent = `${displayDate(ex.date)} · ${ex.start}–${ex.end}${ex.location ? ` · ${ex.location}` : ''}`;
+        card.append(badge, title, meta);
+        card.addEventListener('click', () => openEventEditor(ex));
+        radarList.appendChild(card);
+      }
+    }
+
+    // Week Strip
+    const mon = getWeekStart(App.weekOffset);
+    const sun = new Date(mon);
+    sun.setDate(mon.getDate() + 6);
+    $('cal-range-label').textContent = `${mon.getDate()}/${mon.getMonth() + 1} – ${sun.getDate()}/${sun.getMonth() + 1}/${sun.getFullYear()}`;
+    const strip = $('week-strip');
+    strip.textContent = '';
+    const dows = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+    for (let i = 0; i < 7; i += 1) {
+      const d = new Date(mon);
+      d.setDate(mon.getDate() + i);
+      const dStr = fmtDate(d);
+      const evs = getEventsForDate(dStr);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `day-pill${dStr === todayStr ? ' today' : ''}${dStr === App.selectedDate ? ' active' : ''}`;
+      const dow = document.createElement('span'); dow.textContent = dows[i];
+      const num = document.createElement('strong'); num.textContent = String(d.getDate());
+      btn.append(dow, num);
+      if (evs.length) {
+        const dot = document.createElement('span');
+        dot.className = 'day-dot';
+        btn.appendChild(dot);
+      }
+      btn.addEventListener('click', () => {
+        App.selectedDate = dStr;
+        renderCalendarTab();
+      });
+      strip.appendChild(btn);
+    }
+
+    // Day Events
+    const dayEvs = getEventsForDate(App.selectedDate);
+    const allDay = dayEvs.filter((e) => e.allDay);
+    const timed = dayEvs.filter((e) => !e.allDay);
+    $('selected-day-title').textContent = App.selectedDate === todayStr
+      ? `Hôm nay (${displayDate(App.selectedDate)})`
+      : `Ngày ${displayDate(App.selectedDate)}`;
+    $('selected-day-count').textContent = `${dayEvs.length} lịch`;
+
+    const adHost = $('cal-allday-list');
+    adHost.textContent = '';
+    if (allDay.length) {
+      adHost.hidden = false;
+      for (const ev of allDay) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'allday-chip';
+        chip.textContent = `☀️ ${ev.title}`;
+        chip.addEventListener('click', () => openEventEditor(ev));
+        adHost.appendChild(chip);
+      }
+    } else {
+      adHost.hidden = true;
+    }
+
+    const list = $('cal-day-events');
+    list.textContent = '';
+    if (!timed.length && !allDay.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-box';
+      empty.textContent = 'Ngày này trống lịch ✨';
+      list.appendChild(empty);
+      return;
+    }
+    for (const ev of timed) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `event-card cat-${ev.category || 'event'}`;
+      const main = document.createElement('div');
+      main.className = 'ev-main';
+      const t = document.createElement('div'); t.className = 'ev-title'; t.textContent = ev.title;
+      main.appendChild(t);
+      if (ev.location) {
+        const l = document.createElement('div'); l.className = 'ev-loc'; l.textContent = `📍 ${ev.location}`;
+        main.appendChild(l);
+      }
+      const time = document.createElement('div');
+      time.className = 'ev-time';
+      time.textContent = `${ev.start}–${ev.end}`;
+      card.append(main, time);
+      card.addEventListener('click', () => openEventEditor(ev));
+      list.appendChild(card);
+    }
+  }
+
+  function openEventEditor(ev = null) {
+    $('event-sheet-title').textContent = ev ? 'Chỉnh sửa lịch' : 'Thêm lịch mới';
+    $('ev-id').value = ev ? ev.id : '';
+    $('ev-title').value = ev ? ev.title : '';
+    $('ev-date').value = ev ? ev.date : (App.selectedDate || fmtDate(new Date()));
+    $('ev-category').value = ev ? (ev.category || 'event') : 'event';
+    $('ev-allday').checked = Boolean(ev && ev.allDay);
+    $('ev-start').value = ev ? (ev.start || '08:00') : '08:00';
+    $('ev-end').value = ev ? (ev.end || '10:00') : '10:00';
+    $('ev-location').value = ev ? (ev.location || '') : '';
+    $('ev-time-row').hidden = Boolean(ev && ev.allDay);
+    $('btn-delete-event').hidden = !ev;
+    openSheet('event-sheet');
+  }
+
+  function saveEventForm(e) {
+    e.preventDefault();
+    const id = $('ev-id').value.trim();
+    const title = $('ev-title').value.trim();
+    const date = $('ev-date').value;
+    const category = $('ev-category').value;
+    const allDay = $('ev-allday').checked;
+    const start = allDay ? '07:00' : ($('ev-start').value || '08:00');
+    const end = allDay ? '22:00' : ($('ev-end').value || '10:00');
+    const location = $('ev-location').value.trim();
+    if (!title || !date) return;
+    if (!allDay && start >= end) {
+      showToast('Giờ kết thúc phải sau giờ bắt đầu nha cậu.');
+      return;
+    }
+    const colorMap = { school: 'ev-purple', self: 'ev-green', deadline: 'ev-amber', exam: 'ev-red', event: 'ev-teal' };
+    const now = Date.now();
+    if (id) {
+      const existing = App.state.events.find((ev) => ev.id === id);
+      if (existing) {
+        Object.assign(existing, {
+          title, date, start, end, category, location,
+          color: colorMap[category] || 'ev-teal',
+          updatedAt: now,
+        });
+        if (allDay) existing.allDay = true; else delete existing.allDay;
+      }
+    } else {
+      App.state.events.push({
+        id: uid(), title, date, start, end, category, location,
+        color: colorMap[category] || 'ev-teal',
+        source: 'manual', recur: 'none', interval: 1, until: '', diff: category === 'exam' ? 5 : 2,
+        ...(allDay ? { allDay: true } : {}),
+        updatedAt: now,
+      });
+    }
+    App.selectedDate = date;
+    closeSheet('event-sheet');
+    schedulePushSync();
+    showToast(id ? 'Đã sửa lịch rồi nè ✨' : 'Đã lên lịch & gửi qua bàn Sora nha ✨');
+  }
+
+  function deleteCurrentEvent() {
+    const id = $('ev-id').value.trim();
+    if (!id) return;
+    App.state.events = App.state.events.filter((ev) => ev.id !== id);
+    addTombstone('events', id);
+    closeSheet('event-sheet');
+    schedulePushSync();
+    showToast('Đã gỡ lịch này rồi nha.');
+  }
+
+  /* ---------- TAB 3: TASKS & QUICK NOTES ---------- */
+  function renderTasksTab() {
+    const todayStr = fmtDate(new Date());
+    const pendingRaw = (App.state.tasks || []).filter((t) => t && !t.done);
+    const done = (App.state.tasks || []).filter((t) => t && t.done);
+    const pending = globalThis.SoraNaturalLanguage
+      ? globalThis.SoraNaturalLanguage.sortPendingTasks(pendingRaw, todayStr)
+      : pendingRaw;
+    const notes = (App.state.notes || []).filter((n) => n && n.text);
+
+    $('tasks-count').textContent = String(pending.length);
+    $('notes-count').textContent = String(notes.length);
+    $('seg-tasks').classList.toggle('active', App.tasksPane === 'tasks');
+    $('seg-notes').classList.toggle('active', App.tasksPane === 'notes');
+    $('pane-tasks').hidden = App.tasksPane !== 'tasks';
+    $('pane-notes').hidden = App.tasksPane !== 'notes';
+
+    const buildTaskRow = (task) => {
+      const row = document.createElement('div');
+      row.className = `task-row${task.done ? ' done' : ''}`;
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.className = 'task-check';
+      cb.checked = Boolean(task.done);
+      cb.addEventListener('change', () => {
+        task.done = cb.checked;
+        task.completedAt = task.done ? Date.now() : null;
+        task.updatedAt = Date.now();
+        schedulePushSync();
+      });
+
+      const body = document.createElement('div');
+      body.className = 'task-body';
+      const txt = document.createElement('div');
+      txt.className = 'task-text';
+      txt.textContent = task.text;
+      body.appendChild(txt);
+
+      const meta = document.createElement('div');
+      meta.className = 'task-meta';
+      if (task.dueDate) {
+        const due = document.createElement('span');
+        if (!task.done && task.dueDate < todayStr) {
+          due.className = 'due-overdue';
+          due.textContent = `Quá hạn ${displayDate(task.dueDate)}`;
+        } else if (!task.done && task.dueDate === todayStr) {
+          due.className = 'due-today';
+          due.textContent = 'Hạn hôm nay';
+        } else {
+          due.textContent = `Hạn ${displayDate(task.dueDate)}`;
+        }
+        meta.appendChild(due);
+      }
+      if (task.diff > 0) {
+        const stars = document.createElement('span');
+        stars.textContent = '★'.repeat(Math.min(5, task.diff));
+        meta.appendChild(stars);
+      }
+      if (meta.childNodes.length) body.appendChild(meta);
+
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'mini-btn danger';
+      del.textContent = '✕';
+      del.setAttribute('aria-label', 'Xóa việc');
+      del.addEventListener('click', () => {
+        App.state.tasks = App.state.tasks.filter((t) => t.id !== task.id);
+        addTombstone('tasks', task.id);
+        schedulePushSync();
+      });
+
+      row.append(cb, body, del);
+      return row;
+    };
+
+    const pendHost = $('task-list-pending');
+    pendHost.textContent = '';
+    if (!pending.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-box';
+      empty.textContent = 'Chưa có việc nào đang chờ ✨';
+      pendHost.appendChild(empty);
+    } else {
+      pending.forEach((t) => pendHost.appendChild(buildTaskRow(t)));
+    }
+
+    const doneWrap = $('task-done-wrap');
+    const doneHost = $('task-list-done');
+    doneHost.textContent = '';
+    if (done.length) {
+      doneWrap.hidden = false;
+      $('task-done-summary').textContent = `Đã hoàn thành (${done.length})`;
+      done.slice(0, 30).forEach((t) => doneHost.appendChild(buildTaskRow(t)));
+    } else {
+      doneWrap.hidden = true;
+    }
+
+    // Notes
+    const noteHost = $('note-list');
+    noteHost.textContent = '';
+    if (!notes.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-box';
+      empty.textContent = 'Chưa có ghi chú nào — ghi nhanh ở trên để gửi qua bàn Sora nha!';
+      noteHost.appendChild(empty);
+    } else {
+      for (const note of notes) {
+        const card = document.createElement('div');
+        card.className = 'note-card';
+        const txt = document.createElement('div');
+        txt.className = 'note-text';
+        renderMathInto(txt, note.text);
+
+        const acts = document.createElement('div');
+        acts.className = 'note-actions';
+
+        const toTask = document.createElement('button');
+        toTask.type = 'button';
+        toTask.className = 'mini-btn';
+        toTask.textContent = '→ Việc';
+        toTask.addEventListener('click', () => {
+          App.state.tasks.unshift({
+            id: uid(), text: note.text.slice(0, 250), done: false, diff: 2, dueDate: '', subjectId: '',
+            createdAt: Date.now(), updatedAt: Date.now(),
+          });
+          schedulePushSync();
+          showToast('Đã chuyển ghi chú thành Việc cần làm ✨');
+        });
+
+        const toEx = document.createElement('button');
+        toEx.type = 'button';
+        toEx.className = 'mini-btn';
+        toEx.textContent = '→ KaTeX';
+        toEx.addEventListener('click', () => {
+          switchTab('exercises');
+          openExerciseEditor(null, note.text);
+        });
+
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'mini-btn';
+        editBtn.textContent = '✏️ Sửa';
+        editBtn.addEventListener('click', () => {
+          const next = window.prompt('Sửa ghi chú:', note.text);
+          if (next && next.trim()) {
+            note.text = next.trim().slice(0, 1000);
+            note.updatedAt = Date.now();
+            schedulePushSync();
+          }
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'mini-btn danger';
+        delBtn.textContent = '✕ Xóa';
+        delBtn.addEventListener('click', () => {
+          App.state.notes = App.state.notes.filter((n) => n.id !== note.id);
+          addTombstone('notes', note.id);
+          schedulePushSync();
+        });
+
+        acts.append(toTask, toEx, editBtn, delBtn);
+        card.append(txt, acts);
+        noteHost.appendChild(card);
+      }
+    }
+  }
+
+  /* ---------- TAB 4: 3-TIER KATEX EXERCISE BANK ---------- */
+  function getExerciseSubjects() {
+    const bank = App.state.exercises || { chapters: [], items: [], customSubjects: [] };
+    const map = new Map();
+    for (const s of (App.state.subjects || [])) {
+      if (s && s.id && s.name) map.set(s.id, { id: s.id, name: s.name, code: s.code || '' });
+    }
+    for (const s of (bank.customSubjects || [])) {
+      if (s && s.id && s.name && !map.has(s.id)) map.set(s.id, { id: s.id, name: s.name, code: s.code || '' });
+    }
+    for (const ch of (bank.chapters || [])) {
+      if (ch && ch.subjectId && !map.has(ch.subjectId)) {
+        map.set(ch.subjectId, { id: ch.subjectId, name: ch.subjectName || 'Môn đã lưu', code: '' });
+      }
+    }
+    for (const ex of (bank.items || [])) {
+      if (ex && ex.subjectId && !map.has(ex.subjectId)) {
+        map.set(ex.subjectId, { id: ex.subjectId, name: ex.subjectName || 'Môn đã lưu', code: '' });
+      }
+    }
+    return [...map.values()].map((s) => {
+      const items = (bank.items || []).filter((x) => x.subjectId === s.id);
+      return { ...s, total: items.length, done: items.filter((x) => x.status === 'done').length };
+    });
+  }
+
+  function renderExercisesTab() {
+    const bank = App.state.exercises || { chapters: [], items: [], customSubjects: [] };
+    const subjects = getExerciseSubjects();
+    if (!App.exSubjectId || !subjects.some((s) => s.id === App.exSubjectId)) {
+      App.exSubjectId = subjects.length ? subjects[0].id : '';
+      App.exChapterId = '__all__';
+    }
+
+    const totalDone = bank.items.filter((x) => x.status === 'done').length;
+    $('ex-stat-label').textContent = `${totalDone}/${bank.items.length} đã nắm`;
+
+    // Tier 1
+    const t1 = $('ex-tier1-list');
+    t1.textContent = '';
+    if (!subjects.length) {
+      const hint = document.createElement('div');
+      hint.className = 'muted-text';
+      hint.textContent = 'Chưa có môn — bấm "+ Môn" để tạo Tầng 1.';
+      t1.appendChild(hint);
+    } else {
+      for (const s of subjects) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `tier-pill${s.id === App.exSubjectId ? ' active' : ''}`;
+        btn.textContent = `${s.code ? `${s.code} · ` : ''}${s.name} (${s.done}/${s.total})`;
+        btn.addEventListener('click', () => {
+          App.exSubjectId = s.id;
+          App.exChapterId = '__all__';
+          renderExercisesTab();
+        });
+        t1.appendChild(btn);
+      }
+    }
+
+    // Tier 2
+    const t2 = $('ex-tier2-list');
+    t2.textContent = '';
+    const chapters = (bank.chapters || [])
+      .filter((ch) => ch.subjectId === App.exSubjectId)
+      .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+
+    const allBtn = document.createElement('button');
+    allBtn.type = 'button';
+    allBtn.className = `tier-pill${App.exChapterId === '__all__' ? ' active' : ''}`;
+    allBtn.textContent = '📚 Tất cả chương';
+    allBtn.addEventListener('click', () => {
+      App.exChapterId = '__all__';
+      renderExercisesTab();
+    });
+    t2.appendChild(allBtn);
+
+    for (const ch of chapters) {
+      const chItems = bank.items.filter((x) => x.chapterId === ch.id);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `tier-pill${App.exChapterId === ch.id ? ' active' : ''}`;
+      btn.textContent = `${ch.name} (${chItems.length})`;
+      btn.addEventListener('click', () => {
+        App.exChapterId = ch.id;
+        renderExercisesTab();
+      });
+      t2.appendChild(btn);
+    }
+
+    // Tier 3
+    const q = App.exSearch.trim().toLowerCase();
+    const filtered = bank.items.filter((ex) => {
+      if (App.exSubjectId && ex.subjectId !== App.exSubjectId) return false;
+      if (App.exChapterId !== '__all__' && ex.chapterId !== App.exChapterId) return false;
+      if (App.exStatusFilter !== 'all' && ex.status !== App.exStatusFilter) return false;
+      if (q) {
+        const hay = `${ex.title || ''} ${ex.prompt || ''} ${ex.solution || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const t3 = $('ex-tier3-list');
+    t3.textContent = '';
+    if (!filtered.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-box';
+      empty.textContent = bank.items.length
+        ? 'Không có bài tập khớp bộ lọc.'
+        : 'Kho bài tập đang trống — bấm "+ Bài tập" để lưu công thức KaTeX nha!';
+      t3.appendChild(empty);
+      return;
+    }
+
+    const statusMeta = {
+      todo: { label: '○ Chưa làm', next: 'review' },
+      review: { label: '◐ Đang ôn', next: 'done' },
+      done: { label: '● Đã nắm', next: 'todo' },
+    };
+
+    for (const ex of filtered) {
+      const card = document.createElement('article');
+      card.className = 'ex-card';
+
+      const top = document.createElement('div');
+      top.className = 'ex-card-top';
+      const meta = statusMeta[ex.status] || statusMeta.todo;
+      const stBtn = document.createElement('button');
+      stBtn.type = 'button';
+      stBtn.className = `ex-status-btn ${ex.status || 'todo'}`;
+      stBtn.textContent = meta.label;
+      stBtn.addEventListener('click', () => {
+        ex.status = meta.next;
+        ex.updatedAt = Date.now();
+        schedulePushSync();
+      });
+
+      const right = document.createElement('div');
+      right.style.display = 'flex';
+      right.style.gap = '6px';
+      right.style.alignItems = 'center';
+      const stars = document.createElement('span');
+      stars.className = 'muted-text';
+      stars.textContent = '★'.repeat(Math.max(1, Math.min(5, Number(ex.diff) || 3)));
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'mini-btn';
+      editBtn.textContent = '✏️';
+      editBtn.addEventListener('click', () => openExerciseEditor(ex));
+      right.append(stars, editBtn);
+      top.append(stBtn, right);
+
+      const title = document.createElement('div');
+      title.className = 'ex-title';
+      renderMathInto(title, ex.title);
+
+      const prompt = document.createElement('div');
+      prompt.className = 'ex-math-box';
+      renderMathInto(prompt, ex.prompt || '');
+
+      card.append(top, title, prompt);
+
+      if (ex.solution) {
+        const expanded = App.expandedSolutions.has(ex.id);
+        const solToggle = document.createElement('button');
+        solToggle.type = 'button';
+        solToggle.className = 'mini-btn';
+        solToggle.style.width = 'fit-content';
+        solToggle.textContent = expanded ? '🙈 Ẩn lời giải' : '👁 Xem lời giải';
+        solToggle.addEventListener('click', () => {
+          if (App.expandedSolutions.has(ex.id)) App.expandedSolutions.delete(ex.id);
+          else App.expandedSolutions.add(ex.id);
+          renderExercisesTab();
+        });
+        card.appendChild(solToggle);
+        if (expanded) {
+          const solBox = document.createElement('div');
+          solBox.className = 'ex-math-box ex-solution-box';
+          renderMathInto(solBox, ex.solution);
+          card.appendChild(solBox);
+        }
+      }
+      t3.appendChild(card);
+    }
+  }
+
+  function populateExerciseModalSelects(subjectId, chapterId) {
+    const subjects = getExerciseSubjects();
+    const sSel = $('ex-subject-select');
+    sSel.textContent = '';
+    if (!subjects.length) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'Tổng hợp (tự tạo)';
+      sSel.appendChild(opt);
+    } else {
+      for (const s of subjects) {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = s.code ? `${s.code} - ${s.name}` : s.name;
+        if (s.id === subjectId) opt.selected = true;
+        sSel.appendChild(opt);
+      }
+    }
+    populateChapterSelect(sSel.value, chapterId);
+  }
+
+  function populateChapterSelect(subjectId, selectedChId = '') {
+    const cSel = $('ex-chapter-select');
+    cSel.textContent = '';
+    const chapters = (App.state.exercises.chapters || []).filter((c) => c.subjectId === subjectId);
+    if (!chapters.length) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'Chương 1: Tổng hợp (tự tạo)';
+      cSel.appendChild(opt);
+    } else {
+      for (const ch of chapters) {
+        const opt = document.createElement('option');
+        opt.value = ch.id;
+        opt.textContent = ch.name;
+        if (ch.id === selectedChId) opt.selected = true;
+        cSel.appendChild(opt);
+      }
+    }
+  }
+
+  function openExerciseEditor(ex = null, prefillPrompt = '') {
+    $('ex-sheet-title').textContent = ex ? 'Chỉnh sửa bài tập' : 'Thêm bài tập KaTeX';
+    $('ex-id').value = ex ? ex.id : '';
+    const subjId = ex ? ex.subjectId : App.exSubjectId;
+    const chId = ex ? ex.chapterId : (App.exChapterId === '__all__' ? '' : App.exChapterId);
+    populateExerciseModalSelects(subjId, chId);
+    $('ex-title').value = ex ? ex.title : (prefillPrompt ? prefillPrompt.slice(0, 60) : '');
+    $('ex-prompt').value = ex ? (ex.prompt || '') : prefillPrompt;
+    $('ex-solution').value = ex ? (ex.solution || '') : '';
+    $('ex-diff').value = String(ex ? (ex.diff || 3) : 3);
+    $('ex-status').value = ex ? (ex.status || 'todo') : 'todo';
+    $('btn-delete-exercise').hidden = !ex;
+    openSheet('exercise-sheet');
+  }
+
+  function saveExerciseForm(e) {
+    e.preventDefault();
+    const id = $('ex-id').value.trim();
+    const title = $('ex-title').value.trim();
+    const prompt = $('ex-prompt').value.trim();
+    const solution = $('ex-solution').value.trim();
+    const diff = Number($('ex-diff').value) || 3;
+    const status = $('ex-status').value || 'todo';
+    if (!title && !prompt) return;
+
+    const now = Date.now();
+    let subjectId = $('ex-subject-select').value;
+    if (!subjectId) {
+      const subj = { id: uid(), name: 'Tổng hợp', code: '', links: [], updatedAt: now };
+      App.state.subjects.push(subj);
+      subjectId = subj.id;
+    }
+    const subjObj = getExerciseSubjects().find((s) => s.id === subjectId);
+    let chapterId = $('ex-chapter-select').value;
+    if (!chapterId) {
+      const ch = {
+        id: uid(), subjectId, subjectName: subjObj ? subjObj.name : '',
+        name: 'Chương 1: Tổng hợp', order: 1, createdAt: now, updatedAt: now,
+      };
+      App.state.exercises.chapters.push(ch);
+      chapterId = ch.id;
+    }
+
+    if (id) {
+      const existing = App.state.exercises.items.find((x) => x.id === id);
+      if (existing) {
+        Object.assign(existing, {
+          subjectId, subjectName: subjObj ? subjObj.name : '', chapterId,
+          title: title || prompt.slice(0, 60), prompt, solution, diff, status, updatedAt: now,
+        });
+      }
+    } else {
+      App.state.exercises.items.unshift({
+        id: uid(), subjectId, subjectName: subjObj ? subjObj.name : '', chapterId,
+        title: title || prompt.slice(0, 60), prompt, solution, diff, status,
+        source: 'mobile', createdAt: now, updatedAt: now,
+      });
+    }
+    App.exSubjectId = subjectId;
+    App.exChapterId = chapterId;
+    closeSheet('exercise-sheet');
+    schedulePushSync();
+    showToast('Đã lưu bài tập KaTeX ✨');
+  }
+
+  /* ---------- WEB PUSH (VAPID) & SETTINGS ---------- */
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const raw = atob(base64);
+    const arr = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i += 1) arr[i] = raw.charCodeAt(i);
+    return arr;
+  }
+
+  async function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return null;
+    try {
+      App.swRegistration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+      return App.swRegistration;
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  async function refreshSettingsSheet() {
+    const pushToggle = $('toggle-web-push');
+    const tgToggle = $('toggle-telegram-notif');
+    const pushText = $('push-status-text');
+    const tgText = $('tg-status-text');
+    $('toggle-auto-rotate').checked = App.autoRotate;
+
+    try {
+      const cfg = await apiRequest('/api/push/config');
+      App.state.notificationPrefs = cfg.notificationPrefs || App.state.notificationPrefs;
+      App.state.pushConfigured = Boolean(cfg.pushConfigured);
+      App.state.telegramConfigured = Boolean(cfg.telegramConfigured);
+      tgToggle.checked = Boolean(App.state.notificationPrefs.telegramEnabled);
+      tgText.textContent = cfg.telegramConfigured
+        ? 'Telegram Bot đang kết nối song song — bật/tắt tùy ý'
+        : 'Chưa nối Telegram Bot trên PC';
+
+      const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+      if (!supported) {
+        pushToggle.checked = false;
+        pushToggle.disabled = true;
+        pushText.textContent = 'Trình duyệt chưa hỗ trợ Web Push (hãy mở bằng Chrome Android).';
+      } else if (!cfg.pushConfigured) {
+        pushToggle.checked = false;
+        pushText.textContent = 'Cần thêm khóa VAPID trên Cloudflare để kích hoạt thông báo nền.';
+      } else {
+        const reg = App.swRegistration || await registerServiceWorker();
+        const sub = reg ? await reg.pushManager.getSubscription() : null;
+        pushToggle.disabled = false;
+        pushToggle.checked = Boolean(sub && App.state.notificationPrefs.webPushEnabled);
+        pushText.textContent = sub
+          ? `Đã bật trên máy này (${cfg.subscriptionCount} thiết bị đăng ký)`
+          : 'Bật lên để nhận nhắc trước tiết 30 phút & bản tin sáng/tối';
+      }
+    } catch (_e) {}
+  }
+
+  async function handleWebPushToggle(checked) {
+    const pushToggle = $('toggle-web-push');
+    try {
+      const reg = App.swRegistration || await registerServiceWorker();
+      if (!reg || !('PushManager' in window)) {
+        pushToggle.checked = false;
+        showToast('Trình duyệt không hỗ trợ Web Push.');
+        return;
+      }
+      if (checked) {
+        const cfg = await apiRequest('/api/push/config');
+        if (!cfg.pushConfigured || !cfg.vapidPublicKey) {
+          pushToggle.checked = false;
+          showToast('Chưa cấu hình VAPID trên máy chủ.');
+          return;
+        }
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') {
+          pushToggle.checked = false;
+          showToast('Cậu cần cấp quyền Thông báo cho Chrome nha.');
+          return;
+        }
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+          sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(cfg.vapidPublicKey),
+          });
+        }
+        await apiRequest('/api/push/subscribe', {
+          method: 'POST',
+          body: { subscription: sub.toJSON(), deviceLabel: navigator.userAgent.slice(0, 60) },
+        });
+        showToast('Đã bật thông báo nền Ayaka ✨');
+      } else {
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          await apiRequest('/api/push/unsubscribe', {
+            method: 'POST',
+            body: { endpoint: sub.endpoint },
+          }).catch(() => {});
+          await sub.unsubscribe().catch(() => {});
+        }
+        await apiRequest('/api/push/prefs', {
+          method: 'POST',
+          body: { webPushEnabled: false },
+        });
+        showToast('Đã tắt thông báo nền trên máy này.');
+      }
+      refreshSettingsSheet();
+    } catch (err) {
+      pushToggle.checked = !checked;
+      showToast(err.message || 'Không đổi được trạng thái thông báo.');
+    }
+  }
+
+  /* ---------- Render Orchestrator ---------- */
+  function renderAll() {
+    renderLobbyHud();
+    if (App.drawerOpen) {
+      renderChatHistory();
+      renderDrawerBatch();
+    }
+    if (App.activeTab === 'calendar') renderCalendarTab();
+    if (App.activeTab === 'tasks') renderTasksTab();
+    if (App.activeTab === 'exercises') renderExercisesTab();
+    if (!$('ocr-sheet').hidden) renderOcrCards();
+  }
+
+  function startTimers() {
+    clearInterval(App.refreshTimer);
+    App.refreshTimer = setInterval(() => {
+      if (!document.hidden && App.syncKey) pullState(true);
+    }, REFRESH_MS);
+
+    clearInterval(App.rotateTimer);
+    App.rotateTimer = setInterval(() => {
+      if (!App.autoRotate || document.hidden || App.activeTab !== 'lobby' || App.drawerOpen || App.sendingChat) return;
+      const inp = $('lobby-chat-input');
+      if (inp && document.activeElement === inp) return;
+      applyScene(App.sceneIndex + 1, { persist: true });
+    }, AUTO_ROTATE_MS);
+
+    setInterval(renderLobbyHud, 30000);
+  }
+
+  function enterApp() {
+    $('login-gate').hidden = true;
+    $('app-shell').hidden = false;
+    loadCachedState();
+    applyScene(App.sceneIndex, { persist: false });
+    renderAll();
+    const intro = globalThis.AyakaPersona
+      ? globalThis.AyakaPersona.lobbyIdleLine(new Date().getHours(), Date.now())
+      : 'Ayaka đây nè! Hôm nay cậu cần tớ ghi chú hay xem lịch gì không?';
+    showBubble(intro, { mood: 'calm', durationMs: 8500 });
+    startTimers();
+    pullState(true);
+    registerServiceWorker();
+  }
+
+  /* ---------- Event Wiring (Zero Inline Handlers, Strict CSP) ---------- */
+  function bindEvents() {
+    // Login Gate
+    $('login-key-toggle').addEventListener('click', () => {
+      const inp = $('login-key-input');
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+    });
+
+    $('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const key = $('login-key-input').value.trim();
+      const customUrl = $('login-url-input').value.trim();
+      const errEl = $('login-error');
+      const submitBtn = $('login-submit');
+      errEl.hidden = true;
+      if (!key) return;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Đang kết nối...';
+      try {
+        const data = await apiRequest('/api/state?persona=ayaka', {}, key, customUrl || window.location.origin);
+        App.syncKey = key;
+        App.baseUrl = customUrl || '';
+        localStorage.setItem(SYNC_KEY_STORAGE, key);
+        if (customUrl) localStorage.setItem(BASE_URL_STORAGE, customUrl);
+        else localStorage.removeItem(BASE_URL_STORAGE);
+        applySnapshot(data);
+        enterApp();
+      } catch (err) {
+        errEl.textContent = err.message || 'Khóa đồng bộ chưa đúng hoặc chưa kết nối được.';
+        errEl.hidden = false;
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Kết nối với Ayaka →';
+      }
+    });
+
+    // Bottom Navigation
+    document.querySelectorAll('.nav-btn[data-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+    $('nav-btn-ocr').addEventListener('click', openOcrSheet);
+
+    // Lobby controls
+    $('btn-scene-cycle').addEventListener('click', () => applyScene(App.sceneIndex + 1, { persist: true }));
+    $('btn-hotspot-pulse').addEventListener('click', () => triggerHotspotPulse(3800));
+    $('btn-open-settings').addEventListener('click', () => {
+      openSheet('settings-sheet');
+      refreshSettingsSheet();
+    });
+    $('bubble-close').addEventListener('click', () => { $('ayaka-bubble').hidden = true; });
+    $('ayaka-bubble-action').addEventListener('click', () => {
+      if (App.bubbleActionKind === 'calendar') switchTab('calendar');
+      else toggleDrawer(true);
+    });
+    $('btn-toggle-drawer').addEventListener('click', () => toggleDrawer());
+    $('btn-close-drawer').addEventListener('click', () => toggleDrawer(false));
+    $('btn-lobby-camera').addEventListener('click', openOcrSheet);
+    $('btn-drawer-ocr').addEventListener('click', openOcrSheet);
+    $('chip-open-ocr').addEventListener('click', openOcrSheet);
+
+    document.querySelectorAll('.q-chip[data-prompt]').forEach((chip) => {
+      chip.addEventListener('click', () => sendChat(chip.dataset.prompt));
+    });
+
+    $('lobby-chat-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      sendChat($('lobby-chat-input').value);
+    });
+
+    // Subtle pointer parallax on portrait stage
+    const stage = $('ayaka-stage');
+    stage.addEventListener('pointermove', (e) => {
+      const rect = stage.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+      const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+      const para = $('ayaka-parallax');
+      para.style.setProperty('--px', `${(-nx * 5).toFixed(1)}px`);
+      para.style.setProperty('--py', `${(-ny * 4).toFixed(1)}px`);
+    });
+
+    // Calendar tab
+    $('btn-cal-today').addEventListener('click', () => {
+      App.weekOffset = 0;
+      App.selectedDate = fmtDate(new Date());
+      renderCalendarTab();
+    });
+    $('btn-week-prev').addEventListener('click', () => { App.weekOffset -= 1; renderCalendarTab(); });
+    $('btn-week-next').addEventListener('click', () => { App.weekOffset += 1; renderCalendarTab(); });
+    $('btn-add-event').addEventListener('click', () => openEventEditor(null));
+    $('btn-radar-scan').addEventListener('click', openOcrSheet);
+    $('ev-allday').addEventListener('change', (e) => { $('ev-time-row').hidden = e.target.checked; });
+    $('event-form').addEventListener('submit', saveEventForm);
+    $('btn-delete-event').addEventListener('click', deleteCurrentEvent);
+
+    // Tasks & Notes tab
+    $('seg-tasks').addEventListener('click', () => { App.tasksPane = 'tasks'; renderTasksTab(); });
+    $('seg-notes').addEventListener('click', () => { App.tasksPane = 'notes'; renderTasksTab(); });
+    $('btn-tasks-scan').addEventListener('click', openOcrSheet);
+
+    $('task-add-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = $('task-text-input').value.trim();
+      if (!text) return;
+      App.state.tasks.unshift({
+        id: uid(),
+        text: text.slice(0, 250),
+        done: false,
+        dueDate: $('task-due-input').value || '',
+        diff: Number($('task-diff-input').value) || 0,
+        subjectId: '',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+      $('task-text-input').value = '';
+      $('task-due-input').value = '';
+      schedulePushSync();
+      showToast('Đã thêm việc & gửi qua cho Sora nha ✨');
+    });
+
+    $('note-add-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = $('note-text-input').value.trim();
+      if (!text) return;
+      App.state.notes.unshift({
+        id: uid(),
+        text: text.slice(0, 1000),
+        createdAt: Date.now(),
+        processed: false,
+        updatedAt: Date.now(),
+      });
+      $('note-text-input').value = '';
+      schedulePushSync();
+      showToast('Tớ note lại rồi nè, để gửi qua cho Sora kẹp trên bàn nha ✨');
+    });
+
+    // Exercises tab
+    $('btn-add-subject').addEventListener('click', () => {
+      const name = window.prompt('Tên môn học mới (VD: Giải tích, Cấu trúc dữ liệu):');
+      if (!name || !name.trim()) return;
+      const code = window.prompt('Mã môn (tùy chọn, VD: MA006):') || '';
+      const subj = { id: uid(), name: name.trim(), code: code.trim().toUpperCase(), links: [], updatedAt: Date.now() };
+      App.state.subjects.push(subj);
+      App.exSubjectId = subj.id;
+      App.exChapterId = '__all__';
+      schedulePushSync();
+    });
+
+    $('btn-add-chapter').addEventListener('click', () => {
+      if (!App.exSubjectId) {
+        showToast('Chọn hoặc tạo 1 môn ở Tầng 1 trước nha.');
+        return;
+      }
+      const name = window.prompt('Tên chương / chủ đề mới (VD: Chương 2: Tích phân):');
+      if (!name || !name.trim()) return;
+      const subj = getExerciseSubjects().find((s) => s.id === App.exSubjectId);
+      const count = (App.state.exercises.chapters || []).filter((c) => c.subjectId === App.exSubjectId).length;
+      const ch = {
+        id: uid(),
+        subjectId: App.exSubjectId,
+        subjectName: subj ? subj.name : '',
+        name: name.trim(),
+        order: count + 1,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      App.state.exercises.chapters.push(ch);
+      App.exChapterId = ch.id;
+      schedulePushSync();
+    });
+
+    $('btn-add-exercise').addEventListener('click', () => openExerciseEditor(null));
+    $('ex-subject-select').addEventListener('change', (e) => populateChapterSelect(e.target.value, ''));
+    $('ex-search-input').addEventListener('input', (e) => { App.exSearch = e.target.value; renderExercisesTab(); });
+    document.querySelectorAll('#ex-status-filters .f-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        App.exStatusFilter = btn.dataset.status;
+        document.querySelectorAll('#ex-status-filters .f-pill').forEach((b) => b.classList.toggle('active', b === btn));
+        renderExercisesTab();
+      });
+    });
+
+    ['ex-prompt', 'ex-solution'].forEach((id) => {
+      $(id).addEventListener('focus', () => { App.activeMathTarget = id; });
+    });
+    document.querySelectorAll('.math-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const area = $(App.activeMathTarget || 'ex-prompt');
+        if (!area) return;
+        const snippet = btn.dataset.tex || '';
+        const start = area.selectionStart || area.value.length;
+        area.value = area.value.slice(0, start) + snippet + area.value.slice(area.selectionEnd || start);
+        area.focus();
+      });
+    });
+
+    $('exercise-form').addEventListener('submit', saveExerciseForm);
+    $('btn-delete-exercise').addEventListener('click', () => {
+      const id = $('ex-id').value.trim();
+      if (!id) return;
+      App.state.exercises.items = App.state.exercises.items.filter((x) => x.id !== id);
+      addTombstone('exerciseItems', id);
+      closeSheet('exercise-sheet');
+      schedulePushSync();
+      showToast('Đã xóa bài tập.');
+    });
+
+    // OCR Sheet
+    $('ocr-camera-input').addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) handlePickedFile(e.target.files[0]);
+      e.target.value = '';
+    });
+    $('ocr-gallery-input').addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) handlePickedFile(e.target.files[0]);
+      e.target.value = '';
+    });
+    $('ocr-clear-btn').addEventListener('click', () => {
+      App.pendingPhotoDataUrl = '';
+      $('ocr-preview-wrap').hidden = true;
+    });
+    $('ocr-scan-btn').addEventListener('click', submitOcrPhoto);
+    $('ocr-undo-all-btn').addEventListener('click', async () => {
+      await sendChat('hủy');
+      renderOcrCards();
+      renderDrawerBatch();
+    });
+    $('ocr-quick-edit-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const inp = $('ocr-quick-edit-input');
+      const val = inp.value.trim();
+      if (!val) return;
+      inp.value = '';
+      await sendChat(val);
+      renderOcrCards();
+      renderDrawerBatch();
+      const st = $('ocr-status');
+      const lastReply = App.state.chatMemory[App.state.chatMemory.length - 1];
+      if (st && lastReply && lastReply.role === 'assistant') {
+        st.textContent = lastReply.text;
+        st.hidden = false;
+      }
+    });
+
+    // Settings Sheet
+    $('toggle-web-push').addEventListener('change', (e) => handleWebPushToggle(e.target.checked));
+    $('toggle-telegram-notif').addEventListener('change', async (e) => {
+      try {
+        const res = await apiRequest('/api/push/prefs', {
+          method: 'POST',
+          body: { telegramEnabled: e.target.checked },
+        });
+        App.state.notificationPrefs = res.notificationPrefs;
+        showToast(e.target.checked ? 'Đã bật nhắc song song qua Telegram.' : 'Đã tạm tắt nhắc qua Telegram.');
+      } catch (err) {
+        e.target.checked = !e.target.checked;
+        showToast(err.message || 'Không lưu được tùy chọn.');
+      }
+    });
+    $('btn-push-test').addEventListener('click', async () => {
+      try {
+        await apiRequest('/api/push/test', { method: 'POST', body: {} });
+        showToast('Đã gửi thông báo thử — ngó thanh trạng thái máy nha ✨');
+      } catch (err) {
+        showToast(err.message || 'Hãy bật công tắc Thông báo nền trước nha.');
+      }
+    });
+    $('toggle-auto-rotate').addEventListener('change', (e) => {
+      App.autoRotate = e.target.checked;
+      localStorage.setItem(AUTO_ROTATE_STORAGE, App.autoRotate ? '1' : '0');
+    });
+    $('btn-sync-now').addEventListener('click', () => pullState(false));
+    $('btn-install-pwa').addEventListener('click', async () => {
+      if (!App.deferredInstallPrompt) return;
+      App.deferredInstallPrompt.prompt();
+      await App.deferredInstallPrompt.userChoice.catch(() => {});
+      App.deferredInstallPrompt = null;
+      $('btn-install-pwa').hidden = true;
+    });
+    $('btn-logout').addEventListener('click', () => {
+      if (!window.confirm('Đăng xuất và xóa khóa đồng bộ trên trình duyệt này?')) return;
+      localStorage.removeItem(SYNC_KEY_STORAGE);
+      localStorage.removeItem(CACHE_STATE_STORAGE);
+      App.syncKey = '';
+      closeSheet('settings-sheet');
+      $('app-shell').hidden = true;
+      $('login-gate').hidden = false;
+    });
+
+    // Close sheets
+    document.querySelectorAll('.sheet-close').forEach((btn) => {
+      btn.addEventListener('click', () => closeSheet(btn.dataset.close));
+    });
+    document.querySelectorAll('.sheet-overlay').forEach((overlay) => {
+      overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) overlay.hidden = true;
+      });
+    });
+
+    // PWA install prompt & visibility refresh
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      App.deferredInstallPrompt = e;
+      $('btn-install-pwa').hidden = false;
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && App.syncKey) pullState(true);
+    });
+  }
+
+  function boot() {
+    try {
+      App.syncKey = localStorage.getItem(SYNC_KEY_STORAGE) || '';
+      App.baseUrl = localStorage.getItem(BASE_URL_STORAGE) || '';
+      App.autoRotate = localStorage.getItem(AUTO_ROTATE_STORAGE) !== '0';
+      const savedScene = localStorage.getItem(SCENE_STORAGE);
+      const found = SCENES.findIndex((s) => s.id === savedScene);
+      if (found >= 0) App.sceneIndex = found;
+    } catch (_e) {}
+
+    App.selectedDate = fmtDate(new Date());
+    bindEvents();
+
+    const hash = window.location.hash.replace('#', '');
+    if (['lobby', 'calendar', 'tasks', 'exercises'].includes(hash)) {
+      App.activeTab = hash;
+    }
+
+    if (App.syncKey) {
+      enterApp();
+      if (App.activeTab !== 'lobby') switchTab(App.activeTab);
+    } else {
+      $('login-gate').hidden = false;
+      $('app-shell').hidden = true;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', boot);
+  window.addEventListener('load', () => {
+    if (App.syncKey) renderAll();
+  });
+})();

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 
-test('desktop cloud snapshot excludes quick notes and private record metadata', () => {
+test('desktop cloud snapshot shares notes and exercises cleanly while stripping private record metadata', () => {
   const sandbox = {
     State: {
       events: [{
@@ -15,7 +15,7 @@ test('desktop cloud snapshot excludes quick notes and private record metadata', 
         end: '10:00',
       }],
       tasks: [{ id: 'task-1', text: 'Study', sourceNoteId: 'private-note-id', done: false }],
-      notes: [{ id: 'note-1', text: 'private quick note' }],
+      notes: [{ id: 'note-1', text: 'shared encrypted quick note', createdAt: 100 }],
       subjects: [{
         id: 'subject-1',
         name: 'Course',
@@ -26,6 +26,11 @@ test('desktop cloud snapshot excludes quick notes and private record metadata', 
           { label: 'insecure', url: 'http://example.com/course' },
         ],
       }],
+      exercises: {
+        chapters: [{ id: 'ch-1', subjectId: 'subject-1', name: 'Chương 1' }],
+        items: [{ id: 'ex-1', subjectId: 'subject-1', chapterId: 'ch-1', title: 'Bài 1', prompt: '$x^2$' }],
+        customSubjects: [],
+      },
     },
     URL,
     localStorage: {
@@ -37,7 +42,10 @@ test('desktop cloud snapshot excludes quick notes and private record metadata', 
   vm.runInContext(`${source}\nthis.telegram = TelegramModule;`, sandbox);
   const snapshot = sandbox.telegram.cloudSnapshot();
 
-  assert.equal('notes' in snapshot, false);
+  assert.equal(snapshot.source, 'pc');
+  assert.equal(snapshot.notes.length, 1);
+  assert.equal(snapshot.notes[0].text, 'shared encrypted quick note');
+  assert.equal(snapshot.exercises.items.length, 1);
   assert.equal('note' in snapshot.events[0], false);
   assert.equal('sourceNoteId' in snapshot.tasks[0], false);
   assert.equal('note' in snapshot.subjects[0], false);
@@ -369,7 +377,7 @@ test('desktop applyCloudSnapshot pulls pendingNotes into local Notes and acks th
   assert.equal(sandbox.State.notes[0].text, 'Slide công thức tích phân');
   assert.equal(renderedNotes, 1);
   assert.deepEqual(JSON.parse(JSON.stringify(acked)), [{ path: '/api/notes/ack', body: { ids: ['relay-1'] } }]);
-  assert.equal('notes' in sandbox.telegram.cloudSnapshot(), false);
+  assert.equal(sandbox.telegram.cloudSnapshot().notes.length, 2);
 });
 
 test('3-tier KaTeX ExerciseBank manages subjects, chapters, exercises, safe math rendering, and backup persistence', () => {
@@ -458,11 +466,11 @@ test('3-tier KaTeX ExerciseBank manages subjects, chapters, exercises, safe math
   assert.equal(mathRenderCalls, 1);
   assert.equal(fakeEl._renderedWith.trust, false);
 
-  // Persisted to localStorage and excluded from cloudSnapshot
+  // Persisted to localStorage and included in shared encrypted cloudSnapshot
   const savedBank = JSON.parse(storage.get('ls_exercises'));
   assert.equal(savedBank.chapters.length, 2);
   assert.equal(savedBank.items.length, 2);
-  assert.equal('exercises' in sandbox.telegram.cloudSnapshot(), false);
+  assert.equal(sandbox.telegram.cloudSnapshot().exercises.items.length, 2);
 
   // Deleting Tier 2 chapter removes its Tier 3 exercises cleanly
   sandbox.bank.deleteChapter(ch1.id);

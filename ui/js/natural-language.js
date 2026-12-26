@@ -85,7 +85,7 @@ globalThis.SoraNaturalLanguage = (() => {
       text = text
         .replace(/^\s*(?:(?:giúp|giup|giùm|gium|hộ|ho|cho)\s+(?:mình|minh|anh|tao|tui|tớ|to)|cái\s+này|cai\s+nay|điều\s+này|dieu\s+nay|là)(?=$|\s|[:,-])\s*/i, '')
         .replace(/^\s*[:,-]+\s*/, '')
-        .replace(/(?:^|\s+)(?:(?:giúp|giup|giùm|gium|hộ|ho|cho)\s+(?:mình|minh|anh|tao|tui|tớ|to)|cái\s+này|cai\s+nay|với\s+nha|voi\s+nha|nha\s+em|nhé\s+em|nhe\s+em|nhé\s+sora|nha\s+sora|nhé|nhe|nha|nè|ne|với|voi|đi|di)\s*[.!?]*$/i, '')
+        .replace(/(?:^|\s+)(?:(?:giúp|giup|giùm|gium|hộ|ho|cho)\s+(?:mình|minh|anh|tao|tui|tớ|to|cậu|cau)|cái\s+này|cai\s+nay|với\s+nha|voi\s+nha|nha\s+(?:em|cậu|cau)|nhé\s+(?:em|cậu|cau)|nhe\s+(?:em|cậu|cau)|nhé\s+(?:sora|ayaka)|nha\s+(?:sora|ayaka)|nhé|nhe|nha|nè|ne|với|voi|đi|di)\s*[.!?]*$/i, '')
         .trim();
     } while (text !== prev);
 
@@ -170,8 +170,8 @@ globalThis.SoraNaturalLanguage = (() => {
     const clean = folded.replace(/[!?.,~]+/g, ' ').replace(/\s+/g, ' ').trim();
     if (!clean) return 'greeting';
 
-    if (/^(?:em la ai|sora la ai|gioi thieu|huong dan|cach dung|em lam duoc gi|sora lam duoc gi|giup anh voi|help)\b/.test(clean)
-      || /(?:em|sora)\s+lam\s+duoc\s+gi/.test(clean)) {
+    if (/^(?:em la ai|sora la ai|ayaka la ai|cau la ai|gioi thieu|huong dan|cach dung|(?:em|sora|ayaka|cau) lam duoc gi|giup (?:anh|minh|to|cau) voi|help)\b/.test(clean)
+      || /(?:em|sora|ayaka|cau)\s+lam\s+duoc\s+gi/.test(clean)) {
       return 'help';
     }
     if (/(?:di ngu|ngu ngon|buon ngu|ngu thoi|khuya roi|good\s*night|g9)/.test(clean)) {
@@ -183,25 +183,25 @@ globalThis.SoraNaturalLanguage = (() => {
     if (/(?:met qua|met lam|hom nay met|oai qua|chan qua|stress|ap luc|nan qua|buon qua|hoc khong vo|kiet suc|met moi)/.test(clean)) {
       return 'tired';
     }
-    if (/(?:cam on|cam on em|cam on sora|thanks|thank you|tks|ty|em ngoan qua|em gioi qua|sora gioi qua|tuyet voi)/.test(clean)) {
+    if (/(?:cam on|cam on em|cam on sora|cam on ayaka|cam on cau|thanks|thank you|tks|ty|em ngoan qua|em gioi qua|sora gioi qua|ayaka gioi qua|tuyet voi)/.test(clean)) {
       return 'thanks';
     }
-    if (/(?:nho em|nho sora|yeu em|iu em|thuong em|de thuong qua|xinh qua|cute qua)/.test(clean)) {
+    if (/(?:nho em|nho sora|nho ayaka|yeu em|iu em|thuong em|thuong ayaka|de thuong qua|xinh qua|cute qua)/.test(clean)) {
       return 'affection';
     }
-    if (/(?:dang lam gi|lam gi do|lam gi vay|em khoe khong|khoe khong|hom nay the nao|co gi vui)/.test(clean)) {
+    if (/(?:dang lam gi|lam gi do|lam gi vay|(?:em|ayaka|cau) khoe khong|khoe khong|hom nay the nao|co gi vui)/.test(clean)) {
       return 'whatDoing';
     }
     if (/(?:di hoc day|bat dau hoc|chuan bi hoc|hoc bai thoi|cay bai|di hoc thoi)/.test(clean)) {
       return 'studyStart';
     }
-    if (/(?:doi qua|di an day|an com chua|em an chua|chua an gi|di an com)/.test(clean)) {
+    if (/(?:doi qua|di an day|an com chua|(?:em|ayaka|cau) an chua|chua an gi|di an com)/.test(clean)) {
       return 'hungry';
     }
-    if (/^(?:ok|oki|oke|okey|okay|okie|okela|u|um|uk|ukm|uhm|uh|da|vang|duoc roi|biet roi|ro roi)(?:\s+(?:em|sora|nha|nhe|ne))*$/.test(clean)) {
+    if (/^(?:ok|oki|oke|okey|okay|okie|okela|u|um|uk|ukm|uhm|uh|da|vang|duoc roi|biet roi|ro roi)(?:\s+(?:em|sora|ayaka|cau|nha|nhe|ne))*$/.test(clean)) {
       return 'ack';
     }
-    if (/^(?:alo|hello|helo|hi|hey|yo|chao|chao em|chao sora|sora|sora oi|em oi|co do khong|em dau roi|sora dau roi)(?:\s+(?:sora|em|oi|a|ne|nha))*$/.test(clean)) {
+    if (/^(?:alo|hello|helo|hi|hey|yo|chao|chao em|chao sora|chao ayaka|chao cau|sora|sora oi|ayaka|ayaka oi|em oi|co do khong|(?:em|sora|ayaka) dau roi)(?:\s+(?:sora|ayaka|em|cau|oi|a|ne|nha))*$/.test(clean)) {
       return 'greeting';
     }
     return '';
@@ -422,7 +422,7 @@ globalThis.SoraNaturalLanguage = (() => {
       }
     }
 
-    if (folded.includes('hom nay') && !/(?:em|sora)\s+(?:the nao|khoe khong)/.test(folded)) {
+    if (folded.includes('hom nay') && !/(?:em|sora|ayaka|cau)\s+(?:the nao|khoe khong)/.test(folded)) {
       if (/(da lam|lam xong|hoan thanh|da nop|xong viec|da hoc)/.test(folded)) {
         return { intent: 'completedToday' };
       }
@@ -498,7 +498,7 @@ globalThis.SoraNaturalLanguage = (() => {
       details = details.replace(/^\s*(?:để\s+|de\s+)?(?:nhắc|nhac)\s+(?:mình|minh|anh|tao|tui|tớ|to)\s+/i, '');
       if (!triggerMatch) {
         details = details
-          .replace(/^\s*sora\b[\s,:-]*/i, '')
+          .replace(/^\s*(?:sora|ayaka)\b[\s,:-]*/i, '')
           .replace(/^\s*(?:thêm|them)\s+(?:lời\s+)?(?:nhắc|nhac|việc|viec|task|lịch|lich)\s*/i, '');
       }
       const { location, rest } = extractLocation(details);

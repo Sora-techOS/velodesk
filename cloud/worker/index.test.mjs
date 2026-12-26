@@ -9,7 +9,7 @@ const course = {
   links: [{ label: 'NotebookLM', url: 'https://example.com/notebook' }],
 };
 
-test('snapshot strips notes and event private notes before cloud storage', () => {
+test('snapshot sanitizes shared notes and exercises while stripping event/subject private notes', () => {
   const snapshot = testUtils.sanitizeSnapshot({
     events: [{
       id: 'event-1',
@@ -20,10 +20,17 @@ test('snapshot strips notes and event private notes before cloud storage', () =>
     }],
     tasks: [{ id: 'task-1', text: 'Nộp bài', privateField: 'not copied' }],
     subjects: [{ ...course, note: 'private course note', location: 'private location' }],
-    notes: [{ id: 'note-1', text: 'do not upload' }],
+    notes: [{ id: 'note-1', text: 'shared encrypted note', createdAt: 100 }],
+    exercises: {
+      chapters: [{ id: 'ch-1', subjectId: 'course-1', name: 'Chương 1' }],
+      items: [{ id: 'ex-1', subjectId: 'course-1', chapterId: 'ch-1', title: 'Bài 1', prompt: '$x^2$' }],
+      customSubjects: [],
+    },
   });
 
-  assert.equal('notes' in snapshot, false);
+  assert.equal(snapshot.notes.length, 1);
+  assert.equal(snapshot.notes[0].text, 'shared encrypted note');
+  assert.equal(snapshot.exercises.items.length, 1);
   assert.equal('note' in snapshot.events[0], false);
   assert.equal('privateField' in snapshot.tasks[0], false);
   assert.equal('note' in snapshot.subjects[0], false);
@@ -552,8 +559,9 @@ test('cloud bot replies in warm Sora Honda voice for chat, scheduling, and natur
 
     assert.equal(state.pendingNotes.length, 1);
     assert.equal(state.pendingNotes[0].text, 'mua vở');
-    assert.match(sentMessages[3], /hộp thư mã hóa/);
+    assert.equal(state.notes.some((n) => n.text === 'mua vở'), true);
     assert.match(sentMessages[3], /mua vở/);
+    assert.doesNotMatch(sentMessages[3], /hộp thư mã hóa|xóa khỏi cloud|Worker|trong 10 phút/i);
     assert.doesNotMatch(sentMessages[3], /\/add/);
   } finally {
     globalThis.fetch = originalFetch;
@@ -1515,8 +1523,10 @@ test('cloud bot extracts homework tasks and study notes from photos, supports un
       env
     );
     assert.equal(afterAck.tasks.length, 0);
+    assert.equal(afterAck.notes.length, 0);
     assert.equal(afterAck.tombstones.some((t) => t.type === 'tasks'), true);
-    assert.match(sentMessages[1], /gỡ 1 mục vừa quét từ ảnh/);
+    assert.equal(afterAck.tombstones.some((t) => t.type === 'notes'), true);
+    assert.match(sentMessages[1], /gỡ 2 mục vừa quét từ ảnh/);
   } finally {
     globalThis.fetch = originalFetch;
   }

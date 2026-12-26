@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+  <meta name="theme-color" content="#111827">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Ayaka Desk">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" href="/images/ayaka-icon-192.png">
+  <link rel="apple-touch-icon" href="/images/ayaka-icon-192.png">
+  <link rel="stylesheet" href="/vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="/app/app.css">
+  <title>VeloDesk — Ayaka Sakurai</title>
+</head>
+<body>
+  <!-- 1-Time Cloud Sync Key Login Gate -->
+  <section id="login-gate" class="login-gate" hidden>
+    <div class="login-backdrop" aria-hidden="true"></div>
+    <div class="login-card">
+      <div class="login-avatar-wrap">
+        <img src="/images/ayaka-icon-512.png" alt="Ayaka Sakurai" class="login-avatar">
+        <span class="login-badge">Ayaka · Mobile</span>
+      </div>
+      <h1>Chào cậu, Ayaka đây nè!</h1>
+      <p class="login-sub">Nhập khóa đồng bộ một lần để tớ mở chung lịch học, ghi chú, Radar kỳ thi và Kho bài tập KaTeX với bàn PC của Sora nha.</p>
+
+      <form id="login-form" class="login-form" autocomplete="off">
+        <label class="field-label" for="login-key-input">Cloud Sync Key</label>
+        <div class="key-input-row">
+          <input id="login-key-input" type="password" placeholder="Dán khóa đồng bộ vào đây..." required autocomplete="current-password">
+          <button type="button" id="login-key-toggle" class="icon-pill" aria-label="Hiện hoặc ẩn khóa">👁</button>
+        </div>
+
+        <details class="login-advanced">
+          <summary>Tùy chỉnh địa chỉ máy chủ (nếu cần)</summary>
+          <input id="login-url-input" type="url" placeholder="Mặc định dùng chính trang này">
+        </details>
+
+        <div id="login-error" class="form-error" hidden></div>
+        <button type="submit" id="login-submit" class="btn-primary btn-full">Kết nối với Ayaka →</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Main Mobile App Shell -->
+  <div id="app-shell" class="app-shell" hidden>
+    <!-- TAB 1: AYAKA 2D VERTICAL VISUAL NOVEL LOBBY -->
+    <main id="tab-lobby" class="tab-view active" data-scene="selfie">
+      <div class="vn-stage" id="ayaka-stage">
+        <div class="vn-parallax" id="ayaka-parallax">
+          <div class="vn-portrait-wrap" id="ayaka-portrait-wrap">
+            <img id="ayaka-scene-img" src="/images/ayaka-selfie.jpg" alt="Ayaka Sakurai" class="vn-scene-img">
+          </div>
+          <div id="ayaka-hotspots" class="vn-hotspots" aria-label="Điểm chạm tương tác"></div>
+        </div>
+
+        <div class="vn-vignette-top" aria-hidden="true"></div>
+        <div class="vn-vignette-bottom" aria-hidden="true"></div>
+
+        <!-- Top Compact HUD -->
+        <header class="lobby-top-hud">
+          <div class="hud-left">
+            <div class="hud-clock-row">
+              <span id="hud-clock" class="hud-clock">08:00</span>
+              <span id="hud-date" class="hud-date">T7, 26/12</span>
+              <span id="sync-dot" class="sync-dot" title="Trạng thái đồng bộ"></span>
+            </div>
+            <div id="hud-next-pill" class="hud-next-pill">Đang tải lịch...</div>
+            <div id="hud-cross-pill" class="hud-cross-pill" hidden></div>
+          </div>
+          <div class="hud-right">
+            <button type="button" id="btn-scene-cycle" class="hud-chip" title="Đổi khung hình Ayaka">
+              <span id="scene-label">1/3 · Selfie</span>
+            </button>
+            <button type="button" id="btn-hotspot-pulse" class="hud-icon-btn" title="Soi điểm chạm" aria-label="Soi điểm chạm">✦</button>
+            <button type="button" id="btn-open-settings" class="hud-icon-btn" title="Thông báo & Cài đặt" aria-label="Cài đặt">⚙</button>
+          </div>
+        </header>
+
+        <!-- Authentic Comic Manga Speech Bubble -->
+        <div id="ayaka-bubble" class="manga-bubble" data-mood="calm" hidden>
+          <div class="manga-bubble-head">
+            <span class="manga-speaker">Ayaka</span>
+            <button type="button" id="bubble-close" class="bubble-close" aria-label="Đóng khung thoại">✕</button>
+          </div>
+          <div id="ayaka-bubble-text" class="manga-bubble-text"></div>
+          <button type="button" id="ayaka-bubble-action" class="manga-bubble-action" hidden></button>
+          <span class="manga-tail" aria-hidden="true"></span>
+        </div>
+
+        <!-- Docked Chat Controls & Quick Chips -->
+        <div class="lobby-bottom-dock">
+          <div class="quick-chips" id="lobby-quick-chips">
+            <button type="button" class="q-chip" data-prompt="Hôm nay có gì?">📅 Hôm nay</button>
+            <button type="button" class="q-chip" data-prompt="Radar kỳ thi sắp tới">🎯 Radar thi</button>
+            <button type="button" class="q-chip" data-prompt="Hôm nay rảnh lúc nào?">✨ Giờ trống</button>
+            <button type="button" class="q-chip q-chip-accent" id="chip-open-ocr">📷 Quét ảnh</button>
+          </div>
+
+          <form id="lobby-chat-form" class="chat-bar" autocomplete="off">
+            <button type="button" id="btn-lobby-camera" class="chat-icon-btn" title="Chụp / chọn ảnh OCR" aria-label="Quét ảnh OCR">📷</button>
+            <button type="button" id="btn-toggle-drawer" class="chat-icon-btn" title="Mở lịch sử trò chuyện" aria-label="Lịch sử chat">💬</button>
+            <input id="lobby-chat-input" type="text" maxlength="1000" placeholder="Nhắn với Ayaka... (note, lên lịch, sửa mục...)" autocomplete="off">
+            <button type="submit" id="lobby-chat-send" class="chat-send-btn" aria-label="Gửi">➤</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Expandable Chat History & Inline OCR Cards Drawer -->
+      <section id="chat-drawer" class="chat-drawer" hidden>
+        <div class="drawer-head">
+          <div class="drawer-title">
+            <img src="/images/ayaka-icon-192.png" alt="" class="drawer-avatar">
+            <div>
+              <strong>Trò chuyện cùng Ayaka</strong>
+              <small>Nhớ chuyện riêng 7 ngày · Dùng chung dữ liệu với Sora</small>
+            </div>
+          </div>
+          <div class="drawer-head-actions">
+            <button type="button" id="btn-drawer-ocr" class="pill-btn">📷 Quét ảnh</button>
+            <button type="button" id="btn-close-drawer" class="icon-pill" aria-label="Đóng">✕</button>
+          </div>
+        </div>
+        <div id="drawer-batch-host" class="drawer-batch-host" hidden></div>
+        <div id="chat-history-list" class="chat-history-list"></div>
+      </section>
+    </main>
+
+    <!-- TAB 2: CALENDAR & EXAM RADAR -->
+    <section id="tab-calendar" class="tab-view scroll-tab">
+      <header class="page-head">
+        <div>
+          <h2>Lịch &amp; Radar kỳ thi</h2>
+          <small id="cal-range-label">Tuần này</small>
+        </div>
+        <div class="head-actions">
+          <button type="button" id="btn-cal-today" class="pill-btn">Hôm nay</button>
+          <button type="button" id="btn-add-event" class="btn-primary btn-sm">+ Lịch</button>
+        </div>
+      </header>
+
+      <!-- Exam Radar Strip -->
+      <div class="card-section">
+        <div class="section-row">
+          <h3>🎯 Radar kỳ thi <span id="radar-count" class="count-pill">0</span></h3>
+          <button type="button" id="btn-radar-scan" class="link-btn">📷 Quét lịch thi</button>
+        </div>
+        <div id="exam-radar-list" class="radar-list"></div>
+      </div>
+
+      <!-- 7-Day Interactive Strip -->
+      <div class="week-nav-bar">
+        <button type="button" id="btn-week-prev" class="icon-pill" aria-label="Tuần trước">‹</button>
+        <div id="week-strip" class="week-strip"></div>
+        <button type="button" id="btn-week-next" class="icon-pill" aria-label="Tuần sau">›</button>
+      </div>
+
+      <!-- Selected Day All-Day + Timed Events -->
+      <div class="card-section">
+        <div class="section-row">
+          <h3 id="selected-day-title">Lịch trong ngày</h3>
+          <span id="selected-day-count" class="muted-text"></span>
+        </div>
+        <div id="cal-allday-list" class="allday-strip" hidden></div>
+        <div id="cal-day-events" class="event-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: TASKS & QUICK NOTES -->
+    <section id="tab-tasks" class="tab-view scroll-tab">
+      <header class="page-head">
+        <div>
+          <h2>Việc &amp; Ghi chú</h2>
+          <small>Đồng bộ 2 chiều với bàn PC của Sora</small>
+        </div>
+        <button type="button" id="btn-tasks-scan" class="pill-btn">📷 Quét ảnh</button>
+      </header>
+
+      <div class="segmented" role="tablist">
+        <button type="button" id="seg-tasks" class="seg-btn active" role="tab">Việc cần làm <span id="tasks-count" class="count-pill">0</span></button>
+        <button type="button" id="seg-notes" class="seg-btn" role="tab">Ghi chú nhanh <span id="notes-count" class="count-pill">0</span></button>
+      </div>
+
+      <!-- Tasks Pane -->
+      <div id="pane-tasks">
+        <form id="task-add-form" class="add-card" autocomplete="off">
+          <input id="task-text-input" type="text" maxlength="250" placeholder="Thêm việc cần làm..." required>
+          <div class="add-card-row">
+            <input id="task-due-input" type="date" aria-label="Hạn nộp">
+            <select id="task-diff-input" aria-label="Độ khó">
+              <option value="0">Độ khó: —</option>
+              <option value="1">★ (1/5)</option>
+              <option value="2">★★ (2/5)</option>
+              <option value="3" selected>★★★ (3/5)</option>
+              <option value="4">★★★★ (4/5)</option>
+              <option value="5">★★★★★ (5/5)</option>
+            </select>
+            <button type="submit" class="btn-primary btn-sm">+ Thêm</button>
+          </div>
+        </form>
+        <div id="task-list-pending" class="item-stack"></div>
+        <details id="task-done-wrap" class="done-collapse" hidden>
+          <summary id="task-done-summary">Đã hoàn thành (0)</summary>
+          <div id="task-list-done" class="item-stack"></div>
+        </details>
+      </div>
+
+      <!-- Notes Pane -->
+      <div id="pane-notes" hidden>
+        <form id="note-add-form" class="add-card" autocomplete="off">
+          <textarea id="note-text-input" rows="2" maxlength="1000" placeholder="Ghi chú nhanh lời dặn, công thức, ý tưởng..." required></textarea>
+          <div class="add-card-row end">
+            <button type="submit" class="btn-primary btn-sm">+ Lưu ghi chú</button>
+          </div>
+        </form>
+        <div id="note-list" class="item-stack"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: 3-TIER KATEX EXERCISE BANK -->
+    <section id="tab-exercises" class="tab-view scroll-tab">
+      <header class="page-head">
+        <div>
+          <h2>Kho bài tập KaTeX</h2>
+          <small id="ex-stat-label">0/0 đã nắm</small>
+        </div>
+        <div class="head-actions">
+          <button type="button" id="btn-add-subject" class="pill-btn">+ Môn</button>
+          <button type="button" id="btn-add-exercise" class="btn-primary btn-sm">+ Bài tập</button>
+        </div>
+      </header>
+
+      <!-- Tier 1: Subjects -->
+      <div class="tier-block">
+        <div class="tier-label">Tầng 1 · Môn học</div>
+        <div id="ex-tier1-list" class="h-pills"></div>
+      </div>
+
+      <!-- Tier 2: Chapters -->
+      <div class="tier-block">
+        <div class="section-row">
+          <div class="tier-label">Tầng 2 · Chương / Chủ đề</div>
+          <button type="button" id="btn-add-chapter" class="link-btn">+ Thêm chương</button>
+        </div>
+        <div id="ex-tier2-list" class="h-pills"></div>
+      </div>
+
+      <!-- Tier 3: Search, Filter & Exercises -->
+      <div class="ex-filter-row">
+        <input id="ex-search-input" type="search" placeholder="Tìm bài tập, công thức...">
+        <div class="filter-pills" id="ex-status-filters">
+          <button type="button" class="f-pill active" data-status="all">Tất cả</button>
+          <button type="button" class="f-pill" data-status="todo">Chưa làm</button>
+          <button type="button" class="f-pill" data-status="review">Đang ôn</button>
+          <button type="button" class="f-pill" data-status="done">Đã nắm</button>
+        </div>
+      </div>
+      <div id="ex-tier3-list" class="item-stack"></div>
+    </section>
+
+    <!-- Bottom Thumb Navigation -->
+    <nav class="bottom-nav" aria-label="Điều hướng chính">
+      <button type="button" class="nav-btn active" data-tab="lobby">
+        <span class="nav-ico">🌸</span>
+        <span>Sảnh</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="calendar">
+        <span class="nav-ico">📅</span>
+        <span>Lịch</span>
+      </button>
+      <button type="button" class="nav-btn nav-btn-scan" id="nav-btn-ocr" aria-label="Quét ảnh OCR">
+        <span class="nav-ico">📷</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="tasks">
+        <span class="nav-ico">✅</span>
+        <span>Việc &amp; Note</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="exercises">
+        <span class="nav-ico">📐</span>
+        <span>Bài tập</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- OCR PHOTO CAPTURE & NUMBERED EDITABLE CARDS SHEET -->
+  <div id="ocr-sheet" class="sheet-overlay" hidden>
+    <div class="sheet-panel sheet-tall">
+      <div class="sheet-head">
+        <div>
+          <h3>📷 Quét ảnh với Ayaka</h3>
+          <small>Lịch thi · Bài tập · Ghi chú có công thức KaTeX</small>
+        </div>
+        <button type="button" class="icon-pill sheet-close" data-close="ocr-sheet" aria-label="Đóng">✕</button>
+      </div>
+
+      <div class="sheet-body">
+        <div class="ocr-pick-row">
+          <label class="ocr-pick-btn">
+            <span>📸 Chụp ảnh</span>
+            <input id="ocr-camera-input" type="file" accept="image/*" capture="environment" hidden>
+          </label>
+          <label class="ocr-pick-btn secondary">
+            <span>🖼 Chọn từ thư viện</span>
+            <input id="ocr-gallery-input" type="file" accept="image/*" hidden>
+          </label>
+        </div>
+
+        <div id="ocr-preview-wrap" class="ocr-preview-wrap" hidden>
+          <img id="ocr-preview-img" alt="Ảnh xem trước" class="ocr-preview-img">
+          <input id="ocr-caption-input" type="text" maxlength="300" placeholder="Ghi chú thêm (tùy chọn: lịch thi, bài tập, note...)">
+          <div class="ocr-preview-actions">
+            <button type="button" id="ocr-clear-btn" class="pill-btn">Đổi ảnh</button>
+            <button type="button" id="ocr-scan-btn" class="btn-primary">✨ Quét ngay với Ayaka</button>
+          </div>
+        </div>
+
+        <div id="ocr-status" class="ocr-status" hidden></div>
+
+        <!-- Active Numbered OCR Result Cards (1, 2, 3...) -->
+        <div id="ocr-results-section" class="ocr-results-section" hidden>
+          <div class="section-row">
+            <h4>Kết quả vừa quét (chạm thẻ để sửa trực tiếp)</h4>
+            <button type="button" id="ocr-undo-all-btn" class="link-btn danger">Gỡ cả đợt</button>
+          </div>
+          <div id="ocr-cards-list" class="ocr-cards-list"></div>
+          <form id="ocr-quick-edit-form" class="ocr-quick-edit-form" autocomplete="off">
+            <input id="ocr-quick-edit-input" type="text" maxlength="500" placeholder='Nhắn sửa nhanh: "sửa mục 1 phòng B2.05" hoặc "bỏ mục 2"'>
+            <button type="submit" class="btn-primary btn-sm">Sửa</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- EVENT ADD/EDIT SHEET -->
+  <div id="event-sheet" class="sheet-overlay" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <h3 id="event-sheet-title">Thêm lịch mới</h3>
+        <button type="button" class="icon-pill sheet-close" data-close="event-sheet" aria-label="Đóng">✕</button>
+      </div>
+      <form id="event-form" class="sheet-body form-stack" autocomplete="off">
+        <input type="hidden" id="ev-id">
+        <label class="field-label" for="ev-title">Tên sự kiện / môn học</label>
+        <input id="ev-title" type="text" maxlength="250" required placeholder="VD: Thi Giải tích, Tự học CTDL...">
+
+        <div class="two-col">
+          <div>
+            <label class="field-label" for="ev-date">Ngày</label>
+            <input id="ev-date" type="date" required>
+          </div>
+          <div>
+            <label class="field-label" for="ev-category">Phân loại</label>
+            <select id="ev-category">
+              <option value="event">📅 Sự kiện</option>
+              <option value="school">🏫 Lịch trên trường</option>
+              <option value="self">🌿 Tự học</option>
+              <option value="deadline">⚡ Deadline</option>
+              <option value="exam">🎯 Kiểm tra / Thi</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="check-row">
+          <input id="ev-allday" type="checkbox">
+          <span>Sự kiện cả ngày (All-Day)</span>
+        </label>
+
+        <div class="two-col" id="ev-time-row">
+          <div>
+            <label class="field-label" for="ev-start">Bắt đầu</label>
+            <input id="ev-start" type="time" value="08:00">
+          </div>
+          <div>
+            <label class="field-label" for="ev-end">Kết thúc</label>
+            <input id="ev-end" type="time" value="10:00">
+          </div>
+        </div>
+
+        <label class="field-label" for="ev-location">Phòng học / Địa điểm</label>
+        <input id="ev-location" type="text" maxlength="100" placeholder="VD: B2.05, Tòa E, Thư viện...">
+
+        <div class="sheet-footer">
+          <button type="button" id="btn-delete-event" class="btn-danger" hidden>Xóa lịch</button>
+          <button type="submit" class="btn-primary">Lưu lịch</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- EXERCISE ADD/EDIT SHEET -->
+  <div id="exercise-sheet" class="sheet-overlay" hidden>
+    <div class="sheet-panel sheet-tall">
+      <div class="sheet-head">
+        <h3 id="ex-sheet-title">Thêm bài tập KaTeX</h3>
+        <button type="button" class="icon-pill sheet-close" data-close="exercise-sheet" aria-label="Đóng">✕</button>
+      </div>
+      <form id="exercise-form" class="sheet-body form-stack" autocomplete="off">
+        <input type="hidden" id="ex-id">
+        <div class="two-col">
+          <div>
+            <label class="field-label" for="ex-subject-select">Môn học</label>
+            <select id="ex-subject-select"></select>
+          </div>
+          <div>
+            <label class="field-label" for="ex-chapter-select">Chương</label>
+            <select id="ex-chapter-select"></select>
+          </div>
+        </div>
+
+        <label class="field-label" for="ex-title">Tiêu đề bài tập</label>
+        <input id="ex-title" type="text" maxlength="250" required placeholder="VD: Tích phân lượng giác cơ bản">
+
+        <div class="math-toolbar" id="ex-math-toolbar">
+          <button type="button" class="math-chip" data-tex="$\frac{a}{b}$">Phân số</button>
+          <button type="button" class="math-chip" data-tex="$\int_a^b f(x)\,dx$">Tích phân</button>
+          <button type="button" class="math-chip" data-tex="$\lim_{x \to 0}$">Giới hạn</button>
+          <button type="button" class="math-chip" data-tex="$\sqrt{x}$">Căn</button>
+          <button type="button" class="math-chip" data-tex="$$ ... $$">Khối $$</button>
+        </div>
+
+        <label class="field-label" for="ex-prompt">Đề bài (hỗ trợ $...$ và $$...$$)</label>
+        <textarea id="ex-prompt" rows="4" maxlength="4000" placeholder="Nhập đề bài hoặc công thức LaTeX..."></textarea>
+
+        <label class="field-label" for="ex-solution">Lời giải / Gợi ý (tùy chọn)</label>
+        <textarea id="ex-solution" rows="4" maxlength="6000" placeholder="Nhập lời giải chi tiết..."></textarea>
+
+        <div class="two-col">
+          <div>
+            <label class="field-label" for="ex-diff">Độ khó</label>
+            <select id="ex-diff">
+              <option value="1">★ (1/5)</option>
+              <option value="2">★★ (2/5)</option>
+              <option value="3" selected>★★★ (3/5)</option>
+              <option value="4">★★★★ (4/5)</option>
+              <option value="5">★★★★★ (5/5)</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="ex-status">Trạng thái</label>
+            <select id="ex-status">
+              <option value="todo">○ Chưa làm</option>
+              <option value="review">◐ Đang ôn</option>
+              <option value="done">● Đã nắm</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="sheet-footer">
+          <button type="button" id="btn-delete-exercise" class="btn-danger" hidden>Xóa bài</button>
+          <button type="submit" class="btn-primary">Lưu bài tập</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- SETTINGS & NOTIFICATIONS SHEET -->
+  <div id="settings-sheet" class="sheet-overlay" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <h3>⚙ Cài đặt &amp; Thông báo</h3>
+        <button type="button" class="icon-pill sheet-close" data-close="settings-sheet" aria-label="Đóng">✕</button>
+      </div>
+      <div class="sheet-body form-stack">
+        <div class="setting-card">
+          <div class="setting-row">
+            <div>
+              <strong>🔔 Thông báo nền trên điện thoại</strong>
+              <small id="push-status-text">Nhắc trước tiết 30 phút, bản tin sáng &amp; tối từ Ayaka</small>
+            </div>
+            <input type="checkbox" id="toggle-web-push" class="switch-input">
+          </div>
+          <div class="setting-actions">
+            <button type="button" id="btn-push-test" class="pill-btn">Gửi thông báo thử</button>
+          </div>
+        </div>
+
+        <div class="setting-card">
+          <div class="setting-row">
+            <div>
+              <strong>🤖 Nhắc lịch qua Telegram Bot</strong>
+              <small id="tg-status-text">Chạy song song với thông báo điện thoại</small>
+            </div>
+            <input type="checkbox" id="toggle-telegram-notif" class="switch-input">
+          </div>
+        </div>
+
+        <div class="setting-card">
+          <div class="setting-row">
+            <div>
+              <strong>✨ Tự xoay khung ảnh Ayaka</strong>
+              <small>Luân phiên 3 khung ảnh ở Sảnh</small>
+            </div>
+            <input type="checkbox" id="toggle-auto-rotate" class="switch-input" checked>
+          </div>
+        </div>
+
+        <button type="button" id="btn-install-pwa" class="btn-primary btn-full" hidden>📲 Cài Ayaka Desk ra màn hình chính</button>
+        <button type="button" id="btn-sync-now" class="pill-btn btn-full">🔄 Đồng bộ dữ liệu ngay</button>
+        <button type="button" id="btn-logout" class="btn-danger btn-full">🚪 Đổi khóa đồng bộ / Đăng xuất</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="/vendor/katex/katex.min.js" defer></script>
+  <script src="/vendor/katex/contrib/auto-render.min.js" defer></script>
+  <script src="/app/natural-language.js" defer></script>
+  <script src="/app/ayaka-persona.js" defer></script>
+  <script src="/app/app.js" defer></script>
+</body>
+</html>

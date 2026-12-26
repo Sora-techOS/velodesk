@@ -155,8 +155,12 @@ const TelegramModule = {
     } catch (error) {
       tombstones = [];
     }
+    const rawEx = State.exercises && typeof State.exercises === 'object'
+      ? State.exercises
+      : { chapters: [], items: [], customSubjects: [] };
     return {
-      events: State.events.map((event) => ({
+      source: 'pc',
+      events: (State.events || []).map((event) => ({
         id: event.id,
         date: event.date,
         title: event.title,
@@ -176,7 +180,7 @@ const TelegramModule = {
         updatedAt: event.updatedAt,
         ...(event.allDay ? { allDay: true } : {}),
       })),
-      tasks: State.tasks.map((task) => ({
+      tasks: (State.tasks || []).map((task) => ({
         id: task.id,
         text: task.text,
         done: task.done,
@@ -187,7 +191,7 @@ const TelegramModule = {
         completedAt: task.completedAt,
         updatedAt: task.updatedAt,
       })),
-      subjects: State.subjects.map((subject) => ({
+      subjects: (State.subjects || []).map((subject) => ({
         id: subject.id,
         name: subject.name,
         code: subject.code,
@@ -206,6 +210,46 @@ const TelegramModule = {
           : [],
         updatedAt: subject.updatedAt,
       })),
+      notes: (State.notes || [])
+        .filter((note) => note && typeof note.id === 'string' && typeof note.text === 'string')
+        .map((note) => ({
+          id: note.id,
+          text: note.text.slice(0, 1000),
+          createdAt: Number(note.createdAt) || 0,
+          processed: note.processed === true,
+          updatedAt: Number(note.updatedAt) || Number(note.createdAt) || 0,
+        })),
+      exercises: {
+        chapters: (Array.isArray(rawEx.chapters) ? rawEx.chapters : []).map((ch) => ({
+          id: ch.id,
+          subjectId: ch.subjectId || '',
+          subjectName: ch.subjectName || '',
+          name: ch.name || '',
+          order: Number(ch.order) || 0,
+          createdAt: Number(ch.createdAt) || 0,
+          updatedAt: Number(ch.updatedAt) || Number(ch.createdAt) || 0,
+        })),
+        items: (Array.isArray(rawEx.items) ? rawEx.items : []).map((ex) => ({
+          id: ex.id,
+          subjectId: ex.subjectId || '',
+          subjectName: ex.subjectName || '',
+          chapterId: ex.chapterId || '',
+          title: ex.title || '',
+          prompt: ex.prompt || '',
+          solution: ex.solution || '',
+          diff: Number(ex.diff) || 3,
+          status: ex.status || 'todo',
+          source: ex.source || 'manual',
+          createdAt: Number(ex.createdAt) || 0,
+          updatedAt: Number(ex.updatedAt) || Number(ex.createdAt) || 0,
+        })),
+        customSubjects: (Array.isArray(rawEx.customSubjects) ? rawEx.customSubjects : []).map((s) => ({
+          id: s.id,
+          name: s.name || '',
+          code: s.code || '',
+          updatedAt: Number(s.updatedAt) || 0,
+        })),
+      },
       tombstones,
     };
   },
@@ -281,6 +325,38 @@ const TelegramModule = {
       State.tasks = mergeLocalFields(State.tasks, snapshot.tasks);
       State.subjects = mergeLocalFields(State.subjects, snapshot.subjects);
 
+      let notesUpdated = false;
+      if (Array.isArray(snapshot.notes)) {
+        const localById = new Map((State.notes || []).map((n) => [n.id, n]));
+        const tombstoneNoteIds = new Set(
+          (snapshot.tombstones || []).filter((t) => t && t.type === 'notes').map((t) => t.id)
+        );
+        const mergedMap = new Map();
+        (State.notes || []).forEach((n) => {
+          if (n && n.id && !tombstoneNoteIds.has(n.id)) mergedMap.set(n.id, n);
+        });
+        snapshot.notes.forEach((n) => {
+          if (!n || typeof n.id !== 'string' || typeof n.text !== 'string') return;
+          const prev = localById.get(n.id);
+          if (!prev || (Number(n.updatedAt) || 0) >= (Number(prev.updatedAt) || 0)) {
+            mergedMap.set(n.id, { ...(prev || {}), ...n });
+          }
+        });
+        State.notes = [...mergedMap.values()].sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+        notesUpdated = true;
+      }
+
+      if (snapshot.exercises && typeof snapshot.exercises === 'object') {
+        const curEx = State.exercises && typeof State.exercises === 'object'
+          ? State.exercises
+          : { chapters: [], items: [], customSubjects: [] };
+        State.exercises = {
+          chapters: mergeLocalFields(curEx.chapters || [], snapshot.exercises.chapters || []),
+          items: mergeLocalFields(curEx.items || [], snapshot.exercises.items || []),
+          customSubjects: mergeLocalFields(curEx.customSubjects || [], snapshot.exercises.customSubjects || []),
+        };
+      }
+
       const incomingNotes = Array.isArray(snapshot.pendingNotes) ? snapshot.pendingNotes : [];
       const ackNoteIds = [];
       let addedNoteCount = 0;
@@ -296,6 +372,7 @@ const TelegramModule = {
               text: note.text.trim().slice(0, 1000),
               createdAt: Number(note.createdAt) || Date.now(),
               processed: false,
+              updatedAt: Number(note.createdAt) || Date.now(),
             });
             existingNoteIds.add(note.id);
             addedNoteCount += 1;
@@ -309,10 +386,10 @@ const TelegramModule = {
       renderCalendar();
       renderMiniCal();
       renderTasks();
-      if (addedNoteCount > 0 && typeof renderNotes === 'function') {
+      if ((addedNoteCount > 0 || notesUpdated) && typeof renderNotes === 'function') {
         renderNotes();
-        if (typeof showToast === 'function') {
-          showToast('📝', 'Ghi chú mới từ Sora', `Đã nhận ${addedNoteCount} ghi chú vào tab Ghi chú.`, 'success');
+        if (addedNoteCount > 0 && typeof showToast === 'function') {
+          showToast('📝', 'Ghi chú mới gửi qua bàn', `Đã nhận ${addedNoteCount} ghi chú mới vào mục Ghi chú.`, 'success');
         }
       }
       SubjectsModule.render();

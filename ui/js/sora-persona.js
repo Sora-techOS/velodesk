@@ -25,7 +25,7 @@ globalThis.SoraPersona = (() => {
       'Sora đâyy. Có lịch gì, bài tập hay cần em nhớ giùm thì cứ nhắn hoặc chụp ảnh gửi qua nha. Không phải em rảnh đâu... tại để anh tự nhớ thế nào cũng quên.',
     ];
     if (cloudMode) {
-      lines.push('Mấy ghi chú riêng trên máy anh em vẫn để yên trên máy cho kín đó; còn ghi chú anh gửi qua đây em chỉ giữ tạm mã hóa rồi chuyển về VeloDesk là xóa ngay.');
+      lines.push('Mấy ghi chú riêng trên máy anh em vẫn để yên trên máy cho kín đó, cứ yên tâm.');
     }
     return lines.join('\n');
   }
@@ -100,15 +100,15 @@ globalThis.SoraPersona = (() => {
   }
 
   function missingEventDetail(missing) {
-    return `Khoan đã anh, còn thiếu ${missing} kìa. Nhắn bổ sung trong 10 phút đi, còn đổi ý thì bảo hủy.`;
+    return `Khoan đã anh, còn thiếu ${missing} kìa. Nhắn bổ sung cho em đi, còn đổi ý thì bảo hủy nha.`;
   }
 
   function missingTaskText() {
-    return 'Anh muốn em giữ giùm việc gì nào? Nói rõ trong 10 phút đi, còn thôi thì bảo hủy cũng được.';
+    return 'Anh muốn em giữ giùm việc gì nào? Nói rõ cho em đi, còn thôi thì bảo hủy cũng được.';
   }
 
   function missingNoteText() {
-    return 'Anh muốn em note lại chuyện gì đó? Nhắn tiếp trong 10 phút nha, đổi ý thì bảo hủy.';
+    return 'Anh muốn em note lại chuyện gì đó? Nhắn tiếp cho em nha, đổi ý thì bảo hủy.';
   }
 
   function cancelled() {
@@ -117,14 +117,14 @@ globalThis.SoraPersona = (() => {
 
   function cloudNoteUnavailable() {
     return [
-      'Mấy ghi chú riêng của anh em vẫn để yên trên máy cho kín đó, không đưa lên đây đâu.',
+      'Mấy ghi chú riêng của anh em vẫn để yên trên máy cho kín đó.',
       'Còn muốn em nhớ giùm liền thì cứ nhắn “note lại cho anh ...” hoặc bảo em nhắc việc nha.',
     ].join('\n');
   }
 
   function cloudNoteQueued(text) {
     return [
-      'Em note lại rồi nha. Để tạm ở hộp thư mã hóa, lát anh mở VeloDesk trên máy là tự bay thẳng vào mục Ghi chú rồi xóa khỏi cloud cho kín đó:',
+      'Em note lại kỹ rồi nha, lát anh mở VeloDesk trên máy là thấy nằm gọn trên bàn luôn đó:',
       `• ${text}`,
     ].join('\n');
   }
@@ -353,13 +353,13 @@ globalThis.SoraPersona = (() => {
           ? `Em đọc ảnh xong rồi, tự lên ${added.length} lịch thi vào VeloDesk với Radar đếm ngược cho anh rồi đó:`
           : `Em đọc ảnh xong rồi, tự thêm ${added.length} lịch vào VeloDesk cho anh rồi đó:`),
     ];
-    added.slice(0, 12).forEach((exam) => {
+    added.slice(0, 12).forEach((exam, idx) => {
       const daysLeft = today && exam.date
         ? Math.round((new Date(`${exam.date}T00:00:00Z`) - new Date(`${today}T00:00:00Z`)) / 86400000)
         : null;
       const countdown = daysLeft !== null && daysLeft >= 0 ? ` (${formatExamCountdown(daysLeft)})` : '';
       const loc = exam.location ? ` · 📍 ${exam.location}` : '';
-      lines.push(`• ${formatDisplayDate(exam.date)} · ${exam.start}–${exam.end} — ${exam.title}${loc}${countdown}`);
+      lines.push(`${idx + 1}. ${formatDisplayDate(exam.date)} · ${exam.start}–${exam.end} — ${exam.title}${loc}${countdown}`);
     });
     if (added.length > 12) lines.push(`… và ${added.length - 12} môn nữa.`);
     if (skipped > 0) {
@@ -372,7 +372,7 @@ globalThis.SoraPersona = (() => {
         .join(', ');
       lines.push(`⚠️ Có lịch bị trùng giờ với ${summary} đó, anh mở VeloDesk xem lại chút nha.`);
     }
-    lines.push('', 'Nếu em đọc nhầm chỗ nào thì nhắn “hủy” trong 10 phút để em gỡ ra nha.');
+    lines.push('', 'Nếu em đọc nhầm chỗ nào cứ nhắn sửa thẳng theo số (như “sửa mục 1 phòng B2.05”, “bỏ mục 2”) hoặc nhắn “hủy” nha.');
     return lines.join('\n');
   }
 
@@ -383,11 +383,13 @@ globalThis.SoraPersona = (() => {
     if (!addedEvents.length && !addedTasks.length && !addedNotes.length && skipped > 0) {
       return `Mấy nội dung trong ảnh này em đã lưu sẵn cho anh trước đó rồi đó (${skipped} mục trùng). Không cần thêm lại đâu nha.`;
     }
+    let ordinal = 0;
     const lines = ['Em đọc ảnh xong rồi, tự sắp xếp gọn vào VeloDesk cho anh rồi đó:'];
     if (addedEvents.length) {
       const hasExam = addedEvents.some((ev) => ev.category === 'exam');
       lines.push('', hasExam ? `🎯 Lịch thi / Lịch (${addedEvents.length}):` : `📅 Lịch (${addedEvents.length}):`);
       addedEvents.slice(0, 10).forEach((ev) => {
+        ordinal += 1;
         const daysLeft = today && ev.date
           ? Math.round((new Date(`${ev.date}T00:00:00Z`) - new Date(`${today}T00:00:00Z`)) / 86400000)
           : null;
@@ -395,22 +397,24 @@ globalThis.SoraPersona = (() => {
           ? ` (${formatExamCountdown(daysLeft)})`
           : '';
         const loc = ev.location ? ` · 📍 ${ev.location}` : '';
-        lines.push(`• ${formatDisplayDate(ev.date)} · ${ev.start}–${ev.end} — ${ev.title}${loc}${countdown}`);
+        lines.push(`${ordinal}. ${formatDisplayDate(ev.date)} · ${ev.start}–${ev.end} — ${ev.title}${loc}${countdown}`);
       });
     }
     if (addedTasks.length) {
       lines.push('', `📌 Bài tập / Việc cần làm (${addedTasks.length}):`);
       addedTasks.slice(0, 10).forEach((task) => {
+        ordinal += 1;
         const due = task.dueDate ? ` · hạn ${formatDisplayDate(task.dueDate)}` : '';
         const stars = task.diff > 0 ? ` (${'★'.repeat(Math.min(5, task.diff))})` : '';
-        lines.push(`• ${task.text}${due}${stars}`);
+        lines.push(`${ordinal}. ${task.text}${due}${stars}`);
       });
     }
     if (addedNotes.length) {
-      lines.push('', `📝 Ghi chú (${addedNotes.length} — sẽ tự đổ về tab Ghi chú trên máy rồi xóa khỏi cloud):`);
+      lines.push('', `📝 Ghi chú (${addedNotes.length}):`);
       addedNotes.slice(0, 5).forEach((note) => {
+        ordinal += 1;
         const preview = note.text.length > 260 ? `${note.text.slice(0, 257)}…` : note.text;
-        lines.push(`• ${preview}`);
+        lines.push(`${ordinal}. ${preview}`);
       });
     }
     if (skipped > 0) {
@@ -423,7 +427,7 @@ globalThis.SoraPersona = (() => {
         .join(', ');
       lines.push(`⚠️ Có lịch bị trùng giờ với ${summary} đó, anh coi lại chút nha.`);
     }
-    lines.push('', 'Nếu em đọc nhầm chỗ nào thì nhắn “hủy” trong 10 phút để em gỡ ra nha.');
+    lines.push('', 'Nếu em đọc nhầm chỗ nào cứ nhắn sửa thẳng theo số (như “sửa mục 2 hạn 28/12”, “bỏ mục 3”) hoặc nhắn “hủy” nha.');
     return lines.join('\n');
   }
 
@@ -432,15 +436,15 @@ globalThis.SoraPersona = (() => {
   }
 
   function photoReadFailed() {
-    return 'Lúc nãy em hơi lag chưa đọc được ảnh đó rồi... anh gửi lại giùm em một lần nữa nha.';
+    return 'Lúc nãy em hơi chậm nhịp nên chưa đọc được ảnh đó rồi... anh gửi lại giùm em một lần nữa nha.';
   }
 
   function photoTooLarge() {
-    return 'Ảnh này nặng quá tay rồi anh, anh gửi ảnh nén bình thường (dưới 6MB) để em đọc cho lẹ nha.';
+    return 'Ảnh này hơi nặng tay rồi anh, anh gửi ảnh gọn gọn một chút để em đọc cho lẹ nha.';
   }
 
   function photoAiUnavailable() {
-    return 'Tính năng đọc ảnh của em chưa được bật trên Worker đó anh. Anh chạy deploy lại Worker có cấu hình AI là em đọc được liền.';
+    return 'Lúc này mắt em hơi mờ nên chưa đọc ảnh được rồi... anh thử gửi lại sau hoặc nhắn chữ giùm em nha.';
   }
 
   function photoUndoDone(count, label = 'mục') {
@@ -458,13 +462,30 @@ globalThis.SoraPersona = (() => {
     return `Ừm, em xóa ${removedCount} lịch thi rồi đó, lát app trên máy tính cũng tự cập nhật sạch sẽ theo luôn nha.`;
   }
 
-  function photoBatchUpdated({ updated = [], summary = '' }) {
-    const lines = [`À ừm, em sửa lại ${summary} cho anh rồi đó. Lần này chuẩn chưa nè:`];
-    updated.slice(0, 12).forEach((ev) => {
-      const loc = ev.location ? ` · 📍 ${ev.location}` : '';
-      lines.push(`• ${formatDisplayDate(ev.date)} · ${ev.start}–${ev.end} — ${ev.title}${loc}`);
+  function photoBatchUpdated({ updated = [], removed = [], summary = '' }) {
+    const hasRemovedOnly = !updated.length && removed.length > 0;
+    const lines = [
+      hasRemovedOnly
+        ? `Ừm, em bỏ ${summary || `${removed.length} mục`} vừa quét ra rồi đó, mấy mục còn lại vẫn giữ nguyên nha.`
+        : `À ừm, em sửa lại ${summary} cho anh rồi đó. Lần này chuẩn chưa nè:`,
+    ];
+    updated.slice(0, 12).forEach((item) => {
+      const idx = item.batchIndex ? `${item.batchIndex}. ` : '• ';
+      if (item.kind === 'task' || (!item.start && item.text && item.done !== undefined)) {
+        const due = item.dueDate ? ` · hạn ${formatDisplayDate(item.dueDate)}` : '';
+        const stars = item.diff > 0 ? ` (${'★'.repeat(Math.min(5, item.diff))})` : '';
+        lines.push(`${idx}📌 ${item.text}${due}${stars}`);
+      } else if (item.kind === 'note' || (!item.start && item.text)) {
+        lines.push(`${idx}📝 ${item.text}`);
+      } else {
+        const loc = item.location ? ` · 📍 ${item.location}` : '';
+        lines.push(`${idx}${formatDisplayDate(item.date)} · ${item.start}–${item.end} — ${item.title}${loc}`);
+      }
     });
-    if (updated.length > 12) lines.push(`… và ${updated.length - 12} lịch khác.`);
+    if (updated.length > 12) lines.push(`… và ${updated.length - 12} mục khác.`);
+    if (updated.length && removed.length) {
+      lines.push(`(Đã bỏ riêng ${removed.length} mục theo ý anh rồi đó.)`);
+    }
     return lines.join('\n');
   }
 
