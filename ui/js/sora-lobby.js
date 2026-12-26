@@ -817,6 +817,29 @@ const SoraLobby = {
         }
         reply = persona ? persona.noteSaved(parsed.text, seed) : `Em note lại rồi nha: ${parsed.text}`;
       }
+    } else if (parsed.intent === 'deleteNote') {
+      const notes = Array.isArray(State.notes) ? State.notes : [];
+      const fold = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase();
+      const needle = fold(parsed.query || '');
+      const removed = parsed.mode === 'all'
+        ? [...notes]
+        : notes.filter((n) => n && needle && fold(n.text).includes(needle));
+      if (removed.length) {
+        const ids = new Set(removed.map((n) => n.id));
+        State.notes = notes.filter((n) => !ids.has(n.id));
+        persistAndRefresh();
+      }
+      reply = persona && typeof persona.notesDeletedReply === 'function'
+        ? persona.notesDeletedReply(removed, parsed.query)
+        : (removed.length ? `Em bỏ ${removed.length} ghi chú rồi nha.` : 'Không thấy ghi chú đó đâu anh.');
+    } else if (parsed.intent === 'findEvent') {
+      const fold = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase();
+      const needle = fold(parsed.query || '');
+      const matches = (State.events || []).filter((ev) => ev && needle && fold(`${ev.title || ''} ${ev.location || ''}`).includes(needle));
+      const taskMatches = (State.tasks || []).filter((t) => t && !t.done && needle && fold(t.text || '').includes(needle));
+      reply = persona && typeof persona.eventLookupReply === 'function'
+        ? persona.eventLookupReply(parsed.query, matches, taskMatches, today)
+        : (matches.length ? `${matches[0].date} · ${matches[0].title}` : 'Không thấy lịch đó trên bảng.');
     } else if (parsed.intent === 'exams') {
       const exams = typeof nlu.collectUpcomingExams === 'function'
         ? nlu.collectUpcomingExams(State.events || [], today)

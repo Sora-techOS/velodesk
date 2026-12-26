@@ -378,6 +378,24 @@ test('desktop applyCloudSnapshot pulls pendingNotes into local Notes and acks th
   assert.equal(renderedNotes, 1);
   assert.deepEqual(JSON.parse(JSON.stringify(acked)), [{ path: '/api/notes/ack', body: { ids: ['relay-1'] } }]);
   assert.equal(sandbox.telegram.cloudSnapshot().notes.length, 2);
+
+  // Local un-uploaded exercises must NEVER be wiped when cloud returns empty exercises without tombstones
+  sandbox.State.exercises = {
+    chapters: [{ id: 'ch-local', subjectId: 's1', name: 'Chương 1', updatedAt: 10 }],
+    items: [{ id: 'ex-local', subjectId: 's1', chapterId: 'ch-local', title: 'Bài cũ trên PC', updatedAt: 10 }],
+    customSubjects: [],
+  };
+  await sandbox.telegram.applyCloudSnapshot({
+    events: [],
+    tasks: [],
+    subjects: [],
+    notes: [],
+    exercises: { chapters: [], items: [], customSubjects: [] },
+    tombstones: [],
+    pendingNotes: [],
+  });
+  assert.equal(sandbox.State.exercises.items.length, 1);
+  assert.equal(sandbox.State.exercises.items[0].id, 'ex-local');
 });
 
 test('3-tier KaTeX ExerciseBank manages subjects, chapters, exercises, safe math rendering, and backup persistence', () => {

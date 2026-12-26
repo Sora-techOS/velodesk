@@ -474,3 +474,78 @@ test('Worker serves Mobile PWA routes (/app, /manifest.webmanifest, /sw.js) with
     assert.equal(fs.existsSync(rel), true, `Missing PWA asset: ${rel}`);
   }
 });
+
+test('deleteNote removes matching notes instead of adding, and findEvent/AI context returns exact upcoming non-exam event dates', async () => {
+  const capturedSys = [];
+  const { env, syncSecret, seed, readState } = makeInMemoryEnv({
+    events: [
+      {
+        id: 'ev-pldc',
+        title: 'Thi Pháp luật đại cương',
+        date: '2027-01-07',
+        start: '09:30',
+        end: '11:30',
+        location: 'B1.20',
+        category: 'exam',
+        updatedAt: 100,
+      },
+      {
+        id: 'ev-dkhp',
+        title: 'đăng kí học phần cho kì 2',
+        date: '2027-01-13',
+        start: '07:00',
+        end: '22:00',
+        location: '',
+        category: 'event',
+        allDay: true,
+        updatedAt: 200,
+      },
+    ],
+    notes: [
+      { id: 'n-pldc', text: 'thuyết trình pldc', createdAt: 100, processed: false, updatedAt: 100 },
+      { id: 'n-keep', text: 'mua sách giải tích', createdAt: 200, processed: false, updatedAt: 200 },
+    ],
+  }, {
+    AI: {
+      run: async (_model, payload) => {
+        capturedSys.push(payload.messages[0].content);
+        return { response: 'Tớ thấy trên lịch cậu có đăng kí học phần ngày 13/01/2027 đó!' };
+      },
+    },
+  });
+  await seed();
+
+  const postChat = (text) => worker.fetch(
+    new Request('https://worker.example/api/chat', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ text, persona: 'ayaka' }),
+    }),
+    env
+  ).then((r) => r.json());
+
+  // 1. "bỏ note thuyết trình pldc" MUST delete matching note (NEVER add a duplicate note!)
+  const delRes = await postChat('bỏ note thuyết trình pldc');
+  assert.equal(delRes.ok, true);
+  assert.equal(delRes.mutated, true);
+  assert.match(delRes.reply, /bỏ ghi chú/i);
+  assert.match(delRes.reply, /thuyết trình pldc/i);
+  const afterDel = await readState();
+  assert.deepEqual(afterDel.notes.map((n) => n.id), ['n-keep']);
+  assert.equal(afterDel.tombstones.some((t) => t.type === 'notes' && t.id === 'n-pldc'), true);
+
+  // 2. "mình cần đăng kí học phần vào ngày nào" MUST return exact 13/01/2027 deterministically (ZERO hallucination!)
+  const lookupRes = await postChat('mình cần đăng kí học phần vào ngày nào');
+  assert.equal(lookupRes.ok, true);
+  assert.equal(lookupRes.mutated, false);
+  assert.match(lookupRes.reply, /13\/01\/2027/);
+  assert.match(lookupRes.reply, /đăng kí học phần cho kì 2/i);
+  assert.doesNotMatch(lookupRes.reply, /07\/01\/2027|Pháp luật đại cương/);
+  assert.equal(capturedSys.length, 0, 'Deterministic findEvent lookup should not need LLM');
+
+  // 3. Free-form AI chat about future plans ALSO receives upcoming non-exam events (13/01/2027) in system context
+  await postChat('tháng 1 tới có chuyện gì cần lưu ý không cậu ơi');
+  assert.equal(capturedSys.length, 1);
+  assert.match(capturedSys[0], /13\/01\/2027/);
+  assert.match(capturedSys[0], /đăng kí học phần cho kì 2/);
+});

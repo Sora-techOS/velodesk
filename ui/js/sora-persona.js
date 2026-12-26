@@ -489,6 +489,51 @@ globalThis.SoraPersona = (() => {
     return lines.join('\n');
   }
 
+  function notesDeletedReply(removed = [], query = '') {
+    if (!removed.length) {
+      return query
+        ? `Em tìm trong mục Ghi chú không thấy ghi chú nào khớp “${query}” đâu anh.`
+        : 'Hiện không còn ghi chú nào để xóa đâu anh.';
+    }
+    if (removed.length === 1) {
+      return `Ừm, em bỏ ghi chú đó rồi nha:\n🗑️ ${removed[0].text}`;
+    }
+    return `Ừm, em dọn ${removed.length} ghi chú rồi đó anh, trên máy cũng tự cập nhật gọn theo luôn.`;
+  }
+
+  function tasksDeletedReply(removed = [], query = '') {
+    if (!removed.length) {
+      return query
+        ? `Em tìm trong danh sách việc không thấy mục nào khớp “${query}” đâu anh.`
+        : 'Không còn việc nào khớp để bỏ đâu anh.';
+    }
+    if (removed.length === 1) {
+      return `Ừm, em bỏ việc đó ra khỏi danh sách rồi nha:\n🗑️ ${removed[0].text}`;
+    }
+    return `Ừm, em bỏ ${removed.length} việc khớp đó rồi nha anh.`;
+  }
+
+  function eventLookupReply(query, events = [], tasks = [], today = '') {
+    if (!events.length && !tasks.length) {
+      return `Em lục kỹ trên lịch rồi mà chưa thấy mục nào khớp “${query}” đâu anh. Anh thử kiểm tra lại tên hoặc nhắn em lên lịch mới nha.`;
+    }
+    const lines = [`Em tra lại trên lịch cho anh rồi nè (${events.length + tasks.length} mục khớp “${query}”):`];
+    events.slice(0, 8).forEach((ev) => {
+      const daysLeft = today && ev.date
+        ? Math.round((new Date(`${ev.date}T00:00:00Z`) - new Date(`${today}T00:00:00Z`)) / 86400000)
+        : null;
+      const countdown = daysLeft !== null && daysLeft >= 0 ? ` (${formatExamCountdown(daysLeft)})` : '';
+      const timeText = ev.allDay ? 'Cả ngày' : `${ev.start}–${ev.end}`;
+      const loc = ev.location ? ` · 📍 ${ev.location}` : '';
+      lines.push(`• 📅 ${formatDisplayDate(ev.date)}${countdown} · ${timeText} — ${ev.title}${loc}`);
+    });
+    tasks.slice(0, 5).forEach((t) => {
+      const due = t.dueDate ? ` · hạn ${formatDisplayDate(t.dueDate)}` : '';
+      lines.push(`• 📌 ${t.text}${due}`);
+    });
+    return lines.join('\n');
+  }
+
   function deadlinesReply(tasks, today) {
     if (!tasks || !tasks.length) {
       return 'Không còn việc hay deadline nào đang chờ hết đó anh. Gọn gàng vậy là tốt lắm rồi, nghỉ ngơi đi.';
@@ -742,6 +787,7 @@ globalThis.SoraPersona = (() => {
     midnightClosing,
     midnightIntro,
     eventAdded,
+    eventLookupReply,
     eventReminder,
     formatDisplayDate,
     formatExamCountdown,
@@ -751,6 +797,7 @@ globalThis.SoraPersona = (() => {
     missingTaskText,
     nextEventReply,
     noteSaved,
+    notesDeletedReply,
     noteToEvent,
     noteToTask,
     photoAiUnavailable,
@@ -766,6 +813,7 @@ globalThis.SoraPersona = (() => {
     subjectNotFoundForLinks,
     taskAdded,
     taskDone,
+    tasksDeletedReply,
     validationError,
     weekIntro,
   };

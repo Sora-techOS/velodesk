@@ -41,7 +41,7 @@ const AppUpdater = {
       this.availableInfo = null;
       this.setBrandDot(false);
       if (manual && typeof showToast === 'function') {
-        showToast('✨', 'Đã là bản mới nhất', `VeloDesk v${(result && result.currentVersion) || '3.2.0'} đang ở phiên bản mới nhất.`, 'success');
+        showToast('✨', 'Đã là bản mới nhất', `VeloDesk v${(result && result.currentVersion) || '3.2.1'} đang ở phiên bản mới nhất.`, 'success');
       }
       return result;
     } catch (error) {

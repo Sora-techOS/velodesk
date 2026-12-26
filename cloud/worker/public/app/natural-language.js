@@ -338,6 +338,32 @@ globalThis.SoraNaturalLanguage = (() => {
     if (!input) return { intent: 'help' };
 
     const folded = fold(input);
+
+    // Explicit delete/remove for notes or tasks MUST run before add-note/add-task triggers
+    const deleteNoteMatch = input.match(
+      /^(?:bỏ|bo|xóa|xoá|xoa|gỡ|go|dọn|don)\s+(?:(?:giúp|giup|giùm|gium|hộ|ho|cho)\s+(?:mình|minh|anh|tao|tui|tớ|to|cậu|cau)\s+)?(?:mấy\s+|các\s+|cái\s+|mục\s+)?(?:note|ghi\s+chú|ghi\s+chu)\b(.*)$/i
+    );
+    if (deleteNoteMatch) {
+      const rest = deleteNoteMatch[1].trim();
+      const restFold = fold(rest);
+      const isAll = /^(?:hết|het|tất\s+cả|tat\s+ca|toàn\s+bộ|toan\s+bo|sạch|sach)?(?:\s+(?:đi|di|i|nha|nhé|nhe|nè|ne))*[.!?]*$/i.test(rest)
+        && /\b(?:het|tat ca|toan bo|sach)\b/.test(restFold);
+      const query = cleanContent(rest.replace(/^\s*(?:này|nay|cũ|cu|có\s+nội\s+dung|co\s+noi\s+dung)\s+/i, ''));
+      if (isAll) return { intent: 'deleteNote', mode: 'all', query: '' };
+      if (query) return { intent: 'deleteNote', mode: 'match', query };
+    }
+
+    const deleteTaskMatch = input.match(
+      /^(?:bỏ|bo|xóa|xoá|xoa|gỡ|go|dọn|don)\s+(?:(?:giúp|giup|giùm|gium|hộ|ho|cho)\s+(?:mình|minh|anh|tao|tui|tớ|to|cậu|cau)\s+)?(?:cái\s+|mục\s+)?(?:task|việc|viec|bài\s+tập|bai\s+tap)\b(.*)$/i
+    );
+    if (deleteTaskMatch) {
+      const rest = deleteTaskMatch[1].trim();
+      const query = cleanContent(rest);
+      if (query && !/^(?:số|so|#)?\d+$/i.test(query)) {
+        return { intent: 'deleteTask', query };
+      }
+    }
+
     const eventMatch = input.match(/lên\s+lịch|len\s+lich|đặt\s+lịch|dat\s+lich|thêm\s+lịch|them\s+lich|tạo\s+lịch|tao\s+lich/i);
     const taskMatch = input.match(
       /thêm\s+(?:task|việc)|them\s+(?:task|viec)|tạo\s+(?:task|việc)|tao\s+(?:task|viec)|nhắc\s+(?:mình|anh|tao|tui|tớ)|nhac\s+(?:minh|anh|tao|tui|to)/i
@@ -419,6 +445,28 @@ globalThis.SoraNaturalLanguage = (() => {
 
       if (/(?:con\s+)?(?:viec gi|task gi|deadline nao|bai nao)\s+(?:chua lam|chua xong|sap toi|gap|can lam)|(?:deadline|han)\s+(?:sap toi|tuan nay|gan nhat|nao)|^(?:xem\s+|cho anh xem\s+)?(?:danh sach\s+)?(?:deadline|viec can lam|viec chua xong|task chua xong)\b/.test(folded)) {
         return { intent: 'deadlines' };
+      }
+
+      // Deterministic schedule/date lookup: "mình cần đăng kí học phần vào ngày nào", "khi nào họp nhóm", "tìm lịch NMLT"
+      const whenSuffixMatch = input.match(
+        /^(?:(?:mình|minh|anh|tao|tui|tớ|to|em)\s+)?(?:(?:cần|can|phải|phai|sắp|sap|có|co|lịch|lich)\s+)*(.+?)\s+(?:vào\s+|vao\s+|lúc\s+|luc\s+)?(?:ngày\s+nào|ngay\s+nao|hôm\s+nào|hom\s+nao|khi\s+nào|khi\s+nao|thứ\s+mấy|thu\s+may|mấy\s+giờ|may\s+gio)(?:\s+(?:vậy|vay|nhỉ|nhi|ta|nha|á|a|hả|ha|thế|the))*\s*[?!.]*$/i
+      );
+      const whenPrefixMatch = !whenSuffixMatch && input.match(
+        /^(?:khi\s+nào|khi\s+nao|ngày\s+nào|ngay\s+nao|hôm\s+nào|hom\s+nao|mấy\s+giờ|may\s+gio|tìm\s+lịch|tim\s+lich|tra\s+lịch|tra\s+lich)\s+(?:(?:mình|minh|anh|tao|tui|tớ|to)\s+)?(?:(?:cần|can|phải|phai|có|co)\s+)*(.+?)(?:\s+(?:vậy|vay|nhỉ|nhi|ta|nha|á|a|hả|ha|thế|the))*\s*[?!.]*$/i
+      );
+      const rawLookup = whenSuffixMatch ? whenSuffixMatch[1] : (whenPrefixMatch ? whenPrefixMatch[1] : '');
+      if (rawLookup && !date.date) {
+        const lookupQuery = cleanContent(
+          rawLookup
+            .replace(/^\s*(?:sora|ayaka|em|cậu|cau)\s*(?:ơi|oi)?[\s,:-]*/i, '')
+            .replace(/^\s*(?:xem\s+|coi\s+|kiểm\s+tra\s+|kiem\s+tra\s+)?(?:lịch\s+|lich\s+)?/i, '')
+        );
+        const lookupFold = fold(lookupQuery);
+        const isGeneric = !lookupQuery || lookupQuery.length < 2
+          || /^(?:thi|di hoc|hoc|ranh|co lich|lich|viec|lam gi|ngu|an com)$/.test(lookupFold);
+        if (!isGeneric) {
+          return { intent: 'findEvent', query: lookupQuery };
+        }
       }
     }
 

@@ -346,14 +346,33 @@ const TelegramModule = {
         notesUpdated = true;
       }
 
+      const mergePreservingUnacked = (localItems, cloudItems, tombstoneType) => {
+        const localById = new Map((localItems || []).filter((x) => x && x.id).map((x) => [x.id, x]));
+        const deletedIds = new Set(
+          (snapshot.tombstones || []).filter((t) => t && t.type === tombstoneType).map((t) => t.id)
+        );
+        const out = new Map();
+        (localItems || []).forEach((item) => {
+          if (item && item.id && !deletedIds.has(item.id)) out.set(item.id, item);
+        });
+        (cloudItems || []).forEach((item) => {
+          if (!item || !item.id || deletedIds.has(item.id)) return;
+          const prev = localById.get(item.id);
+          if (!prev || (Number(item.updatedAt) || 0) >= (Number(prev.updatedAt) || 0)) {
+            out.set(item.id, { ...(prev || {}), ...item });
+          }
+        });
+        return [...out.values()];
+      };
+
       if (snapshot.exercises && typeof snapshot.exercises === 'object') {
         const curEx = State.exercises && typeof State.exercises === 'object'
           ? State.exercises
           : { chapters: [], items: [], customSubjects: [] };
         State.exercises = {
-          chapters: mergeLocalFields(curEx.chapters || [], snapshot.exercises.chapters || []),
-          items: mergeLocalFields(curEx.items || [], snapshot.exercises.items || []),
-          customSubjects: mergeLocalFields(curEx.customSubjects || [], snapshot.exercises.customSubjects || []),
+          chapters: mergePreservingUnacked(curEx.chapters || [], snapshot.exercises.chapters || [], 'exerciseChapters'),
+          items: mergePreservingUnacked(curEx.items || [], snapshot.exercises.items || [], 'exerciseItems'),
+          customSubjects: mergePreservingUnacked(curEx.customSubjects || [], snapshot.exercises.customSubjects || [], 'exerciseCustomSubjects'),
         };
       }
 
@@ -413,13 +432,18 @@ const TelegramModule = {
   async syncCloudState(forcePush = false) {
     const config = this.readConfig();
     if (!config.cloudUrl) return;
+    const needsV32Push = localStorage.getItem('ls_cloud_v32_migrated') !== '1';
     const dirty = localStorage.getItem('ls_cloud_dirty') === '1';
-    const response = forcePush || dirty
+    const shouldPush = forcePush || dirty || needsV32Push;
+    const response = shouldPush
       ? await this.cloudRequest('/api/sync', {
           method: 'POST',
           body: this.cloudSnapshot(),
         })
       : await this.cloudRequest('/api/state');
+    if (shouldPush && needsV32Push) {
+      localStorage.setItem('ls_cloud_v32_migrated', '1');
+    }
     const snapshot = response.snapshot || response;
     await this.applyCloudSnapshot(snapshot);
   },

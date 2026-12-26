@@ -1,7 +1,7 @@
 
 # VeloDesk
 
-**VeloDesk v3.2.0 — PC Sora Manga Classroom + Mobile Ayaka PWA Edition** is an ultra-lightweight desktop study companion built with Tauri v2 & Rust (~5 MB installer) paired with an installable Android Mobile PWA (`/app`) hosted on Cloudflare Workers — sharing encrypted AES-GCM data (`events`, `tasks`, `subjects`, `notes`, and the **3-Tier Offline KaTeX Exercise Bank**) while keeping Sora Honda (PC) and Ayaka Sakurai (Mobile) in cleanly separated 7-day AI memories.
+**VeloDesk v3.2.1 — PC Sora Manga Classroom + Mobile Ayaka PWA Edition** is an ultra-lightweight desktop study companion built with Tauri v2 & Rust (~5 MB installer) paired with an installable Android Mobile PWA (`/app`) hosted on Cloudflare Workers — sharing encrypted AES-GCM data (`events`, `tasks`, `subjects`, `notes`, and the **3-Tier Offline KaTeX Exercise Bank**) while keeping Sora Honda (PC) and Ayaka Sakurai (Mobile) in cleanly separated 7-day AI memories.
 
 ## Features
 
