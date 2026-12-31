@@ -8,10 +8,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{
-    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize,
-    Position, Size, WindowEvent,
-};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, Size, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::UpdaterExt;
@@ -30,13 +27,6 @@ fn clamp_initial_window_size(work_w: f64, work_h: f64) -> (f64, f64) {
         DEFAULT_WINDOW_WIDTH.min(max_w).round(),
         DEFAULT_WINDOW_HEIGHT.min(max_h).round(),
     )
-}
-
-#[derive(Default)]
-struct MiniState {
-    active: bool,
-    saved_size: Option<PhysicalSize<u32>>,
-    saved_pos: Option<PhysicalPosition<i32>>,
 }
 
 const WINDOWS_TO_UNIX_EPOCH_TICKS: i64 = 116_444_736_000_000_000;
@@ -983,65 +973,6 @@ fn show_notification(app: AppHandle, title: String, body: String) -> Result<(), 
 }
 
 #[tauri::command]
-fn set_mini_mode(
-    app: AppHandle,
-    state: tauri::State<'_, Mutex<MiniState>>,
-    flag: bool,
-) -> Result<(), String> {
-    let win = app
-        .get_webview_window("main")
-        .ok_or_else(|| "Main window not found".to_string())?;
-
-    let mut ms = state.lock().map_err(|e| e.to_string())?;
-    if ms.active == flag {
-        return Ok(());
-    }
-    ms.active = flag;
-
-    if flag {
-        ms.saved_size = win.inner_size().ok();
-        ms.saved_pos = win.outer_position().ok();
-        let _ = win.unmaximize();
-        let _ = win.set_min_size(Some(Size::Logical(LogicalSize::new(360.0, 70.0))));
-        let _ = win.set_size(Size::Logical(LogicalSize::new(380.0, 75.0)));
-        let _ = win.set_always_on_top(true);
-
-        if let Ok(Some(monitor)) = win.primary_monitor() {
-            let scale = monitor.scale_factor();
-            let wa = monitor.work_area();
-            let x = (wa.position.x as f64 / scale) + (wa.size.width as f64 / scale) - 396.0;
-            let y = (wa.position.y as f64 / scale) + (wa.size.height as f64 / scale) - 92.0;
-            let _ = win.set_position(Position::Logical(LogicalPosition::new(x, y)));
-        }
-        let _ = win.show();
-    } else {
-        let _ = win.set_always_on_top(false);
-        let _ = win.set_min_size(Some(Size::Logical(LogicalSize::new(
-            MIN_WINDOW_WIDTH,
-            MIN_WINDOW_HEIGHT,
-        ))));
-        if let Some(sz) = ms.saved_size {
-            let _ = win.set_size(Size::Physical(PhysicalSize::new(
-                sz.width.max(MIN_WINDOW_WIDTH as u32),
-                sz.height.max(MIN_WINDOW_HEIGHT as u32),
-            )));
-        } else {
-            let _ = win.set_size(Size::Logical(LogicalSize::new(
-                DEFAULT_WINDOW_WIDTH,
-                DEFAULT_WINDOW_HEIGHT,
-            )));
-        }
-        if let Some(pos) = ms.saved_pos {
-            let _ = win.set_position(Position::Physical(pos));
-        }
-        let _ = win.show();
-        let _ = win.set_focus();
-    }
-
-    Ok(())
-}
-
-#[tauri::command]
 fn get_spotify_snapshot(state: tauri::State<'_, SpotifyState>) -> Result<SpotifyPayload, String> {
     state
         .0
@@ -1735,7 +1666,6 @@ async fn install_app_update(app: AppHandle) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .manage(Mutex::new(MiniState::default()))
         .manage(TelegramState::default())
         .manage(SpotifyState::default())
         .plugin(tauri_plugin_opener::init())
@@ -1749,7 +1679,6 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_external,
             show_notification,
-            set_mini_mode,
             get_spotify_snapshot,
             send_media_key,
             set_spotify_volume,

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
-  <meta name="theme-color" content="#111827">
+  <meta name="theme-color" content="#090a0c">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Ayaka Desk">
@@ -23,14 +23,16 @@
         <img src="/images/ayaka-icon-512.png" alt="Ayaka Sakurai" class="login-avatar">
         <span class="login-badge">Ayaka · Mobile</span>
       </div>
-      <h1>Chào cậu, Ayaka đây nè!</h1>
-      <p class="login-sub">Nhập khóa đồng bộ một lần để tớ mở chung lịch học, ghi chú, Radar kỳ thi và Kho bài tập KaTeX với bàn PC của Sora nha.</p>
+      <h1>VeloDesk Mobile</h1>
+      <p class="login-sub">Nhập khóa đồng bộ một lần để mở chung lịch học, ghi chú, Radar kỳ thi và Kho bài tập KaTeX cùng bản PC.</p>
 
       <form id="login-form" class="login-form" autocomplete="off">
         <label class="field-label" for="login-key-input">Cloud Sync Key</label>
         <div class="key-input-row">
           <input id="login-key-input" type="password" placeholder="Dán khóa đồng bộ vào đây..." required autocomplete="current-password">
-          <button type="button" id="login-key-toggle" class="icon-pill" aria-label="Hiện hoặc ẩn khóa">👁</button>
+          <button type="button" id="login-key-toggle" class="icon-pill" aria-label="Hiện hoặc ẩn khóa">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
         </div>
 
         <details class="login-advanced">
@@ -39,7 +41,10 @@
         </details>
 
         <div id="login-error" class="form-error" hidden></div>
-        <button type="submit" id="login-submit" class="btn-primary btn-full">Kết nối với Ayaka →</button>
+        <button type="submit" id="login-submit" class="btn-primary btn-full btn-with-ico">
+          <span>Kết nối với Ayaka</span>
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </button>
       </form>
     </div>
   </section>
@@ -72,10 +77,15 @@
           </div>
           <div class="hud-right">
             <button type="button" id="btn-scene-cycle" class="hud-chip" title="Đổi khung hình Ayaka">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 4.5-9 4.5-9-4.5L12 2Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 17.5 9 4.5 9-4.5"/></svg>
               <span id="scene-label">1/3 · Selfie</span>
             </button>
-            <button type="button" id="btn-hotspot-pulse" class="hud-icon-btn" title="Soi điểm chạm" aria-label="Soi điểm chạm">✦</button>
-            <button type="button" id="btn-open-settings" class="hud-icon-btn" title="Thông báo & Cài đặt" aria-label="Cài đặt">⚙</button>
+            <button type="button" id="btn-hotspot-pulse" class="hud-icon-btn" title="Soi điểm chạm" aria-label="Soi điểm chạm">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/></svg>
+            </button>
+            <button type="button" id="btn-open-settings" class="hud-icon-btn" title="Thông báo &amp; Cài đặt" aria-label="Cài đặt">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="7" y2="7"/><line x1="4" x2="20" y1="17" y2="17"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
+            </button>
           </div>
         </header>
 
@@ -83,7 +93,9 @@
         <div id="ayaka-bubble" class="manga-bubble" data-mood="calm" hidden>
           <div class="manga-bubble-head">
             <span class="manga-speaker">Ayaka</span>
-            <button type="button" id="bubble-close" class="bubble-close" aria-label="Đóng khung thoại">✕</button>
+            <button type="button" id="bubble-close" class="bubble-close" aria-label="Đóng khung thoại">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
           </div>
           <div id="ayaka-bubble-text" class="manga-bubble-text"></div>
           <button type="button" id="ayaka-bubble-action" class="manga-bubble-action" hidden></button>
@@ -93,18 +105,39 @@
         <!-- Docked Chat Controls & Quick Chips -->
         <div class="lobby-bottom-dock">
           <div class="quick-chips" id="lobby-quick-chips">
-            <button type="button" class="q-chip" data-prompt="Hôm nay có gì?">📅 Hôm nay</button>
-            <button type="button" class="q-chip" data-prompt="Radar kỳ thi sắp tới">🎯 Radar thi</button>
-            <button type="button" class="q-chip" data-prompt="Hôm nay rảnh lúc nào?">✨ Giờ trống</button>
-            <button type="button" class="q-chip q-chip-accent" id="chip-open-ocr">📷 Quét ảnh</button>
-            <button type="button" class="q-chip q-chip-upscale" id="chip-open-upscale">✨ Làm nét ảnh</button>
+            <button type="button" class="q-chip" data-prompt="Hôm nay có gì?">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
+              <span>Hôm nay</span>
+            </button>
+            <button type="button" class="q-chip" data-prompt="Radar kỳ thi sắp tới">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
+              <span>Radar thi</span>
+            </button>
+            <button type="button" class="q-chip" data-prompt="Hôm nay rảnh lúc nào?">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              <span>Giờ trống</span>
+            </button>
+            <button type="button" class="q-chip q-chip-accent" id="chip-open-ocr">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" x2="17" y1="12" y2="12"/></svg>
+              <span>Quét ảnh</span>
+            </button>
+            <button type="button" class="q-chip q-chip-upscale" id="chip-open-upscale">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/></svg>
+              <span>Làm nét HD</span>
+            </button>
           </div>
 
           <form id="lobby-chat-form" class="chat-bar" autocomplete="off">
-            <button type="button" id="btn-lobby-camera" class="chat-icon-btn" title="Chụp / chọn ảnh OCR" aria-label="Quét ảnh OCR">📷</button>
-            <button type="button" id="btn-toggle-drawer" class="chat-icon-btn" title="Mở lịch sử trò chuyện" aria-label="Lịch sử chat">💬</button>
-            <input id="lobby-chat-input" type="text" maxlength="1000" placeholder="Nhắn với Ayaka... (note, lên lịch, sửa mục...)" autocomplete="off">
-            <button type="submit" id="lobby-chat-send" class="chat-send-btn" aria-label="Gửi">➤</button>
+            <button type="button" id="btn-lobby-camera" class="chat-icon-btn" title="Chụp / chọn ảnh OCR" aria-label="Quét ảnh OCR">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>
+            </button>
+            <button type="button" id="btn-toggle-drawer" class="chat-icon-btn" title="Mở lịch sử trò chuyện" aria-label="Lịch sử chat">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg>
+            </button>
+            <input id="lobby-chat-input" type="text" maxlength="1000" placeholder="Nhắn với Ayaka... (note, lịch, sửa mục...)" autocomplete="off">
+            <button type="submit" id="lobby-chat-send" class="chat-send-btn" aria-label="Gửi">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+            </button>
           </form>
         </div>
       </div>
@@ -116,12 +149,17 @@
             <img src="/images/ayaka-icon-192.png" alt="" class="drawer-avatar">
             <div>
               <strong>Trò chuyện cùng Ayaka</strong>
-              <small>Nhớ chuyện riêng 7 ngày · Dùng chung dữ liệu với Sora</small>
+              <small>Nhớ 7 ngày · Đồng bộ chung với PC</small>
             </div>
           </div>
           <div class="drawer-head-actions">
-            <button type="button" id="btn-drawer-ocr" class="pill-btn">📷 Quét ảnh</button>
-            <button type="button" id="btn-close-drawer" class="icon-pill" aria-label="Đóng">✕</button>
+            <button type="button" id="btn-drawer-ocr" class="pill-btn btn-xs">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" x2="17" y1="12" y2="12"/></svg>
+              <span>Quét</span>
+            </button>
+            <button type="button" id="btn-close-drawer" class="icon-pill" aria-label="Đóng">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
           </div>
         </div>
         <div id="drawer-batch-host" class="drawer-batch-host" hidden></div>
@@ -133,29 +171,43 @@
     <section id="tab-calendar" class="tab-view scroll-tab">
       <header class="page-head">
         <div>
-          <h2>Lịch &amp; Radar kỳ thi</h2>
+          <h2>Lịch &amp; Radar thi</h2>
           <small id="cal-range-label">Tuần này</small>
         </div>
         <div class="head-actions">
-          <button type="button" id="btn-cal-today" class="pill-btn">Hôm nay</button>
-          <button type="button" id="btn-add-event" class="btn-primary btn-sm">+ Lịch</button>
+          <button type="button" id="btn-cal-today" class="pill-btn btn-xs">Hôm nay</button>
+          <button type="button" id="btn-add-event" class="btn-primary btn-xs btn-with-ico">
+            <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+            <span>Lịch</span>
+          </button>
         </div>
       </header>
 
       <!-- Exam Radar Strip -->
       <div class="card-section">
         <div class="section-row">
-          <h3>🎯 Radar kỳ thi <span id="radar-count" class="count-pill">0</span></h3>
-          <button type="button" id="btn-radar-scan" class="link-btn">📷 Quét lịch thi</button>
+          <h3>
+            <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
+            <span>Radar kỳ thi</span>
+            <span id="radar-count" class="count-pill">0</span>
+          </h3>
+          <button type="button" id="btn-radar-scan" class="link-btn">
+            <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>
+            <span>Quét lịch thi</span>
+          </button>
         </div>
         <div id="exam-radar-list" class="radar-list"></div>
       </div>
 
       <!-- 7-Day Interactive Strip -->
       <div class="week-nav-bar">
-        <button type="button" id="btn-week-prev" class="icon-pill" aria-label="Tuần trước">‹</button>
+        <button type="button" id="btn-week-prev" class="icon-pill icon-pill-sm" aria-label="Tuần trước">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
         <div id="week-strip" class="week-strip"></div>
-        <button type="button" id="btn-week-next" class="icon-pill" aria-label="Tuần sau">›</button>
+        <button type="button" id="btn-week-next" class="icon-pill icon-pill-sm" aria-label="Tuần sau">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
       </div>
 
       <!-- Selected Day All-Day + Timed Events -->
@@ -174,14 +226,17 @@
       <header class="page-head">
         <div>
           <h2>Việc &amp; Ghi chú</h2>
-          <small>Đồng bộ 2 chiều với bàn PC của Sora</small>
+          <small>Đồng bộ 2 chiều với bàn PC</small>
         </div>
-        <button type="button" id="btn-tasks-scan" class="pill-btn">📷 Quét ảnh</button>
+        <button type="button" id="btn-tasks-scan" class="pill-btn btn-xs">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>
+          <span>Quét ảnh</span>
+        </button>
       </header>
 
       <div class="segmented" role="tablist">
         <button type="button" id="seg-tasks" class="seg-btn active" role="tab">Việc cần làm <span id="tasks-count" class="count-pill">0</span></button>
-        <button type="button" id="seg-notes" class="seg-btn" role="tab">Ghi chú nhanh <span id="notes-count" class="count-pill">0</span></button>
+        <button type="button" id="seg-notes" class="seg-btn" role="tab">Ghi chú <span id="notes-count" class="count-pill">0</span></button>
       </div>
 
       <!-- Tasks Pane -->
@@ -191,14 +246,14 @@
           <div class="add-card-row">
             <input id="task-due-input" type="date" aria-label="Hạn nộp">
             <select id="task-diff-input" aria-label="Độ khó">
-              <option value="0">Độ khó: —</option>
-              <option value="1">★ (1/5)</option>
-              <option value="2">★★ (2/5)</option>
-              <option value="3" selected>★★★ (3/5)</option>
-              <option value="4">★★★★ (4/5)</option>
-              <option value="5">★★★★★ (5/5)</option>
+              <option value="0">Mức: —</option>
+              <option value="1">1/5</option>
+              <option value="2">2/5</option>
+              <option value="3" selected>3/5</option>
+              <option value="4">4/5</option>
+              <option value="5">5/5</option>
             </select>
-            <button type="submit" class="btn-primary btn-sm">+ Thêm</button>
+            <button type="submit" class="btn-primary btn-xs">Thêm</button>
           </div>
         </form>
         <div id="task-list-pending" class="item-stack"></div>
@@ -213,7 +268,7 @@
         <form id="note-add-form" class="add-card" autocomplete="off">
           <textarea id="note-text-input" rows="2" maxlength="1000" placeholder="Ghi chú nhanh lời dặn, công thức, ý tưởng..." required></textarea>
           <div class="add-card-row end">
-            <button type="submit" class="btn-primary btn-sm">+ Lưu ghi chú</button>
+            <button type="submit" class="btn-primary btn-xs">Lưu ghi chú</button>
           </div>
         </form>
         <div id="note-list" class="item-stack"></div>
@@ -224,12 +279,15 @@
     <section id="tab-exercises" class="tab-view scroll-tab">
       <header class="page-head">
         <div>
-          <h2>Kho bài tập KaTeX</h2>
+          <h2>Kho bài tập</h2>
           <small id="ex-stat-label">0/0 đã nắm</small>
         </div>
         <div class="head-actions">
-          <button type="button" id="btn-add-subject" class="pill-btn">+ Môn</button>
-          <button type="button" id="btn-add-exercise" class="btn-primary btn-sm">+ Bài tập</button>
+          <button type="button" id="btn-add-subject" class="pill-btn btn-xs">+ Môn</button>
+          <button type="button" id="btn-add-exercise" class="btn-primary btn-xs btn-with-ico">
+            <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+            <span>Bài tập</span>
+          </button>
         </div>
       </header>
 
@@ -264,22 +322,22 @@
     <!-- Bottom Thumb Navigation -->
     <nav class="bottom-nav" aria-label="Điều hướng chính">
       <button type="button" class="nav-btn active" data-tab="lobby">
-        <span class="nav-ico">🌸</span>
+        <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9.5"/></svg>
         <span>Sảnh</span>
       </button>
       <button type="button" class="nav-btn" data-tab="calendar">
-        <span class="nav-ico">📅</span>
+        <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
         <span>Lịch</span>
       </button>
       <button type="button" class="nav-btn nav-btn-scan" id="nav-btn-ocr" aria-label="Quét ảnh OCR">
-        <span class="nav-ico">📷</span>
+        <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
       <button type="button" class="nav-btn" data-tab="tasks">
-        <span class="nav-ico">✅</span>
-        <span>Việc &amp; Note</span>
+        <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="3"/><path d="m8.5 12 2.4 2.4L16 9.2"/></svg>
+        <span>Việc</span>
       </button>
       <button type="button" class="nav-btn" data-tab="exercises">
-        <span class="nav-ico">📐</span>
+        <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 5H7l6 7-6 7h11"/></svg>
         <span>Bài tập</span>
       </button>
     </nav>
@@ -290,31 +348,40 @@
     <div class="sheet-panel sheet-tall">
       <div class="sheet-head">
         <div>
-          <h3>📷 Quét ảnh với Ayaka</h3>
-          <small>Lịch thi · Bài tập · Ghi chú có công thức KaTeX</small>
+          <h3>Quét ảnh</h3>
+          <small>Lịch thi · Bài tập · Ghi chú KaTeX</small>
         </div>
-        <button type="button" class="icon-pill sheet-close" data-close="ocr-sheet" aria-label="Đóng">✕</button>
+        <button type="button" class="icon-pill sheet-close" data-close="ocr-sheet" aria-label="Đóng">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
 
       <div class="sheet-body">
-        <button type="button" id="btn-ocr-to-upscale" class="upscale-jump-bar">✨ Muốn làm nét ảnh game / phong cảnh HD? Mở Làm nét →</button>
+        <button type="button" id="btn-ocr-to-upscale" class="upscale-jump-bar">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/></svg>
+          <span>Làm nét ảnh game / phong cảnh HD</span>
+          <svg class="ico ico-sm" style="margin-left:auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+
         <div class="ocr-pick-row">
           <label class="ocr-pick-btn">
-            <span>📸 Chụp ảnh</span>
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>
+            <span>Chụp ảnh</span>
             <input id="ocr-camera-input" type="file" accept="image/*" capture="environment" hidden>
           </label>
           <label class="ocr-pick-btn secondary">
-            <span>🖼 Chọn từ thư viện</span>
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.4-4.4a2 2 0 0 0-2.8 0L6 18.4"/></svg>
+            <span>Thư viện</span>
             <input id="ocr-gallery-input" type="file" accept="image/*" hidden>
           </label>
         </div>
 
         <div id="ocr-preview-wrap" class="ocr-preview-wrap" hidden>
           <img id="ocr-preview-img" alt="Ảnh xem trước" class="ocr-preview-img">
-          <input id="ocr-caption-input" type="text" maxlength="300" placeholder="Ghi chú thêm (tùy chọn: lịch thi, bài tập, note...)">
+          <input id="ocr-caption-input" type="text" maxlength="300" placeholder="Ghi chú thêm (lịch thi, bài tập, note...)">
           <div class="ocr-preview-actions">
-            <button type="button" id="ocr-clear-btn" class="pill-btn">Đổi ảnh</button>
-            <button type="button" id="ocr-scan-btn" class="btn-primary">✨ Quét ngay với Ayaka</button>
+            <button type="button" id="ocr-clear-btn" class="pill-btn btn-xs">Đổi ảnh</button>
+            <button type="button" id="ocr-scan-btn" class="btn-primary btn-xs">Quét ngay</button>
           </div>
         </div>
 
@@ -323,13 +390,13 @@
         <!-- Active Numbered OCR Result Cards (1, 2, 3...) -->
         <div id="ocr-results-section" class="ocr-results-section" hidden>
           <div class="section-row">
-            <h4>Kết quả vừa quét (chạm thẻ để sửa trực tiếp)</h4>
+            <h4>Kết quả vừa quét</h4>
             <button type="button" id="ocr-undo-all-btn" class="link-btn danger">Gỡ cả đợt</button>
           </div>
           <div id="ocr-cards-list" class="ocr-cards-list"></div>
           <form id="ocr-quick-edit-form" class="ocr-quick-edit-form" autocomplete="off">
-            <input id="ocr-quick-edit-input" type="text" maxlength="500" placeholder='Nhắn sửa nhanh: "sửa mục 1 phòng B2.05" hoặc "bỏ mục 2"'>
-            <button type="submit" class="btn-primary btn-sm">Sửa</button>
+            <input id="ocr-quick-edit-input" type="text" maxlength="500" placeholder='VD: "sửa mục 1 phòng B2.05" hoặc "bỏ mục 2"'>
+            <button type="submit" class="btn-primary btn-xs">Sửa</button>
           </form>
         </div>
       </div>
@@ -341,15 +408,18 @@
     <div class="sheet-panel sheet-tall">
       <div class="sheet-head">
         <div>
-          <h3>✨ Làm nét ảnh HD</h3>
-          <small>Cloud GPU 24/7 · Không cần bật máy tính</small>
+          <h3>Làm nét ảnh HD</h3>
+          <small>Cloud GPU 24/7 · Không cần bật PC</small>
         </div>
-        <button type="button" class="icon-pill sheet-close" data-close="upscale-sheet" aria-label="Đóng">✕</button>
+        <button type="button" class="icon-pill sheet-close" data-close="upscale-sheet" aria-label="Đóng">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
 
       <div class="sheet-body form-stack">
         <label class="ocr-pick-btn upscale-pick-btn">
-          <span>🖼 Chọn ảnh game / phong cảnh cần làm nét</span>
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.4-4.4a2 2 0 0 0-2.8 0L6 18.4"/></svg>
+          <span>Chọn ảnh cần làm nét</span>
           <input id="upscale-file-input" type="file" accept="image/*" hidden>
         </label>
 
@@ -359,23 +429,35 @@
         </div>
 
         <div class="tier-block">
-          <div class="tier-label">Chọn chế độ làm nét</div>
+          <div class="tier-label">Chế độ xử lý</div>
           <div id="upscale-presets" class="upscale-preset-grid">
             <button type="button" class="upscale-preset-btn active" data-preset="ultramix">
-              <strong>🎮 Game &amp; Chữ (UltraMix)</strong>
-              <small>Nét căng nhân vật, mắt tự nhiên, giữ tròn chữ tên tướng &amp; tên ingame</small>
+              <span class="preset-head">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="12" x="2" y="6" rx="3"/><path d="M6 12h4"/><path d="M8 10v4"/><circle cx="15" cy="13" r="1"/><circle cx="18" cy="11" r="1"/></svg>
+                <strong>UltraMix</strong>
+              </span>
+              <small>Game &amp; chữ tròn nét</small>
             </button>
             <button type="button" class="upscale-preset-btn" data-preset="ultrasharp">
-              <strong>⚔️ Game Siêu Nét</strong>
-              <small>Kéo chi tiết giáp, tóc &amp; viền chữ sắc tối đa</small>
+              <span class="preset-head">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                <strong>UltraSharp</strong>
+              </span>
+              <small>Chi tiết viền tối đa</small>
             </button>
             <button type="button" class="upscale-preset-btn" data-preset="nature">
-              <strong>🌿 Cảnh tự nhiên</strong>
-              <small>Cây cối, bầu trời, phong cảnh &amp; ảnh chụp đời thực</small>
+              <span class="preset-head">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/></svg>
+                <strong>Nature</strong>
+              </span>
+              <small>Cảnh &amp; ảnh đời thực</small>
             </button>
             <button type="button" class="upscale-preset-btn" data-preset="dejpg">
-              <strong>🧹 Khử vỡ hạt 1x</strong>
-              <small>Khử ô vuông vỡ nét, giữ nguyên kích thước gốc</small>
+              <span class="preset-head">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/></svg>
+                <strong>DeJPG 1x</strong>
+              </span>
+              <small>Khử vỡ hạt, giữ size</small>
             </button>
           </div>
         </div>
@@ -383,12 +465,15 @@
         <div class="tier-block" id="upscale-scale-wrap">
           <div class="tier-label">Độ phóng đại</div>
           <div id="upscale-scales" class="two-col">
-            <button type="button" class="upscale-scale-btn active" data-scale="2">2x · Chuẩn 2K–4K (Nhanh)</button>
+            <button type="button" class="upscale-scale-btn active" data-scale="2">2x · Nhanh</button>
             <button type="button" class="upscale-scale-btn" data-scale="4">4x · Ultra HD</button>
           </div>
         </div>
 
-        <button type="button" id="btn-run-upscale" class="btn-primary btn-full" disabled>✨ Làm nét ngay</button>
+        <button type="button" id="btn-run-upscale" class="btn-primary btn-full btn-with-ico" disabled>
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/></svg>
+          <span>Làm nét ngay</span>
+        </button>
         <div id="upscale-status" class="ocr-status" hidden></div>
 
         <div id="upscale-result-wrap" class="upscale-result-wrap" hidden>
@@ -415,23 +500,29 @@
               <strong id="upscale-strength-val" class="upscale-strength-val">95%</strong>
             </div>
             <input type="range" id="upscale-strength-slider" min="50" max="100" value="95">
-            <small class="muted-text">Tự chỉnh mượt tức thì trên máy — không phải gửi lại lên Cloud.</small>
+            <small class="muted-text">Chỉnh tức thì trên máy — không gửi lại Cloud.</small>
           </div>
 
           <div class="upscale-action-row">
-            <button type="button" id="btn-upscale-download" class="btn-primary">⬇ Tải ảnh HD (.PNG)</button>
-            <button type="button" id="btn-upscale-share" class="pill-btn">📤 Chia sẻ</button>
-            <button type="button" id="btn-upscale-pick-new" class="pill-btn">Đổi ảnh</button>
+            <button type="button" id="btn-upscale-download" class="btn-primary btn-xs btn-with-ico">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+              <span>Tải PNG gốc</span>
+            </button>
+            <button type="button" id="btn-upscale-share" class="pill-btn btn-xs">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" x2="15.4" y1="13.5" y2="17.5"/><line x1="15.4" x2="8.6" y1="6.5" y2="10.5"/></svg>
+              <span>Chia sẻ</span>
+            </button>
+            <button type="button" id="btn-upscale-pick-new" class="pill-btn btn-xs">Đổi ảnh</button>
           </div>
         </div>
 
         <details class="upscale-token-box">
-          <summary>⚡ Tăng hạn mức Cloud GPU cá nhân (Miễn phí, tùy chọn)</summary>
-          <p class="upscale-token-help">Dán mã <code>hf_...</code> miễn phí từ <strong>huggingface.co/settings/tokens</strong> (không cần thẻ) để mở hạn mức GPU riêng ~50–80 ảnh/ngày, đồng bộ mã hóa cho cả điện thoại &amp; Cloud.</p>
+          <summary>Tăng hạn mức GPU cá nhân (tùy chọn)</summary>
+          <p class="upscale-token-help">Dán mã <code>hf_...</code> miễn phí từ <strong>huggingface.co/settings/tokens</strong> (không cần thẻ) để mở hạn mức riêng, lưu mã hóa trên Cloud.</p>
           <div id="upscale-token-status" class="upscale-token-status">Đang dùng hạn mức miễn phí chung</div>
           <div class="key-input-row">
             <input id="upscale-hf-token-input" type="password" placeholder="Dán mã hf_... vào đây" autocomplete="off">
-            <button type="button" id="btn-save-hf-token" class="pill-btn">Lưu</button>
+            <button type="button" id="btn-save-hf-token" class="pill-btn btn-xs">Lưu</button>
             <button type="button" id="btn-clear-hf-token" class="mini-btn danger" hidden>Xóa</button>
           </div>
         </details>
@@ -444,7 +535,9 @@
     <div class="sheet-panel">
       <div class="sheet-head">
         <h3 id="event-sheet-title">Thêm lịch mới</h3>
-        <button type="button" class="icon-pill sheet-close" data-close="event-sheet" aria-label="Đóng">✕</button>
+        <button type="button" class="icon-pill sheet-close" data-close="event-sheet" aria-label="Đóng">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
       <form id="event-form" class="sheet-body form-stack" autocomplete="off">
         <input type="hidden" id="ev-id">
@@ -459,17 +552,17 @@
           <div>
             <label class="field-label" for="ev-category">Phân loại</label>
             <select id="ev-category">
-              <option value="event">📅 Sự kiện</option>
-              <option value="school">🏫 Lịch trên trường</option>
-              <option value="self">🌿 Tự học</option>
-              <option value="deadline">⚡ Deadline</option>
-              <option value="exam">🎯 Kiểm tra / Thi</option>
+              <option value="event">Sự kiện</option>
+              <option value="school">Lịch trên trường</option>
+              <option value="self">Tự học</option>
+              <option value="deadline">Deadline</option>
+              <option value="exam">Kiểm tra / Thi</option>
             </select>
           </div>
         </div>
 
         <label class="check-row">
-          <input id="ev-allday" type="checkbox">
+          <input id="ev-allday" type="checkbox" class="tech-check">
           <span>Sự kiện cả ngày (All-Day)</span>
         </label>
 
@@ -488,8 +581,8 @@
         <input id="ev-location" type="text" maxlength="100" placeholder="VD: B2.05, Tòa E, Thư viện...">
 
         <div class="sheet-footer">
-          <button type="button" id="btn-delete-event" class="btn-danger" hidden>Xóa lịch</button>
-          <button type="submit" class="btn-primary">Lưu lịch</button>
+          <button type="button" id="btn-delete-event" class="btn-danger btn-xs" hidden>Xóa lịch</button>
+          <button type="submit" class="btn-primary btn-xs">Lưu lịch</button>
         </div>
       </form>
     </div>
@@ -500,7 +593,9 @@
     <div class="sheet-panel sheet-tall">
       <div class="sheet-head">
         <h3 id="ex-sheet-title">Thêm bài tập KaTeX</h3>
-        <button type="button" class="icon-pill sheet-close" data-close="exercise-sheet" aria-label="Đóng">✕</button>
+        <button type="button" class="icon-pill sheet-close" data-close="exercise-sheet" aria-label="Đóng">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
       <form id="exercise-form" class="sheet-body form-stack" autocomplete="off">
         <input type="hidden" id="ex-id">
@@ -536,26 +631,26 @@
           <div>
             <label class="field-label" for="ex-diff">Độ khó</label>
             <select id="ex-diff">
-              <option value="1">★ (1/5)</option>
-              <option value="2">★★ (2/5)</option>
-              <option value="3" selected>★★★ (3/5)</option>
-              <option value="4">★★★★ (4/5)</option>
-              <option value="5">★★★★★ (5/5)</option>
+              <option value="1">1/5</option>
+              <option value="2">2/5</option>
+              <option value="3" selected>3/5</option>
+              <option value="4">4/5</option>
+              <option value="5">5/5</option>
             </select>
           </div>
           <div>
             <label class="field-label" for="ex-status">Trạng thái</label>
             <select id="ex-status">
-              <option value="todo">○ Chưa làm</option>
-              <option value="review">◐ Đang ôn</option>
-              <option value="done">● Đã nắm</option>
+              <option value="todo">Chưa làm</option>
+              <option value="review">Đang ôn</option>
+              <option value="done">Đã nắm</option>
             </select>
           </div>
         </div>
 
         <div class="sheet-footer">
-          <button type="button" id="btn-delete-exercise" class="btn-danger" hidden>Xóa bài</button>
-          <button type="submit" class="btn-primary">Lưu bài tập</button>
+          <button type="button" id="btn-delete-exercise" class="btn-danger btn-xs" hidden>Xóa bài</button>
+          <button type="submit" class="btn-primary btn-xs">Lưu bài tập</button>
         </div>
       </form>
     </div>
@@ -565,28 +660,39 @@
   <div id="settings-sheet" class="sheet-overlay" hidden>
     <div class="sheet-panel">
       <div class="sheet-head">
-        <h3>⚙ Cài đặt &amp; Thông báo</h3>
-        <button type="button" class="icon-pill sheet-close" data-close="settings-sheet" aria-label="Đóng">✕</button>
+        <div class="sheet-head-title">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="7" y2="7"/><line x1="4" x2="20" y1="17" y2="17"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
+          <h3>Cài đặt</h3>
+        </div>
+        <button type="button" class="icon-pill sheet-close" data-close="settings-sheet" aria-label="Đóng">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
-      <div class="sheet-body form-stack">
+      <div class="sheet-body form-stack settings-stack">
         <div class="setting-card">
           <div class="setting-row">
-            <div>
-              <strong>🔔 Thông báo nền trên điện thoại</strong>
-              <small id="push-status-text">Nhắc trước tiết 30 phút, bản tin sáng &amp; tối từ Ayaka</small>
+            <span class="setting-ico" aria-hidden="true">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            </span>
+            <div class="setting-copy">
+              <strong>Thông báo nền</strong>
+              <small id="push-status-text">Nhắc trước tiết 30 phút, sáng &amp; tối</small>
             </div>
             <input type="checkbox" id="toggle-web-push" class="switch-input">
           </div>
           <div class="setting-actions">
-            <button type="button" id="btn-push-test" class="pill-btn">Gửi thông báo thử</button>
+            <button type="button" id="btn-push-test" class="pill-btn btn-xs">Gửi thử</button>
           </div>
         </div>
 
         <div class="setting-card">
           <div class="setting-row">
-            <div>
-              <strong>🤖 Nhắc lịch qua Telegram Bot</strong>
-              <small id="tg-status-text">Chạy song song với thông báo điện thoại</small>
+            <span class="setting-ico" aria-hidden="true">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+            </span>
+            <div class="setting-copy">
+              <strong>Telegram Bot</strong>
+              <small id="tg-status-text">Chạy song song với thông báo máy</small>
             </div>
             <input type="checkbox" id="toggle-telegram-notif" class="switch-input">
           </div>
@@ -594,17 +700,45 @@
 
         <div class="setting-card">
           <div class="setting-row">
-            <div>
-              <strong>✨ Tự xoay khung ảnh Ayaka</strong>
-              <small>Luân phiên 3 khung ảnh ở Sảnh</small>
+            <span class="setting-ico" aria-hidden="true">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.4-4.4a2 2 0 0 0-2.8 0L6 18.4"/></svg>
+            </span>
+            <div class="setting-copy">
+              <strong>Tự xoay ảnh sảnh</strong>
+              <small>Luân phiên 3 khung ảnh Ayaka</small>
             </div>
             <input type="checkbox" id="toggle-auto-rotate" class="switch-input" checked>
           </div>
         </div>
 
-        <button type="button" id="btn-install-pwa" class="btn-primary btn-full" hidden>📲 Cài Ayaka Desk ra màn hình chính</button>
-        <button type="button" id="btn-sync-now" class="pill-btn btn-full">🔄 Đồng bộ dữ liệu ngay</button>
-        <button type="button" id="btn-logout" class="btn-danger btn-full">🚪 Đổi khóa đồng bộ / Đăng xuất</button>
+        <div class="setting-card">
+          <div class="setting-row">
+            <span class="setting-ico" aria-hidden="true">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+            </span>
+            <div class="setting-copy">
+              <strong>Cập nhật ứng dụng</strong>
+              <small id="pwa-version-label">Phiên bản v3.5.0</small>
+            </div>
+            <button type="button" id="btn-check-pwa-update" class="pill-btn btn-xs">Cập nhật ngay</button>
+          </div>
+        </div>
+
+        <button type="button" id="btn-install-pwa" class="btn-primary btn-full btn-xs btn-with-ico" hidden>
+          <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          <span>Cài ra màn hình chính</span>
+        </button>
+
+        <div class="settings-footer-row">
+          <button type="button" id="btn-sync-now" class="pill-btn btn-xs btn-with-ico">
+            <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+            <span>Đồng bộ ngay</span>
+          </button>
+          <button type="button" id="btn-logout" class="btn-danger btn-xs btn-with-ico">
+            <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
+            <span>Đăng xuất</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>

@@ -56,9 +56,6 @@
     openExternal: (url) => {
       invoke('open_external', { url }).catch(() => {});
     },
-    setMiniMode: (flag) => {
-      invoke('set_mini_mode', { flag: Boolean(flag) }).catch(() => {});
-    },
     checkAppUpdate: () => invoke('check_app_update'),
     installAppUpdate: () => invoke('install_app_update'),
     onUpdateProgress: (callback) =>

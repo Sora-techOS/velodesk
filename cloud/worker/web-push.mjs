@@ -12,7 +12,7 @@ export function base64UrlEncode(bytes) {
 
 export function base64UrlDecode(str) {
   if (typeof str !== 'string' || !str.trim()) throw new Error('Invalid base64url input.');
-  const clean = str.trim().replace(/-/g, '+').replace(/_/g, '/');
+  const clean = str.trim().replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
   const padLen = (4 - (clean.length % 4)) % 4;
   const binary = atob(clean + '='.repeat(padLen));
   const out = new Uint8Array(binary.length);
@@ -64,7 +64,7 @@ export async function buildVapidAuthHeader({
   endpoint,
   publicKey,
   privateKey,
-  subject = 'mailto:velodesk@sora.local',
+  subject = 'https://velodesk-bot.velodesk-sora.workers.dev',
   nowSec = Math.floor(Date.now() / 1000),
 }) {
   const url = new URL(endpoint);
@@ -97,7 +97,7 @@ export async function buildVapidAuthHeader({
   const claimsPart = base64UrlEncode(enc.encode(JSON.stringify({
     aud: url.origin,
     exp: nowSec + 12 * 3600,
-    sub: subject || 'mailto:velodesk@sora.local',
+    sub: subject || 'https://velodesk-bot.velodesk-sora.workers.dev',
   })));
   const signingInput = `${headerPart}.${claimsPart}`;
   const signature = new Uint8Array(await crypto.subtle.sign(
@@ -106,7 +106,7 @@ export async function buildVapidAuthHeader({
     enc.encode(signingInput)
   ));
   const jwt = `${signingInput}.${base64UrlEncode(signature)}`;
-  return `vapid t=${jwt}, k=${publicKey.trim()}`;
+  return `vapid t=${jwt}, k=${base64UrlEncode(pubBytes)}`;
 }
 
 export async function encryptWebPushPayload(payload, subscription) {
@@ -258,5 +258,6 @@ export async function sendWebPushNotification(subscription, payload, vapidConfig
   });
   if (response.ok) return { ok: true, expired: false, status: response.status };
   const expired = response.status === 404 || response.status === 410;
-  return { ok: false, expired, status: response.status };
+  const detail = (await response.text().catch(() => '')).trim().slice(0, 200);
+  return { ok: false, expired, status: response.status, detail };
 }

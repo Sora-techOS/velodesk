@@ -7,10 +7,14 @@
   const SCENE_STORAGE = 'vd_ayaka_scene_id';
   const AUTO_ROTATE_STORAGE = 'vd_ayaka_auto_rotate';
   const HF_TOKEN_STORAGE = 'vd_pwa_hf_token';
+  const PWA_VERSION = 'v3.5.0';
   const UPSCALE_PRIMARY_SPACE = 'https://phips-upscaler.hf.space';
   const UPSCALE_FALLBACK_SPACE = 'https://nick088-real-esrgan-pytorch.hf.space';
   const REFRESH_MS = 15000;
   const AUTO_ROTATE_MS = 40000;
+  let swReloading = false;
+  let swControllerListenerBound = false;
+  let lastSwUpdateCheck = 0;
 
   const KATEX_DELIMITERS = [
     { left: '$$', right: '$$', display: true },
@@ -25,11 +29,11 @@
       shortLabel: 'Selfie',
       img: '/images/ayaka-selfie.jpg',
       hotspots: [
-        { id: 'hs-selfie-window', left: 3, top: 32, width: 22, height: 28, tipPos: 'tip-left', label: '📅 Lịch & Radar thi', action: 'calendar' },
-        { id: 'hs-selfie-face', left: 27, top: 20, width: 44, height: 32, tipPos: 'tip-below', label: '✨ Xoa đầu Ayaka', action: 'pat' },
-        { id: 'hs-selfie-heart', left: 73, top: 18, width: 22, height: 16, tipPos: 'tip-right', label: '♡ Thả tim', action: 'poke' },
-        { id: 'hs-selfie-thumb', left: 4, top: 62, width: 24, height: 11, tipPos: 'tip-left', label: '📐 Kho bài tập KaTeX', action: 'exercises' },
-        { id: 'hs-selfie-shutter', left: 37, top: 61, width: 28, height: 12, tipPos: '', label: '📷 Quét ảnh OCR', action: 'ocr' },
+        { id: 'hs-selfie-window', left: 3, top: 32, width: 22, height: 28, tipPos: 'tip-left', label: 'Lịch & Radar thi', action: 'calendar' },
+        { id: 'hs-selfie-face', left: 27, top: 20, width: 44, height: 32, tipPos: 'tip-below', label: 'Xoa đầu Ayaka', action: 'pat' },
+        { id: 'hs-selfie-heart', left: 73, top: 18, width: 22, height: 16, tipPos: 'tip-right', label: 'Thả tim', action: 'poke' },
+        { id: 'hs-selfie-thumb', left: 4, top: 62, width: 24, height: 11, tipPos: 'tip-left', label: 'Kho bài tập', action: 'exercises' },
+        { id: 'hs-selfie-shutter', left: 37, top: 61, width: 28, height: 12, tipPos: '', label: 'Quét ảnh OCR', action: 'ocr' },
       ],
     },
     {
@@ -37,10 +41,10 @@
       shortLabel: 'Cửa sổ',
       img: '/images/ayaka-classroom.jpg',
       hotspots: [
-        { id: 'hs-cls-sky', left: 2, top: 40, width: 24, height: 28, tipPos: 'tip-left', label: '✨ Gợi ý giờ trống', action: 'freeSlots' },
-        { id: 'hs-cls-hair', left: 16, top: 14, width: 58, height: 20, tipPos: 'tip-below', label: '✨ Xoa đầu Ayaka', action: 'pat' },
-        { id: 'hs-cls-face', left: 24, top: 35, width: 48, height: 22, tipPos: '', label: '💬 Nhắn Ayaka', action: 'talk' },
-        { id: 'hs-cls-blazer', left: 34, top: 59, width: 46, height: 15, tipPos: '', label: '✅ Việc & Ghi chú', action: 'tasks' },
+        { id: 'hs-cls-sky', left: 2, top: 40, width: 24, height: 28, tipPos: 'tip-left', label: 'Gợi ý giờ trống', action: 'freeSlots' },
+        { id: 'hs-cls-hair', left: 16, top: 14, width: 58, height: 20, tipPos: 'tip-below', label: 'Xoa đầu Ayaka', action: 'pat' },
+        { id: 'hs-cls-face', left: 24, top: 35, width: 48, height: 22, tipPos: '', label: 'Nhắn Ayaka', action: 'talk' },
+        { id: 'hs-cls-blazer', left: 34, top: 59, width: 46, height: 15, tipPos: '', label: 'Việc & Ghi chú', action: 'tasks' },
       ],
     },
     {
@@ -48,10 +52,10 @@
       shortLabel: 'Mèo trắng',
       img: '/images/ayaka-cat.jpg',
       hotspots: [
-        { id: 'hs-cat-pet', left: 4, top: 34, width: 44, height: 36, tipPos: 'tip-left', label: '🐾 Vuốt mèo · Việc & Note', action: 'cat' },
-        { id: 'hs-cat-ayaka', left: 48, top: 16, width: 46, height: 28, tipPos: 'tip-right', label: '💬 Trò chuyện cùng Ayaka', action: 'talk' },
-        { id: 'hs-cat-crest', left: 54, top: 48, width: 40, height: 22, tipPos: 'tip-right', label: '📐 Kho bài tập KaTeX', action: 'exercises' },
-        { id: 'hs-cat-top', left: 4, top: 16, width: 34, height: 14, tipPos: 'tip-left', label: '🎯 Radar kỳ thi', action: 'calendar' },
+        { id: 'hs-cat-pet', left: 4, top: 34, width: 44, height: 36, tipPos: 'tip-left', label: 'Vuốt mèo · Việc', action: 'cat' },
+        { id: 'hs-cat-ayaka', left: 48, top: 16, width: 46, height: 28, tipPos: 'tip-right', label: 'Trò chuyện', action: 'talk' },
+        { id: 'hs-cat-crest', left: 54, top: 48, width: 40, height: 22, tipPos: 'tip-right', label: 'Kho bài tập', action: 'exercises' },
+        { id: 'hs-cat-top', left: 4, top: 16, width: 34, height: 14, tipPos: 'tip-left', label: 'Radar kỳ thi', action: 'calendar' },
       ],
     },
   ];
@@ -404,10 +408,10 @@
     App.bubbleActionKind = actionKind;
     if (actionBtn) {
       if (actionKind === 'calendar') {
-        actionBtn.textContent = '📅 Mở Lịch xem đủ →';
+        actionBtn.textContent = 'Mở Lịch xem đủ →';
         actionBtn.hidden = false;
       } else if (actionKind === 'drawer') {
-        actionBtn.textContent = '💬 Xem đầy đủ trong đoạn chat';
+        actionBtn.textContent = 'Xem đầy đủ đoạn chat';
         actionBtn.hidden = false;
       } else {
         actionBtn.hidden = true;
@@ -489,22 +493,22 @@
     const nextPill = $('hud-next-pill');
     if (nextPill) {
       if (nextEv) {
-        const timeStr = nextEv.allDay ? '☀️ Cả ngày' : nextEv.start;
+        const timeStr = nextEv.allDay ? 'Cả ngày' : nextEv.start;
         nextPill.textContent = `${timeStr} · ${nextEv.title}${nextEv.location ? ` (${nextEv.location})` : ''}`;
       } else if (exams.length) {
         const ex = exams[0];
         const left = ex.daysLeft <= 0 ? 'Hôm nay!' : ex.daysLeft === 1 ? 'Ngày mai' : `Còn ${ex.daysLeft} ngày`;
-        nextPill.textContent = `🎯 ${ex.title} — ${left}`;
+        nextPill.textContent = `Thi: ${ex.title} — ${left}`;
       } else {
         const pending = (App.state.tasks || []).filter((t) => !t.done).length;
-        nextPill.textContent = pending ? `Hôm nay trống lịch · ${pending} việc chờ` : 'Hôm nay nhẹ nhàng ✨';
+        nextPill.textContent = pending ? `Trống lịch · ${pending} việc chờ` : 'Hôm nay trống lịch';
       }
     }
 
     const crossPill = $('hud-cross-pill');
     if (crossPill) {
       if (App.state.crossContext) {
-        crossPill.textContent = `💌 ${App.state.crossContext}`;
+        crossPill.textContent = App.state.crossContext;
         crossPill.hidden = false;
       } else {
         crossPill.hidden = true;
@@ -1061,8 +1065,8 @@
       const badge = document.createElement('span');
       badge.className = 'ocr-num-badge';
       const kindLabel = item.kind === 'event'
-        ? (rec.category === 'exam' ? '🎯 Lịch thi' : '📅 Lịch')
-        : item.kind === 'task' ? '📌 Bài tập' : '📝 Ghi chú';
+        ? (rec.category === 'exam' ? 'Lịch thi' : 'Lịch')
+        : item.kind === 'task' ? 'Bài tập' : 'Ghi chú';
       badge.textContent = `#${item.index} · ${kindLabel}`;
 
       const tools = document.createElement('div');
@@ -1071,7 +1075,7 @@
       const editBtn = document.createElement('button');
       editBtn.type = 'button';
       editBtn.className = 'mini-btn';
-      editBtn.textContent = App.editingOcrItemId === item.id ? 'Đóng' : '✏️ Sửa';
+      editBtn.textContent = App.editingOcrItemId === item.id ? 'Đóng' : 'Sửa';
       editBtn.addEventListener('click', () => {
         App.editingOcrItemId = App.editingOcrItemId === item.id ? '' : item.id;
         renderOcrCards();
@@ -1080,7 +1084,7 @@
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'mini-btn danger';
-      delBtn.textContent = '🗑 Bỏ';
+      delBtn.textContent = 'Bỏ';
       delBtn.addEventListener('click', () => mutateOcrItem('delete', item, {}));
       tools.append(editBtn, delBtn);
       head.append(badge, tools);
@@ -1088,7 +1092,7 @@
       const summary = document.createElement('div');
       summary.className = 'ocr-card-summary';
       if (item.kind === 'event') {
-        const loc = rec.location ? ` · 📍 ${rec.location}` : '';
+        const loc = rec.location ? ` · ${rec.location}` : '';
         summary.textContent = `${rec.title || ''}\n${displayDate(rec.date)} · ${rec.start || ''}–${rec.end || ''}${loc}`;
       } else if (item.kind === 'task') {
         const due = rec.dueDate ? ` · hạn ${displayDate(rec.dueDate)}` : '';
@@ -1196,7 +1200,7 @@
     const title = document.createElement('div');
     title.className = 'tier-label';
     title.style.marginBottom = '6px';
-    title.textContent = '📷 Kết quả vừa quét (chạm sửa hoặc nhắn theo số)';
+    title.textContent = 'Kết quả vừa quét (chạm sửa hoặc nhắn theo số)';
     host.append(title, wrap);
     host.hidden = false;
   }
@@ -1256,7 +1260,7 @@
         card.style.textAlign = 'left';
         const badge = document.createElement('div');
         badge.className = 'radar-badge';
-        badge.textContent = ex.daysLeft <= 0 ? '🔴 Hôm nay!' : ex.daysLeft === 1 ? '🔴 Ngày mai' : `Còn ${ex.daysLeft} ngày`;
+        badge.textContent = ex.daysLeft <= 0 ? 'Hôm nay' : ex.daysLeft === 1 ? 'Ngày mai' : `Còn ${ex.daysLeft} ngày`;
         const title = document.createElement('div');
         title.className = 'radar-title';
         title.textContent = ex.title;
@@ -1317,7 +1321,7 @@
         const chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'allday-chip';
-        chip.textContent = `☀️ ${ev.title}`;
+        chip.textContent = ev.title;
         chip.addEventListener('click', () => openEventEditor(ev));
         adHost.appendChild(chip);
       }
@@ -1343,7 +1347,7 @@
       const t = document.createElement('div'); t.className = 'ev-title'; t.textContent = ev.title;
       main.appendChild(t);
       if (ev.location) {
-        const l = document.createElement('div'); l.className = 'ev-loc'; l.textContent = `📍 ${ev.location}`;
+        const l = document.createElement('div'); l.className = 'ev-loc'; l.textContent = ev.location;
         main.appendChild(l);
       }
       const time = document.createElement('div');
@@ -1563,7 +1567,7 @@
         const editBtn = document.createElement('button');
         editBtn.type = 'button';
         editBtn.className = 'mini-btn';
-        editBtn.textContent = '✏️ Sửa';
+        editBtn.textContent = 'Sửa';
         editBtn.addEventListener('click', () => {
           const next = window.prompt('Sửa ghi chú:', note.text);
           if (next && next.trim()) {
@@ -1576,7 +1580,7 @@
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'mini-btn danger';
-        delBtn.textContent = '✕ Xóa';
+        delBtn.textContent = 'Xóa';
         delBtn.addEventListener('click', () => {
           App.state.notes = App.state.notes.filter((n) => n.id !== note.id);
           addTombstone('notes', note.id);
@@ -1660,7 +1664,7 @@
     const allBtn = document.createElement('button');
     allBtn.type = 'button';
     allBtn.className = `tier-pill${App.exChapterId === '__all__' ? ' active' : ''}`;
-    allBtn.textContent = '📚 Tất cả chương';
+    allBtn.textContent = 'Tất cả chương';
     allBtn.addEventListener('click', () => {
       App.exChapterId = '__all__';
       renderExercisesTab();
@@ -1738,7 +1742,7 @@
       const editBtn = document.createElement('button');
       editBtn.type = 'button';
       editBtn.className = 'mini-btn';
-      editBtn.textContent = '✏️';
+      editBtn.textContent = 'Sửa';
       editBtn.addEventListener('click', () => openExerciseEditor(ex));
       right.append(stars, editBtn);
       top.append(stBtn, right);
@@ -1759,7 +1763,7 @@
         solToggle.type = 'button';
         solToggle.className = 'mini-btn';
         solToggle.style.width = 'fit-content';
-        solToggle.textContent = expanded ? '🙈 Ẩn lời giải' : '👁 Xem lời giải';
+        solToggle.textContent = expanded ? 'Ẩn lời giải' : 'Xem lời giải';
         solToggle.addEventListener('click', () => {
           if (App.expandedSolutions.has(ex.id)) App.expandedSolutions.delete(ex.id);
           else App.expandedSolutions.add(ex.id);
@@ -1893,13 +1897,86 @@
     return arr;
   }
 
+  function arrayBufferToBase64Url(buf) {
+    const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function keysEqual(bufA, arrB) {
+    if (!bufA || !arrB) return false;
+    const a = bufA instanceof Uint8Array ? bufA : new Uint8Array(bufA);
+    const b = arrB instanceof Uint8Array ? arrB : new Uint8Array(arrB);
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i += 1) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return null;
     try {
-      App.swRegistration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
-      return App.swRegistration;
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      if (!swControllerListenerBound) {
+        swControllerListenerBound = true;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (hadController && !swReloading) {
+            swReloading = true;
+            showToast('Đã có bản mới — đang tải lại...', 2000);
+            setTimeout(() => window.location.reload(), 350);
+          }
+        });
+      }
+      const reg = await navigator.serviceWorker.register('/sw.js', {
+        scope: '/',
+        updateViaCache: 'none',
+      });
+      App.swRegistration = reg;
+      if (reg.waiting && hadController) {
+        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+      }
+      reg.addEventListener('updatefound', () => {
+        const next = reg.installing;
+        if (!next) return;
+        next.addEventListener('statechange', () => {
+          if (next.state === 'installed' && navigator.serviceWorker.controller) {
+            next.postMessage({ type: 'SKIP_WAITING' });
+          }
+        });
+      });
+      lastSwUpdateCheck = Date.now();
+      return reg;
     } catch (_e) {
       return null;
+    }
+  }
+
+  async function forceCheckPwaUpdate() {
+    const btn = $('btn-check-pwa-update');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Đang kiểm tra...';
+    }
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = App.swRegistration || await navigator.serviceWorker.getRegistration('/') || await registerServiceWorker();
+        if (reg) {
+          await reg.update().catch(() => {});
+          if (reg.waiting) {
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+            return;
+          }
+        }
+      }
+      if ('caches' in window && typeof caches.keys === 'function') {
+        const keys = await caches.keys();
+        await Promise.all(keys.filter((k) => k.startsWith('velodesk-ayaka-pwa-')).map((k) => caches.delete(k)));
+      }
+      window.location.replace(`/app?v=${Date.now()}`);
+    } catch (_e) {
+      window.location.replace(`/app?v=${Date.now()}`);
     }
   }
 
@@ -1908,6 +1985,8 @@
     const tgToggle = $('toggle-telegram-notif');
     const pushText = $('push-status-text');
     const tgText = $('tg-status-text');
+    const verEl = $('pwa-version-label');
+    if (verEl) verEl.textContent = `Phiên bản ${PWA_VERSION}`;
     $('toggle-auto-rotate').checked = App.autoRotate;
 
     try {
@@ -1917,25 +1996,25 @@
       App.state.telegramConfigured = Boolean(cfg.telegramConfigured);
       tgToggle.checked = Boolean(App.state.notificationPrefs.telegramEnabled);
       tgText.textContent = cfg.telegramConfigured
-        ? 'Telegram Bot đang kết nối song song — bật/tắt tùy ý'
+        ? 'Đang kết nối song song — bật/tắt tùy ý'
         : 'Chưa nối Telegram Bot trên PC';
 
       const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
       if (!supported) {
         pushToggle.checked = false;
         pushToggle.disabled = true;
-        pushText.textContent = 'Trình duyệt chưa hỗ trợ Web Push (hãy mở bằng Chrome Android).';
+        pushText.textContent = 'Trình duyệt chưa hỗ trợ Web Push (dùng Chrome Android).';
       } else if (!cfg.pushConfigured) {
         pushToggle.checked = false;
-        pushText.textContent = 'Cần thêm khóa VAPID trên Cloudflare để kích hoạt thông báo nền.';
+        pushText.textContent = 'Chưa cấu hình VAPID trên máy chủ.';
       } else {
         const reg = App.swRegistration || await registerServiceWorker();
         const sub = reg ? await reg.pushManager.getSubscription() : null;
         pushToggle.disabled = false;
         pushToggle.checked = Boolean(sub && App.state.notificationPrefs.webPushEnabled);
         pushText.textContent = sub
-          ? `Đã bật trên máy này (${cfg.subscriptionCount} thiết bị đăng ký)`
-          : 'Bật lên để nhận nhắc trước tiết 30 phút & bản tin sáng/tối';
+          ? `Đã bật trên máy này (${cfg.subscriptionCount} thiết bị)`
+          : 'Gạt bật để nhận nhắc trước tiết 30 phút & sáng/tối';
       }
     } catch (_e) {}
   }
@@ -1950,6 +2029,11 @@
         return;
       }
       if (checked) {
+        if (Notification.permission === 'denied') {
+          pushToggle.checked = false;
+          showToast('Chrome đang chặn thông báo — vào Cài đặt trang web để cho phép Thông báo nha.');
+          return;
+        }
         const cfg = await apiRequest('/api/push/config');
         if (!cfg.pushConfigured || !cfg.vapidPublicKey) {
           pushToggle.checked = false;
@@ -1962,16 +2046,44 @@
           showToast('Cậu cần cấp quyền Thông báo cho Chrome nha.');
           return;
         }
-        let sub = await reg.pushManager.getSubscription();
+        const activeReg = await Promise.race([
+          navigator.serviceWorker.ready,
+          new Promise((resolve) => setTimeout(() => resolve(reg), 6000)),
+        ]);
+        const expectedKey = urlBase64ToUint8Array(cfg.vapidPublicKey);
+        let sub = await activeReg.pushManager.getSubscription();
+        if (sub) {
+          const existingKey = sub.options && sub.options.applicationServerKey;
+          const jsonCheck = typeof sub.toJSON === 'function' ? sub.toJSON() : null;
+          const hasKeys = Boolean(jsonCheck && jsonCheck.keys && jsonCheck.keys.p256dh && jsonCheck.keys.auth);
+          if (!hasKeys || (existingKey && !keysEqual(existingKey, expectedKey))) {
+            await sub.unsubscribe().catch(() => {});
+            sub = null;
+          }
+        }
         if (!sub) {
-          sub = await reg.pushManager.subscribe({
+          sub = await activeReg.pushManager.subscribe({
             userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(cfg.vapidPublicKey),
+            applicationServerKey: expectedKey,
           });
+        }
+        const rawJson = typeof sub.toJSON === 'function' ? sub.toJSON() : {};
+        const p256dh = (rawJson.keys && rawJson.keys.p256dh)
+          || (typeof sub.getKey === 'function' && sub.getKey('p256dh') ? arrayBufferToBase64Url(sub.getKey('p256dh')) : '');
+        const auth = (rawJson.keys && rawJson.keys.auth)
+          || (typeof sub.getKey === 'function' && sub.getKey('auth') ? arrayBufferToBase64Url(sub.getKey('auth')) : '');
+        if (!p256dh || !auth) {
+          throw new Error('Không lấy được khóa Push từ trình duyệt — thử tải lại trang nha.');
         }
         await apiRequest('/api/push/subscribe', {
           method: 'POST',
-          body: { subscription: sub.toJSON(), deviceLabel: navigator.userAgent.slice(0, 60) },
+          body: {
+            subscription: {
+              endpoint: sub.endpoint,
+              keys: { p256dh, auth },
+            },
+            deviceLabel: navigator.userAgent.slice(0, 60),
+          },
         });
         showToast('Đã bật thông báo nền Ayaka ✨');
       } else {
@@ -2073,7 +2185,7 @@
         errEl.hidden = false;
       } finally {
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Kết nối với Ayaka →';
+        submitBtn.textContent = 'Kết nối với Ayaka';
       }
     });
 
@@ -2355,13 +2467,19 @@
       }
     });
     $('btn-push-test').addEventListener('click', async () => {
+      if (!$('toggle-web-push').checked) {
+        showToast('Gạt bật công tắc Thông báo nền ở bên phải trước rồi thử nha.');
+        return;
+      }
       try {
         await apiRequest('/api/push/test', { method: 'POST', body: {} });
         showToast('Đã gửi thông báo thử — ngó thanh trạng thái máy nha ✨');
       } catch (err) {
-        showToast(err.message || 'Hãy bật công tắc Thông báo nền trước nha.');
+        showToast(err.message || 'Chưa gửi được thông báo thử.');
       }
     });
+    const updateBtn = $('btn-check-pwa-update');
+    if (updateBtn) updateBtn.addEventListener('click', forceCheckPwaUpdate);
     $('toggle-auto-rotate').addEventListener('change', (e) => {
       App.autoRotate = e.target.checked;
       localStorage.setItem(AUTO_ROTATE_STORAGE, App.autoRotate ? '1' : '0');
@@ -2402,7 +2520,13 @@
     });
 
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && App.syncKey) pullState(true);
+      if (!document.hidden && App.syncKey) {
+        pullState(true);
+        if (App.swRegistration && Date.now() - lastSwUpdateCheck > 30000) {
+          lastSwUpdateCheck = Date.now();
+          App.swRegistration.update().catch(() => {});
+        }
+      }
     });
   }
 

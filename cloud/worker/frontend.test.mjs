@@ -210,7 +210,7 @@ test('cloud initialization keeps auto-refresh active even if startup sync fails 
   assert.equal(intervalMs, 10_000);
 });
 
-test('desktop Sora answers subject links, detects conflicts, prioritizes acronym subjects, and formats MiniMode timer', async () => {
+test('desktop Sora answers subject links, detects conflicts, and prioritizes acronym subjects', async () => {
   const sent = [];
   const storage = new Map();
   const sandbox = {
@@ -268,7 +268,6 @@ test('desktop Sora answers subject links, detects conflicts, prioritizes acronym
     window: {
       electronAPI: {
         sendTelegramMessage: async (text) => { sent.push(text); },
-        setMiniMode: () => {},
       },
     },
   };
@@ -279,11 +278,10 @@ test('desktop Sora answers subject links, detects conflicts, prioritizes acronym
     'ui/js/sora-persona.js',
     'ui/js/telegram.js',
     'ui/js/ics-parser.js',
-    'ui/js/minimode.js',
   ]) {
     vm.runInContext(fs.readFileSync(file, 'utf8'), sandbox);
   }
-  vm.runInContext('this.telegram = TelegramModule; this.ics = IcsParser; this.mini = MiniMode;', sandbox);
+  vm.runInContext('this.telegram = TelegramModule; this.ics = IcsParser;', sandbox);
 
   await sandbox.telegram.handleCommand({
     updateId: 1,
@@ -303,9 +301,6 @@ test('desktop Sora answers subject links, detects conflicts, prioritizes acronym
   const prioritized = sandbox.ics.getPrioritizedSubjects('2026-12-16');
   assert.equal(prioritized[0].name, 'Nhập môn lập trình');
   assert.ok(prioritized[0].score >= 90);
-
-  assert.equal(sandbox.mini.formatElapsed(65_000), '01:05');
-  assert.equal(sandbox.mini.formatElapsed(3_661_000), '1:01:01');
 
   const in5Days = sandbox.fmtDate(new Date(Date.now() + 5 * 86400000));
   sandbox.State.events.push({
@@ -1285,12 +1280,16 @@ test('ui/index.html removes SoraLobby and old header Spotify widget, wires Music
   assert.equal(fs.existsSync('ui/js/music-stage.js'), true, 'ui/js/music-stage.js must exist');
   assert.equal(fs.existsSync('ui/models'), false, 'Frieren VRM folder must be deleted');
   assert.equal(fs.existsSync('ui/vendor/three'), false, 'Three.js vendor bundle must be deleted');
+  assert.equal(fs.existsSync('ui/js/minimode.js'), false, 'minimode.js must be deleted');
 
   const html = fs.readFileSync('ui/index.html', 'utf8');
   assert.doesNotMatch(html, /id="spotify-widget"/);
   assert.doesNotMatch(html, /id="sora-lobby-view"/);
   assert.doesNotMatch(html, /id="ws-tab-lobby"/);
   assert.doesNotMatch(html, /sora-lobby\.js/);
+  assert.doesNotMatch(html, /MiniMode/);
+  assert.doesNotMatch(html, /id="mini-widget"/);
+  assert.doesNotMatch(html, /minimode\.js/);
   assert.match(html, /id="ws-tab-music"/);
   assert.match(html, /id="music-lyrics-view"/);
   assert.match(html, /id="music-bg-ambient-img"/);

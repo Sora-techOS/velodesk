@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'velodesk-ayaka-pwa-v3.4.1';
+const CACHE_NAME = 'velodesk-ayaka-pwa-v3.5.0';
 const APP_SHELL = [
   '/app',
   '/app/app.css',
@@ -21,7 +21,11 @@ const APP_SHELL = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
+      .then((cache) => Promise.all(
+        APP_SHELL.map((u) => fetch(new Request(u, { cache: 'reload' }))
+          .then((r) => (r && r.ok ? cache.put(u, r) : null))
+          .catch(() => null))
+      ))
       .catch(() => {})
       .then(() => self.skipWaiting())
   );
@@ -37,6 +41,12 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -46,7 +56,7 @@ self.addEventListener('fetch', (event) => {
 
   if (url.pathname === '/app' || url.pathname === '/app/' || url.pathname.startsWith('/app/')) {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' })
         .then((res) => {
           if (res && res.ok) {
             const copy = res.clone();

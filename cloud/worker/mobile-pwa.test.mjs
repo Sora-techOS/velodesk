@@ -314,6 +314,10 @@ test('Web Push VAPID + RFC 8291 aes128gcm round-trips cleanly and Cron delivers 
     privateKey: vapid.privateKey,
   });
   assert.match(authHeader, /^vapid t=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+, k=/);
+  const jwtPart = authHeader.match(/^vapid t=([^,]+)/)[1];
+  const jwtPayload = JSON.parse(Buffer.from(jwtPart.split('.')[1], 'base64url').toString('utf8'));
+  assert.equal(jwtPayload.sub, 'https://velodesk-bot.velodesk-sora.workers.dev');
+  assert.doesNotMatch(jwtPayload.sub, /\.local\b/i);
 
   const encryptedBody = await encryptWebPushPayload({ title: 'Ayaka', body: 'Sắp tới tiết Giải tích!' }, subscription);
   const decrypted = JSON.parse(await decryptWebPushPayload(encryptedBody, subscriberKeys.privateKey, uaPublic, authSecret));
@@ -443,7 +447,13 @@ test('Worker serves Mobile PWA routes (/app, /manifest.webmanifest, /sw.js) with
   assert.match(html, /manifest\.webmanifest/);
   assert.match(html, /ayaka-persona\.js/);
   assert.match(html, /katex\.min\.js/);
-  assert.doesNotMatch(html, /\sonclick=|\sonchange=|\sonsubmit=/i, 'PWA HTML must have zero inline event handlers under strict CSP');
+  assert.match(html, /id="btn-check-pwa-update"/);
+  assert.match(html, /#090a0c/);
+  assert.doesNotMatch(html, /\sonclick=|\sonchange=|\soninput=|\sonsubmit=/i, 'PWA HTML must have zero inline event handlers under strict CSP');
+
+  const appJsRes = await worker.fetch(new Request('https://worker.example/app/app.js'), { ASSETS: mockAssets });
+  assert.equal(appJsRes.status, 200);
+  assert.match(appJsRes.headers.get('cache-control') || '', /no-cache/);
 
   const manifestRes = await worker.fetch(new Request('https://worker.example/manifest.webmanifest'), { ASSETS: mockAssets });
   assert.equal(manifestRes.status, 200);
@@ -456,7 +466,10 @@ test('Worker serves Mobile PWA routes (/app, /manifest.webmanifest, /sw.js) with
   const swRes = await worker.fetch(new Request('https://worker.example/sw.js'), { ASSETS: mockAssets });
   assert.equal(swRes.status, 200);
   assert.equal(swRes.headers.get('service-worker-allowed'), '/');
+  assert.match(swRes.headers.get('cache-control') || '', /no-store/);
   const swText = await swRes.text();
+  assert.match(swText, /velodesk-ayaka-pwa-v3\.5\.0/);
+  assert.match(swText, /SKIP_WAITING/);
   assert.match(swText, /addEventListener\('push'/);
   assert.match(swText, /addEventListener\('notificationclick'/);
 
@@ -672,6 +685,73 @@ test('Cloud Upscaler encrypts HF token, proxies ZeroGPU with /file= rewrite, fal
     );
     assert.equal(fbRes.status, 200);
     assert.equal(fbRes.headers.get('x-upscale-provider'), 'nick088-fallback');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('POST /api/push/test returns clear Vietnamese error messages on missing subscriptions and upstream 400', async () => {
+  const vapid = await generateVapidKeys();
+  const subscriberKeys = await crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveBits']
+  );
+  const uaPublic = new Uint8Array(await crypto.subtle.exportKey('raw', subscriberKeys.publicKey));
+  const authSecret = crypto.getRandomValues(new Uint8Array(16));
+  const subscription = {
+    endpoint: 'https://fcm.googleapis.com/fcm/send/test-400',
+    keys: {
+      p256dh: base64UrlEncode(uaPublic),
+      auth: base64UrlEncode(authSecret),
+    },
+  };
+
+  const { env, syncSecret, seed } = makeInMemoryEnv({}, {
+    VAPID_PUBLIC_KEY: vapid.publicKey,
+    VAPID_PRIVATE_KEY: vapid.privateKey,
+  });
+  await seed();
+
+  // 1. No subscriptions yet -> HTTP 400 with explicit Vietnamese error string
+  const emptyRes = await worker.fetch(
+    new Request('https://worker.example/api/push/test', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    }),
+    env
+  );
+  assert.equal(emptyRes.status, 400);
+  const emptyJson = await emptyRes.json();
+  assert.equal(emptyJson.ok, false);
+  assert.match(emptyJson.error, /gạt công tắc/i);
+
+  // 2. Upstream FCM rejects with HTTP 400 -> HTTP 502 with status and upstream detail
+  await worker.fetch(
+    new Request('https://worker.example/api/push/subscribe', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ subscription, deviceLabel: 'Android' }),
+    }),
+    env
+  );
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response('BadVapidSub', { status: 400 });
+  try {
+    const upErrRes = await worker.fetch(
+      new Request('https://worker.example/api/push/test', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      }),
+      env
+    );
+    assert.equal(upErrRes.status, 502);
+    const upErrJson = await upErrRes.json();
+    assert.equal(upErrJson.ok, false);
+    assert.match(upErrJson.error, /400/);
+    assert.match(upErrJson.error, /BadVapidSub/);
   } finally {
     globalThis.fetch = origFetch;
   }

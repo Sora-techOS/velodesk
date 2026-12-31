@@ -953,43 +953,6 @@ html, body {
 .subj-ex-btn:hover { background: var(--accent-grad); border-color: transparent; color: var(--primary-fg); }
 .subj-link-edit-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
 
-/* ==================== MINI-MODE WIDGET (380x75px) ==================== */
-#mini-timer {
-  font-family: 'JetBrains Mono', monospace; font-size: 0.66rem; font-weight: 700;
-  color: var(--accent3); background: rgba(52, 211, 153, 0.12);
-  border: 1px solid rgba(52, 211, 153, 0.28); border-radius: 99px;
-  padding: 2px 7px; flex-shrink: 0;
-}
-#mini-widget { display: none; }
-body.mini-mode #app,
-body.mini-mode #rain-overlay,
-body.mini-mode #toast-container { display: none !important; }
-body.mini-mode #mini-widget {
-  display: flex; align-items: center; gap: 9px;
-  width: 100vw; height: 100vh; padding: 8px 12px;
-  background: var(--panel-bg-strong);
-  backdrop-filter: blur(18px);
-  border: 1px solid var(--border-hover);
-}
-.mini-w-info { flex: 1; min-width: 0; }
-#mini-subj-name { font-size: 0.82rem; font-weight: 750; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#mini-subj-note { font-size: 0.65rem; color: var(--text-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
-.mini-w-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
-#mini-task-btn {
-  max-width: 118px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  background: rgba(52, 211, 153, 0.15); border: 1px solid rgba(52, 211, 153, 0.38);
-  color: var(--accent3); border-radius: 8px; padding: 5px 8px; cursor: pointer;
-  font-size: 0.67rem; font-family: inherit; font-weight: 700; transition: all 0.15s;
-}
-#mini-task-btn:hover:not(:disabled) { background: var(--accent3); color: #fff; }
-#mini-task-btn:disabled { opacity: 0.55; cursor: default; }
-.mini-icon-btn {
-  background: var(--bg-glass); border: 1px solid var(--border); color: var(--text-main);
-  border-radius: 8px; width: 28px; height: 28px; cursor: pointer;
-  display: flex; align-items: center; justify-content: center; font-size: 0.8rem; transition: all 0.15s;
-}
-.mini-icon-btn:hover { border-color: var(--accent); color: var(--accent); }
-
 /* ==================== MODALS & FORMS ==================== */
 .suggest-item {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -2170,20 +2133,6 @@ body.music-mode #sora-art-layer {
   </div>
 </div>
 
-<!-- Mini-Mode Widget (380x75px floating bar) -->
-<div id="mini-widget">
-  <div class="mini-w-info">
-    <div id="mini-subj-name">VeloDesk</div>
-    <div id="mini-subj-note">Đang tập trung</div>
-  </div>
-  <div class="mini-w-actions">
-    <span id="mini-timer" title="Thời gian đang tập trung">00:00</span>
-    <button id="mini-task-btn" onclick="MiniMode.completeCurrentTask()">✓ Task</button>
-    <button class="mini-icon-btn" onclick="MiniMode.togglePlayPause()" title="Phát / Tạm dừng nhạc">⏯</button>
-    <button class="mini-icon-btn" onclick="MiniMode.exit()" title="Mở rộng giao diện đầy đủ">⤢</button>
-  </div>
-</div>
-
 <!-- Subject Edit Modal -->
 <div id="subject-modal-overlay" onclick="if(event.target===this)SubjectsModule.closeEditModal()">
   <div class="modal-box">
@@ -2533,9 +2482,6 @@ body.music-mode #sora-art-layer {
     </div>
 
     <div class="topbar-right">
-      <button class="top-pill-btn" onclick="MiniMode.enter()" title="Thu gọn thành thanh nổi Mini-Mode">
-        <span>◱</span><span class="pill-lbl">Mini</span>
-      </button>
       <button class="top-pill-btn" onclick="TelegramModule.openSettings()" title="Cài đặt bot Telegram Sora Honda">
         <img class="sora-mini-av" src="./images/sora-tanabata.jpg" alt="">
         <span class="status-dot"></span>
@@ -2841,7 +2787,6 @@ body.music-mode #sora-art-layer {
 <script src="./js/subjects.js"></script>
 <script src="./js/exercises.js"></script>
 <script src="./js/ics-parser.js"></script>
-<script src="./js/minimode.js"></script>
 <script src="./js/updater.js"></script>
 <script src="./js/music-stage.js"></script>
 <script>

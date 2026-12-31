@@ -208,7 +208,6 @@
   const MusicStage = {
     initialized: false,
     visible: false,
-    pausedForMini: false,
     tickTimer: null,
     bgObjectUrl: '',
     bgMimeType: '',
@@ -536,19 +535,9 @@
       this.syncMediaPlaybackState();
     },
 
-    pauseForMiniMode() {
-      this.pausedForMini = true;
-      this.syncMediaPlaybackState();
-    },
-
-    resumeFromMiniMode() {
-      this.pausedForMini = false;
-      this.syncMediaPlaybackState();
-    },
-
     isStageActive() {
       const docHidden = typeof document !== 'undefined' && Boolean(document.hidden);
-      return this.visible && !this.pausedForMini && !docHidden;
+      return this.visible && !docHidden;
     },
 
     syncMediaPlaybackState() {

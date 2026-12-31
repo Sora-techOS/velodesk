@@ -55,7 +55,7 @@ function statusPageResponse() {
   <link rel="icon" type="image/jpeg" href="/images/sora-honda-favicon.jpg">
   <meta name="description" content="VeloDesk — Ứng dụng lập lịch học tập siêu nhẹ viết bằng Tauri Rust, kết hợp trợ lý Telegram Sora Honda trực tuyến 24/7.">
   <meta property="og:title" content="VeloDesk — Sora Honda · Cloud 24/7">
-  <meta property="og:description" content="Lịch học UIT, Tủ Môn Học, Mini-Mode và trợ lý Telegram Sora Honda chạy 24/7.">
+  <meta property="og:description" content="Lịch học UIT, Tủ Môn Học và trợ lý Telegram Sora Honda chạy 24/7.">
   <meta property="og:type" content="website">
   <title>VeloDesk — Sora Honda</title>
   <style>
@@ -3964,7 +3964,7 @@ function getVapidConfig(env) {
   const privateKey = typeof env?.VAPID_PRIVATE_KEY === 'string' ? env.VAPID_PRIVATE_KEY.trim() : '';
   const subject = typeof env?.VAPID_SUBJECT === 'string' && env.VAPID_SUBJECT.trim()
     ? env.VAPID_SUBJECT.trim()
-    : 'mailto:velodesk@sora.local';
+    : 'https://velodesk-bot.velodesk-sora.workers.dev';
   if (!publicKey || !privateKey) return null;
   return { publicKey, privateKey, subject };
 }
@@ -3978,6 +3978,7 @@ async function broadcastWebPush(state, env, payload) {
 
   let sent = 0;
   let pruned = 0;
+  const failures = [];
   const kept = [];
   for (const sub of subs) {
     try {
@@ -3987,15 +3988,18 @@ async function broadcastWebPush(state, env, payload) {
         kept.push(sub);
       } else if (res.expired) {
         pruned += 1;
+        failures.push({ status: res.status || 410, detail: res.detail || '' });
       } else {
         kept.push(sub);
+        failures.push({ status: res.status || 0, detail: res.detail || '' });
       }
-    } catch {
+    } catch (err) {
       kept.push(sub);
+      failures.push({ status: 0, detail: err?.message || 'network error' });
     }
   }
   if (pruned > 0) state.pushSubscriptions = kept;
-  return { sent, pruned };
+  return { sent, pruned, total: subs.length, failures };
 }
 
 function parseDataUrlImage(dataUrl) {
@@ -4494,6 +4498,22 @@ async function handleApi(request, env, cors) {
     if (!row || !state) return jsonResponse({ error: 'Cloud bot is not configured.' }, 409, cors);
     const vapid = getVapidConfig(env);
     if (!vapid) return jsonResponse({ error: 'Web Push VAPID keys are not configured.' }, 503, cors);
+    if (!Array.isArray(state.pushSubscriptions) || !state.pushSubscriptions.length) {
+      return jsonResponse({
+        ok: false,
+        sent: 0,
+        pruned: 0,
+        error: 'Chưa bật thông báo nền trên máy này — hãy gạt công tắc Thông báo nền lên trước nha.',
+      }, 400, cors);
+    }
+    if (getNotificationPrefs(state).webPushEnabled === false) {
+      return jsonResponse({
+        ok: false,
+        sent: 0,
+        pruned: 0,
+        error: 'Thông báo nền đang tắt — gạt công tắc lên trước rồi gửi thử nha.',
+      }, 400, cors);
+    }
     const result = await broadcastWebPush(state, env, {
       title: 'Ayaka · VeloDesk',
       body: 'Thông báo nền đã bật xong rồi nè! Gần tới tiết học hay đầu ngày tớ sẽ nhắc cậu liền nha ✨',
@@ -4506,7 +4526,21 @@ async function handleApi(request, env, cors) {
         'UPDATE bot_state SET ciphertext = ?, nonce = ?, updated_at = ? WHERE id = 1'
       ).bind(sealed.ciphertext, sealed.nonce, Date.now()).run();
     }
-    return jsonResponse({ ok: result.sent > 0, sent: result.sent, pruned: result.pruned }, result.sent > 0 ? 200 : 400, cors);
+    if (result.sent > 0) {
+      return jsonResponse({ ok: true, sent: result.sent, pruned: result.pruned }, 200, cors);
+    }
+    const lastFailure = result.failures[result.failures.length - 1] || {};
+    const lastStatus = lastFailure.status || 0;
+    const lastDetail = lastFailure.detail || '';
+    const errMsg = result.pruned > 0
+      ? 'Đăng ký thông báo cũ đã hết hạn và vừa được dọn sạch — hãy tắt rồi bật lại công tắc Thông báo nền nha.'
+      : `Không gửi được thông báo tới thiết bị (mã ${lastStatus}${lastDetail ? `: ${lastDetail}` : ''}). Hãy tắt rồi bật lại công tắc Thông báo nền nha.`;
+    return jsonResponse({
+      ok: false,
+      sent: 0,
+      pruned: result.pruned,
+      error: errMsg,
+    }, result.pruned > 0 ? 400 : 502, cors);
   }
 
   if (path === '/api/notes/ack' && request.method === 'POST') {
@@ -4595,19 +4629,24 @@ async function handleRequest(request, env) {
     return fetchPwaAsset(request, env, '/sw.js', {
       'content-type': 'application/javascript; charset=utf-8',
       'service-worker-allowed': '/',
-      'cache-control': 'no-cache',
+      'cache-control': 'no-store, no-cache, must-revalidate',
     });
   }
   if ((url.pathname === '/app' || url.pathname === '/app/') && request.method === 'GET') {
     return fetchPwaAsset(request, env, '/app/index.html', {
       'content-type': 'text/html; charset=utf-8',
-      'cache-control': 'no-cache',
+      'cache-control': 'no-cache, must-revalidate',
       'content-security-policy': PWA_CSP,
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'no-referrer',
     });
   }
-  if ((url.pathname.startsWith('/images/') || url.pathname.startsWith('/assets/') || url.pathname.startsWith('/app/') || url.pathname.startsWith('/vendor/')) && env.ASSETS) {
+  if (url.pathname.startsWith('/app/') && request.method === 'GET') {
+    return fetchPwaAsset(request, env, url.pathname, {
+      'cache-control': 'no-cache, must-revalidate',
+    });
+  }
+  if ((url.pathname.startsWith('/images/') || url.pathname.startsWith('/assets/') || url.pathname.startsWith('/vendor/')) && env.ASSETS) {
     return env.ASSETS.fetch(request);
   }
   if (request.method === 'OPTIONS' && url.pathname.startsWith('/api/')) {
