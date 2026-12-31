@@ -1,13 +1,11 @@
-use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
@@ -17,12 +15,6 @@ use tauri::{
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::UpdaterExt;
-
-#[cfg(target_os = "windows")]
-use std::os::windows::process::CommandExt;
-
-#[cfg(target_os = "windows")]
-const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 static IS_QUITTING: AtomicBool = AtomicBool::new(false);
 
@@ -47,21 +39,348 @@ struct MiniState {
     saved_pos: Option<PhysicalPosition<i32>>,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+const WINDOWS_TO_UNIX_EPOCH_TICKS: i64 = 116_444_736_000_000_000;
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct SpotifyPayload {
+    found: bool,
     playing: bool,
     track: String,
     artist: String,
+    album: String,
     thumbnail: String,
+    position_ms: u64,
+    duration_ms: u64,
+    captured_at_ms: u64,
+    can_seek: bool,
 }
 
-#[derive(Deserialize)]
-struct SmtcRaw {
-    found: Option<bool>,
-    playing: Option<bool>,
-    title: Option<String>,
-    artist: Option<String>,
-    thumbnail: Option<String>,
+#[derive(Default)]
+struct SpotifyState(Arc<Mutex<SpotifyPayload>>);
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LyricsLookupResult {
+    found: bool,
+    instrumental: bool,
+    synced_lyrics: String,
+    plain_lyrics: String,
+    track_name: String,
+    artist_name: String,
+    duration: f64,
+    source: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LrcLibRecord {
+    track_name: Option<String>,
+    artist_name: Option<String>,
+    duration: Option<f64>,
+    instrumental: Option<bool>,
+    synced_lyrics: Option<String>,
+    plain_lyrics: Option<String>,
+}
+
+fn unix_now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn compute_smtc_position_ms(
+    pos_ticks: i64,
+    duration_ticks: i64,
+    last_updated_ticks: i64,
+    now_unix_ms: u64,
+    playing: bool,
+) -> u64 {
+    let base_ms = (pos_ticks / 10_000).max(0) as u64;
+    let duration_ms = (duration_ticks / 10_000).max(0) as u64;
+    let mut est_ms = base_ms;
+
+    if playing && last_updated_ticks > WINDOWS_TO_UNIX_EPOCH_TICKS {
+        let now_win_ticks =
+            (now_unix_ms as i64).saturating_mul(10_000).saturating_add(WINDOWS_TO_UNIX_EPOCH_TICKS);
+        let elapsed_ticks = now_win_ticks.saturating_sub(last_updated_ticks);
+        if elapsed_ticks > 0 {
+            let elapsed_ms = (elapsed_ticks / 10_000) as u64;
+            if elapsed_ms < 3_600_000 {
+                est_ms = base_ms.saturating_add(elapsed_ms);
+            }
+        }
+    }
+
+    if duration_ms > 0 {
+        est_ms.min(duration_ms)
+    } else {
+        est_ms
+    }
+}
+
+#[derive(Default)]
+struct TimelineTracker {
+    track_key: String,
+    last_raw_pos_ms: u64,
+    anchor_pos_ms: u64,
+    anchor_instant: Option<Instant>,
+    was_playing: bool,
+}
+
+impl TimelineTracker {
+    fn resolve(
+        &mut self,
+        track_key: &str,
+        raw_pos_ticks: i64,
+        duration_ticks: i64,
+        last_updated_ticks: i64,
+        now_unix_ms: u64,
+        playing: bool,
+    ) -> u64 {
+        let raw_pos_ms = (raw_pos_ticks / 10_000).max(0) as u64;
+        let duration_ms = (duration_ticks / 10_000).max(0) as u64;
+
+        if last_updated_ticks > WINDOWS_TO_UNIX_EPOCH_TICKS {
+            let computed = compute_smtc_position_ms(
+                raw_pos_ticks,
+                duration_ticks,
+                last_updated_ticks,
+                now_unix_ms,
+                playing,
+            );
+            self.track_key = track_key.to_string();
+            self.last_raw_pos_ms = raw_pos_ms;
+            self.anchor_pos_ms = computed;
+            self.anchor_instant = Some(Instant::now());
+            self.was_playing = playing;
+            return computed;
+        }
+
+        let now = Instant::now();
+        if self.track_key != track_key
+            || self.anchor_instant.is_none()
+            || self.last_raw_pos_ms != raw_pos_ms
+            || self.was_playing != playing
+        {
+            self.track_key = track_key.to_string();
+            self.last_raw_pos_ms = raw_pos_ms;
+            self.anchor_pos_ms = raw_pos_ms;
+            self.anchor_instant = Some(now);
+            self.was_playing = playing;
+        }
+
+        let mut est_ms = self.anchor_pos_ms;
+        if playing {
+            if let Some(inst) = self.anchor_instant {
+                est_ms = est_ms.saturating_add(now.duration_since(inst).as_millis() as u64);
+            }
+        }
+        if duration_ms > 0 {
+            est_ms.min(duration_ms)
+        } else {
+            est_ms
+        }
+    }
+}
+
+fn strip_paren_suffixes(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let chars: Vec<char> = input.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let ch = chars[i];
+        if ch == '(' || ch == '[' {
+            let close = if ch == '(' { ')' } else { ']' };
+            let mut j = i + 1;
+            while j < chars.len() && chars[j] != close {
+                j += 1;
+            }
+            if j < chars.len() {
+                let inner: String = chars[i + 1..j].iter().collect();
+                let lower = inner.to_ascii_lowercase();
+                let noisy = lower.contains("remaster")
+                    || lower.contains("feat.")
+                    || lower.contains("feat ")
+                    || lower.contains("ft.")
+                    || lower.contains("from \"")
+                    || lower.contains("from '")
+                    || lower.contains("version")
+                    || lower.contains("ver.")
+                    || lower.contains("edit")
+                    || lower.contains("mono")
+                    || lower.contains("stereo")
+                    || lower.contains("deluxe")
+                    || lower.contains("bonus")
+                    || lower.contains("anniversary")
+                    || lower.contains("live")
+                    || lower.contains("soundtrack")
+                    || lower.contains("ost");
+                if noisy {
+                    i = j + 1;
+                    continue;
+                }
+            }
+        }
+        out.push(ch);
+        i += 1;
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn clean_spotify_track_and_artist(track: &str, artist: &str) -> (String, String) {
+    let mut t = strip_paren_suffixes(track.trim());
+    for sep in [" - ", " — ", " – "] {
+        if let Some((head, tail)) = t.split_once(sep) {
+            let tail_low = tail.to_ascii_lowercase();
+            if tail_low.contains("remaster")
+                || tail_low.contains("from \"")
+                || tail_low.contains("from '")
+                || tail_low.contains("radio edit")
+                || tail_low.contains("single")
+                || tail_low.contains("ver.")
+                || tail_low.contains("version")
+                || tail_low.contains("live")
+                || tail_low.contains("acoustic")
+                || tail_low.contains("mono")
+                || tail_low.contains("stereo")
+                || tail_low.contains("deluxe")
+                || tail_low.contains("anniversary")
+                || tail_low.contains("ost")
+                || tail_low.contains("soundtrack")
+                || tail_low.contains("mix")
+                || tail_low.contains("202")
+                || tail_low.contains("201")
+                || tail_low.contains("200")
+                || tail_low.contains("199")
+            {
+                t = head.trim().to_string();
+                break;
+            }
+        }
+    }
+    if t.is_empty() {
+        t = track.trim().to_string();
+    }
+
+    let primary_artist = artist
+        .split([',', ';'])
+        .next()
+        .unwrap_or(artist)
+        .split(" feat. ")
+        .next()
+        .unwrap_or(artist)
+        .split(" ft. ")
+        .next()
+        .unwrap_or(artist)
+        .split(" & ")
+        .next()
+        .unwrap_or(artist)
+        .trim()
+        .to_string();
+    let a = if primary_artist.is_empty() {
+        artist.trim().to_string()
+    } else {
+        primary_artist
+    };
+    (t, a)
+}
+
+fn normalize_cmp(s: &str) -> String {
+    s.chars()
+        .filter(|c| !c.is_whitespace() && !c.is_ascii_punctuation())
+        .collect::<String>()
+        .to_lowercase()
+}
+
+fn pick_best_lrclib_candidate(
+    candidates: &[LrcLibRecord],
+    clean_track: &str,
+    primary_artist: &str,
+    duration_sec: u64,
+) -> Option<LrcLibRecord> {
+    let want_track = normalize_cmp(clean_track);
+    let want_artist = normalize_cmp(primary_artist);
+
+    let mut best: Option<(i64, &LrcLibRecord)> = None;
+    for rec in candidates {
+        let has_synced = rec
+            .synced_lyrics
+            .as_deref()
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false);
+        let has_plain = rec
+            .plain_lyrics
+            .as_deref()
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false);
+        let is_inst = rec.instrumental.unwrap_or(false);
+        if !has_synced && !has_plain && !is_inst {
+            continue;
+        }
+
+        let mut score: i64 = 0;
+        if has_synced {
+            score += 100;
+        } else if is_inst {
+            score += 60;
+        } else if has_plain {
+            score += 20;
+        }
+
+        let rec_track = normalize_cmp(rec.track_name.as_deref().unwrap_or(""));
+        if !want_track.is_empty() && !rec_track.is_empty() {
+            if rec_track == want_track {
+                score += 60;
+            } else if rec_track.contains(&want_track) || want_track.contains(&rec_track) {
+                score += 30;
+            }
+        }
+
+        let rec_artist = normalize_cmp(rec.artist_name.as_deref().unwrap_or(""));
+        if !want_artist.is_empty() && !rec_artist.is_empty() {
+            if rec_artist == want_artist {
+                score += 50;
+            } else if rec_artist.contains(&want_artist) || want_artist.contains(&rec_artist) {
+                score += 25;
+            }
+        }
+
+        if duration_sec > 0 {
+            if let Some(rec_dur) = rec.duration {
+                if rec_dur > 0.0 {
+                    let diff = (rec_dur - duration_sec as f64).abs();
+                    if diff <= 3.0 {
+                        score += 50;
+                    } else if diff <= 10.0 {
+                        score += 25;
+                    } else if diff > 30.0 {
+                        score -= 35;
+                    }
+                }
+            }
+        }
+
+        if best.map_or(true, |(best_score, _)| score > best_score) {
+            best = Some((score, rec));
+        }
+    }
+
+    best.map(|(_, rec)| rec.clone())
+}
+
+fn lrclib_record_to_result(rec: LrcLibRecord, source: &str) -> LyricsLookupResult {
+    LyricsLookupResult {
+        found: true,
+        instrumental: rec.instrumental.unwrap_or(false),
+        synced_lyrics: rec.synced_lyrics.unwrap_or_default(),
+        plain_lyrics: rec.plain_lyrics.unwrap_or_default(),
+        track_name: rec.track_name.unwrap_or_default(),
+        artist_name: rec.artist_name.unwrap_or_default(),
+        duration: rec.duration.unwrap_or(0.0),
+        source: source.to_string(),
+    }
 }
 
 #[derive(Clone, Default)]
@@ -498,32 +817,6 @@ fn delete_telegram_cloud_settings(app: AppHandle) -> Result<(), String> {
     remove_telegram_cloud_settings_file(&telegram_cloud_settings_path(&app)?)
 }
 
-fn encode_ps_utf16(script: &str) -> String {
-    let utf16: Vec<u8> = script
-        .encode_utf16()
-        .flat_map(|u| u.to_le_bytes())
-        .collect();
-    BASE64.encode(utf16)
-}
-
-fn run_hidden_powershell(encoded_cmd: &str) -> Option<String> {
-    let mut cmd = Command::new("powershell");
-    cmd.args([
-        "-NoProfile",
-        "-NonInteractive",
-        "-EncodedCommand",
-        encoded_cmd,
-    ]);
-    #[cfg(target_os = "windows")]
-    cmd.creation_flags(CREATE_NO_WINDOW);
-
-    let output = cmd.output().ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    Some(String::from_utf8_lossy(&output.stdout).to_string())
-}
-
 #[tauri::command]
 fn open_external(app: AppHandle, url: String) -> Result<(), String> {
     if url.starts_with("http://") || url.starts_with("https://") {
@@ -609,136 +902,393 @@ fn set_mini_mode(
 }
 
 #[tauri::command]
-fn send_media_key(action: String) {
-    let vk: Option<u8> = match action.as_str() {
-        "prev" => Some(0xB1),
-        "playpause" => Some(0xB3),
-        "next" => Some(0xB0),
-        _ => None,
+fn get_spotify_snapshot(state: tauri::State<'_, SpotifyState>) -> Result<SpotifyPayload, String> {
+    state
+        .0
+        .lock()
+        .map(|s| s.clone())
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "windows")]
+mod winrt_spotify {
+    use super::{unix_now_ms, SpotifyPayload, TimelineTracker};
+    use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+    use windows::Media::Control::{
+        GlobalSystemMediaTransportControlsSession,
+        GlobalSystemMediaTransportControlsSessionManager,
+        GlobalSystemMediaTransportControlsSessionPlaybackStatus,
     };
-    if let Some(code) = vk {
-        std::thread::spawn(move || {
-            let ps = format!(
-                r#"
-$code = @"
-using System;
-using System.Runtime.InteropServices;
-public class MediaKey {{
-  [DllImport("user32.dll")]
-  public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
-}}
-"@
-Add-Type -TypeDefinition $code -ErrorAction SilentlyContinue
-[MediaKey]::keybd_event({0}, 0, 0, [UIntPtr]::Zero)
-[MediaKey]::keybd_event({0}, 0, 2, [UIntPtr]::Zero)
-"#,
-                code
-            );
-            let enc = encode_ps_utf16(&ps);
-            let _ = run_hidden_powershell(&enc);
-        });
+    use windows::Storage::Streams::{DataReader, IRandomAccessStreamReference};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY,
+    };
+
+    pub fn request_manager() -> Option<GlobalSystemMediaTransportControlsSessionManager> {
+        GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
+            .ok()?
+            .join()
+            .ok()
+    }
+
+    pub fn find_spotify_session(
+        manager: &GlobalSystemMediaTransportControlsSessionManager,
+    ) -> Option<GlobalSystemMediaTransportControlsSession> {
+        let sessions = manager.GetSessions().ok()?;
+        let count = sessions.Size().ok()?;
+        for i in 0..count {
+            if let Ok(session) = sessions.GetAt(i) {
+                if let Ok(app_id) = session.SourceAppUserModelId() {
+                    if app_id.to_string().to_ascii_lowercase().contains("spotify") {
+                        return Some(session);
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn read_thumbnail_data_url(thumb_ref: &IRandomAccessStreamReference) -> Option<String> {
+        let stream = thumb_ref.OpenReadAsync().ok()?.join().ok()?;
+        let size = stream.Size().ok()?;
+        if size == 0 || size > 8 * 1024 * 1024 {
+            return None;
+        }
+        let len = size as u32;
+        let reader = DataReader::CreateDataReader(&stream).ok()?;
+        let loaded = reader.LoadAsync(len).ok()?.join().ok()?;
+        if loaded == 0 {
+            return None;
+        }
+        let mut bytes = vec![0u8; loaded as usize];
+        reader.ReadBytes(&mut bytes).ok()?;
+        if bytes.is_empty() {
+            return None;
+        }
+        let mime = if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+            "image/jpeg"
+        } else if bytes.starts_with(b"RIFF") && bytes.len() > 12 && &bytes[8..12] == b"WEBP" {
+            "image/webp"
+        } else {
+            "image/png"
+        };
+        Some(format!("data:{mime};base64,{}", BASE64.encode(bytes)))
+    }
+
+    pub fn poll_once(
+        cached_mgr: &mut Option<GlobalSystemMediaTransportControlsSessionManager>,
+        cached_thumb_key: &mut String,
+        cached_thumb_url: &mut String,
+        timeline: &mut TimelineTracker,
+    ) -> SpotifyPayload {
+        if cached_mgr.is_none() {
+            *cached_mgr = request_manager();
+        }
+        let Some(mgr) = cached_mgr.as_ref() else {
+            return SpotifyPayload::default();
+        };
+
+        let session = match find_spotify_session(mgr) {
+            Some(s) => s,
+            None => {
+                // Retry acquiring manager once in case the session list went stale.
+                *cached_mgr = request_manager();
+                let Some(fresh_mgr) = cached_mgr.as_ref() else {
+                    return SpotifyPayload::default();
+                };
+                match find_spotify_session(fresh_mgr) {
+                    Some(s) => s,
+                    None => return SpotifyPayload::default(),
+                }
+            }
+        };
+
+        let playback_status = session
+            .GetPlaybackInfo()
+            .ok()
+            .and_then(|info| info.PlaybackStatus().ok())
+            .unwrap_or(GlobalSystemMediaTransportControlsSessionPlaybackStatus::Closed);
+        let playing =
+            playback_status == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
+
+        let Ok(props) = session
+            .TryGetMediaPropertiesAsync()
+            .and_then(|op| op.join())
+        else {
+            return SpotifyPayload::default();
+        };
+
+        let track = props.Title().map(|s| s.to_string()).unwrap_or_default();
+        if track.trim().is_empty() {
+            return SpotifyPayload::default();
+        }
+        let artist = props.Artist().map(|s| s.to_string()).unwrap_or_default();
+        let album = props.AlbumTitle().map(|s| s.to_string()).unwrap_or_default();
+        let track_key = format!("{track}\n{artist}");
+
+        if *cached_thumb_key != track_key || cached_thumb_url.is_empty() {
+            if let Ok(thumb_ref) = props.Thumbnail() {
+                if let Some(url) = read_thumbnail_data_url(&thumb_ref) {
+                    *cached_thumb_url = url;
+                    *cached_thumb_key = track_key.clone();
+                } else if *cached_thumb_key != track_key {
+                    cached_thumb_url.clear();
+                    *cached_thumb_key = track_key.clone();
+                }
+            } else if *cached_thumb_key != track_key {
+                cached_thumb_url.clear();
+                *cached_thumb_key = track_key.clone();
+            }
+        }
+
+        let now_ms = unix_now_ms();
+        let (pos_ticks, end_ticks, last_updated_ticks) = match session.GetTimelineProperties() {
+            Ok(tp) => {
+                let p = tp.Position().map(|t| t.Duration).unwrap_or(0);
+                let e = tp.EndTime().map(|t| t.Duration).unwrap_or(0);
+                let u = tp.LastUpdatedTime().map(|d| d.UniversalTime).unwrap_or(0);
+                (p, e, u)
+            }
+            Err(_) => (0, 0, 0),
+        };
+        let duration_ms = (end_ticks / 10_000).max(0) as u64;
+        let position_ms = timeline.resolve(
+            &track_key,
+            pos_ticks,
+            end_ticks,
+            last_updated_ticks,
+            now_ms,
+            playing,
+        );
+
+        SpotifyPayload {
+            found: true,
+            playing,
+            track,
+            artist,
+            album,
+            thumbnail: cached_thumb_url.clone(),
+            position_ms,
+            duration_ms,
+            captured_at_ms: now_ms,
+            can_seek: duration_ms > 0,
+        }
+    }
+
+    pub fn send_action(action: &str) -> bool {
+        if let Some(mgr) = request_manager() {
+            if let Some(session) = find_spotify_session(&mgr) {
+                let ok = match action {
+                    "prev" => session.TrySkipPreviousAsync().ok().and_then(|op| op.join().ok()),
+                    "next" => session.TrySkipNextAsync().ok().and_then(|op| op.join().ok()),
+                    "playpause" => session
+                        .TryTogglePlayPauseAsync()
+                        .ok()
+                        .and_then(|op| op.join().ok()),
+                    "play" => session.TryPlayAsync().ok().and_then(|op| op.join().ok()),
+                    "pause" => session.TryPauseAsync().ok().and_then(|op| op.join().ok()),
+                    _ => None,
+                };
+                if ok.unwrap_or(false) {
+                    return true;
+                }
+            }
+        }
+
+        let vk: Option<u8> = match action {
+            "prev" => Some(0xB1),
+            "playpause" | "play" | "pause" => Some(0xB3),
+            "next" => Some(0xB0),
+            _ => None,
+        };
+        if let Some(code) = vk {
+            unsafe {
+                keybd_event(code, 0, KEYBD_EVENT_FLAGS(0), 0);
+                keybd_event(code, 0, KEYEVENTF_KEYUP, 0);
+            }
+            let _ = VIRTUAL_KEY(code as u16);
+            return true;
+        }
+        false
+    }
+
+    pub fn seek_to(position_ms: u64) -> Result<bool, String> {
+        let mgr = request_manager().ok_or_else(|| "Không truy cập được Windows Media Session.".to_string())?;
+        let session = find_spotify_session(&mgr)
+            .ok_or_else(|| "Không tìm thấy phiên Spotify đang mở.".to_string())?;
+        let ticks = (position_ms as i64).saturating_mul(10_000);
+        session
+            .TryChangePlaybackPositionAsync(ticks)
+            .map_err(|e| e.to_string())?
+            .join()
+            .map_err(|e| e.to_string())
     }
 }
 
-fn spawn_spotify_poller(app: AppHandle) {
-    let smtc_script = r#"
-$ProgressPreference = 'SilentlyContinue'
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-Add-Type -AssemblyName System.Runtime.WindowsRuntime
-$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime]
-$null = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType=WindowsRuntime]
-
-$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
-  $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
-})[0]
-
-function Await($WinRtTask, $ResultType) {
-  $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
-  $netTask = $asTask.Invoke($null, @($WinRtTask))
-  $netTask.Wait(-1) | Out-Null
-  $netTask.Result
+#[tauri::command]
+fn send_media_key(action: String) {
+    #[cfg(target_os = "windows")]
+    {
+        thread::spawn(move || {
+            let _ = winrt_spotify::send_action(action.as_str());
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = action;
+    }
 }
 
-try {
-  $mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
-  $sp = $mgr.GetSessions() | Where-Object { $_.SourceAppUserModelId -match 'Spotify' } | Select-Object -First 1
-  if (-not $sp) {
-    Write-Output '{"found":false,"playing":false}'
-    exit 0
-  }
-  $pb = $sp.GetPlaybackInfo()
-  $status = $pb.PlaybackStatus.ToString()
-  $props = Await ($sp.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
-  $thumb = ""
-  if ($props.Thumbnail -and ($status -eq 'Playing')) {
-    try {
-      $ras = Await ($props.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
-      $netStream = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($ras)
-      $ms = New-Object System.IO.MemoryStream
-      $netStream.CopyTo($ms)
-      $bytes = $ms.ToArray()
-      if ($bytes.Length -gt 0) {
-        $thumb = "data:image/png;base64," + [Convert]::ToBase64String($bytes)
-      }
-      $ms.Dispose()
-      $netStream.Dispose()
-    } catch {}
-  }
-  @{
-    found = $true
-    playing = ($status -eq 'Playing')
-    title = [string]$props.Title
-    artist = [string]$props.Artist
-    thumbnail = $thumb
-  } | ConvertTo-Json -Compress
-} catch {
-  Write-Output '{"found":false,"playing":false}'
+#[tauri::command]
+async fn seek_spotify(position_ms: u64) -> Result<bool, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(move || winrt_spotify::seek_to(position_ms))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = position_ms;
+        Ok(false)
+    }
 }
-"#;
-    let encoded = encode_ps_utf16(smtc_script);
 
-    std::thread::spawn(move || loop {
-        let payload = match run_hidden_powershell(&encoded) {
-            Some(out) => {
-                let last_line = out.trim().lines().last().unwrap_or("");
-                match serde_json::from_str::<SmtcRaw>(last_line) {
-                    Ok(raw) if raw.found.unwrap_or(false) && raw.playing.unwrap_or(false) => {
-                        let title = raw.title.unwrap_or_default();
-                        if title.is_empty() {
-                            SpotifyPayload {
-                                playing: false,
-                                track: "Spotify đang tạm dừng".into(),
-                                artist: "".into(),
-                                thumbnail: "".into(),
-                            }
-                        } else {
-                            SpotifyPayload {
-                                playing: true,
-                                track: title,
-                                artist: raw.artist.unwrap_or_else(|| "Spotify".into()),
-                                thumbnail: raw.thumbnail.unwrap_or_default(),
-                            }
-                        }
+#[tauri::command]
+async fn fetch_synced_lyrics(
+    track: String,
+    artist: String,
+    album: String,
+    duration_sec: u64,
+) -> Result<LyricsLookupResult, String> {
+    let track = track.trim().to_string();
+    let artist = artist.trim().to_string();
+    let album = album.trim().to_string();
+    if track.is_empty() {
+        return Ok(LyricsLookupResult::default());
+    }
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let client = Client::builder()
+            .user_agent("VeloDesk/3.3.0 (https://github.com/Sora-techOS/velodesk)")
+            .connect_timeout(Duration::from_secs(6))
+            .timeout(Duration::from_secs(12))
+            .build()
+            .map_err(|e| e.to_string())?;
+
+        // 1. Exact match via /api/get
+        let mut get_params: Vec<(&str, String)> = vec![("track_name", track.clone())];
+        if !artist.is_empty() {
+            get_params.push(("artist_name", artist.clone()));
+        }
+        if !album.is_empty() {
+            get_params.push(("album_name", album.clone()));
+        }
+        if duration_sec > 0 {
+            get_params.push(("duration", duration_sec.to_string()));
+        }
+
+        if let Ok(resp) = client
+            .get("https://lrclib.net/api/get")
+            .query(&get_params)
+            .send()
+        {
+            if resp.status().is_success() {
+                if let Ok(rec) = resp.json::<LrcLibRecord>() {
+                    let has_synced = rec
+                        .synced_lyrics
+                        .as_deref()
+                        .map(|s| !s.trim().is_empty())
+                        .unwrap_or(false);
+                    if has_synced || rec.instrumental.unwrap_or(false) {
+                        return Ok(lrclib_record_to_result(rec, "lrclib-get"));
                     }
-                    _ => SpotifyPayload {
-                        playing: false,
-                        track: "Spotify đang tạm dừng".into(),
-                        artist: "".into(),
-                        thumbnail: "".into(),
-                    },
                 }
             }
-            None => SpotifyPayload {
-                playing: false,
-                track: "Spotify đang tạm dừng".into(),
-                artist: "".into(),
-                thumbnail: "".into(),
-            },
-        };
+        }
 
-        let _ = app.emit("spotify-update", payload);
-        std::thread::sleep(Duration::from_secs(2));
-    });
+        // 2. Cleaned search query via /api/search?q=<clean_track> <primary_artist>
+        let (clean_track, primary_artist) = clean_spotify_track_and_artist(&track, &artist);
+        let q = if primary_artist.is_empty() {
+            clean_track.clone()
+        } else {
+            format!("{clean_track} {primary_artist}")
+        };
+        if let Ok(resp) = client
+            .get("https://lrclib.net/api/search")
+            .query(&[("q", q)])
+            .send()
+        {
+            if resp.status().is_success() {
+                if let Ok(list) = resp.json::<Vec<LrcLibRecord>>() {
+                    if let Some(best) = pick_best_lrclib_candidate(
+                        &list,
+                        &clean_track,
+                        &primary_artist,
+                        duration_sec,
+                    ) {
+                        return Ok(lrclib_record_to_result(best, "lrclib-search"));
+                    }
+                }
+            }
+        }
+
+        // 3. Fallback search by track_name only
+        if !clean_track.is_empty() {
+            if let Ok(resp) = client
+                .get("https://lrclib.net/api/search")
+                .query(&[("track_name", clean_track.clone())])
+                .send()
+            {
+                if resp.status().is_success() {
+                    if let Ok(list) = resp.json::<Vec<LrcLibRecord>>() {
+                        if let Some(best) = pick_best_lrclib_candidate(
+                            &list,
+                            &clean_track,
+                            &primary_artist,
+                            duration_sec,
+                        ) {
+                            return Ok(lrclib_record_to_result(best, "lrclib-track"));
+                        }
+                    }
+                }
+            }
+        }
+
+        Ok(LyricsLookupResult::default())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn spawn_spotify_poller(app: AppHandle, shared_state: Arc<Mutex<SpotifyPayload>>) {
+    #[cfg(target_os = "windows")]
+    {
+        thread::spawn(move || {
+            let mut cached_mgr = None;
+            let mut cached_thumb_key = String::new();
+            let mut cached_thumb_url = String::new();
+            let mut timeline = TimelineTracker::default();
+
+            loop {
+                let payload = winrt_spotify::poll_once(
+                    &mut cached_mgr,
+                    &mut cached_thumb_key,
+                    &mut cached_thumb_url,
+                    &mut timeline,
+                );
+                if let Ok(mut guard) = shared_state.lock() {
+                    *guard = payload.clone();
+                }
+                let _ = app.emit("spotify-update", payload);
+                thread::sleep(Duration::from_secs(1));
+            }
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app, shared_state);
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -851,6 +1401,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(Mutex::new(MiniState::default()))
         .manage(TelegramState::default())
+        .manage(SpotifyState::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_process::init())
@@ -863,7 +1414,10 @@ pub fn run() {
             open_external,
             show_notification,
             set_mini_mode,
+            get_spotify_snapshot,
             send_media_key,
+            seek_spotify,
+            fetch_synced_lyrics,
             configure_telegram,
             send_telegram_message,
             get_cloud_sync_secret,
@@ -938,7 +1492,8 @@ pub fn run() {
                 let _ = win.set_focus();
             }
 
-            spawn_spotify_poller(app.handle().clone());
+            let spotify_state = app.state::<SpotifyState>().0.clone();
+            spawn_spotify_poller(app.handle().clone(), spotify_state);
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1062,5 +1617,81 @@ mod telegram_tests {
         assert_eq!(clamp_initial_window_size(1536.0, 816.0), (1180.0, 700.0));
         assert_eq!(clamp_initial_window_size(1280.0, 672.0), (1180.0, 624.0));
         assert_eq!(clamp_initial_window_size(1024.0, 600.0), (992.0, 552.0));
+    }
+
+    #[test]
+    fn computes_smtc_position_and_clamps_duration() {
+        use super::{compute_smtc_position_ms, WINDOWS_TO_UNIX_EPOCH_TICKS};
+        let unix_now_ms: u64 = 1_798_690_000_000;
+        let last_updated_ticks = (unix_now_ms as i64 - 3_500)
+            .saturating_mul(10_000)
+            .saturating_add(WINDOWS_TO_UNIX_EPOCH_TICKS);
+        let pos = compute_smtc_position_ms(
+            60_000 * 10_000,
+            230_000 * 10_000,
+            last_updated_ticks,
+            unix_now_ms,
+            true,
+        );
+        assert_eq!(pos, 63_500);
+
+        let paused = compute_smtc_position_ms(
+            60_000 * 10_000,
+            230_000 * 10_000,
+            last_updated_ticks,
+            unix_now_ms,
+            false,
+        );
+        assert_eq!(paused, 60_000);
+
+        let clamped = compute_smtc_position_ms(
+            229_000 * 10_000,
+            230_000 * 10_000,
+            last_updated_ticks,
+            unix_now_ms,
+            true,
+        );
+        assert_eq!(clamped, 230_000);
+    }
+
+    #[test]
+    fn cleans_spotify_track_and_artist_and_picks_best_lrclib_match() {
+        use super::{clean_spotify_track_and_artist, pick_best_lrclib_candidate, LrcLibRecord};
+        let (t, a) = clean_spotify_track_and_artist(
+            "Anytime Anywhere (From \"Sousou no Frieren\") - 2024 Remaster",
+            "milet, Evan Call",
+        );
+        assert_eq!(t, "Anytime Anywhere");
+        assert_eq!(a, "milet");
+
+        let candidates = vec![
+            LrcLibRecord {
+                track_name: Some("Anytime Anywhere".into()),
+                artist_name: Some("milet".into()),
+                duration: Some(230.0),
+                instrumental: Some(false),
+                synced_lyrics: None,
+                plain_lyrics: Some("plain only".into()),
+            },
+            LrcLibRecord {
+                track_name: Some("Anytime Anywhere".into()),
+                artist_name: Some("Cover Artist".into()),
+                duration: Some(230.0),
+                instrumental: Some(false),
+                synced_lyrics: Some("[00:10.00] cover line".into()),
+                plain_lyrics: None,
+            },
+            LrcLibRecord {
+                track_name: Some("Anytime Anywhere".into()),
+                artist_name: Some("milet".into()),
+                duration: Some(231.0),
+                instrumental: Some(false),
+                synced_lyrics: Some("[00:10.00] exact match".into()),
+                plain_lyrics: None,
+            },
+        ];
+        let best = pick_best_lrclib_candidate(&candidates, "Anytime Anywhere", "milet", 230)
+            .expect("should select best synced candidate");
+        assert_eq!(best.synced_lyrics.as_deref(), Some("[00:10.00] exact match"));
     }
 }

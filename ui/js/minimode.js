@@ -37,8 +37,8 @@ const MiniMode = {
     this.updateTimer();
     if (this.timerInterval) clearInterval(this.timerInterval);
     this.timerInterval = setInterval(() => this.updateTimer(), 1000);
-    if (typeof SoraLobby !== 'undefined' && typeof SoraLobby.pauseForMiniMode === 'function') {
-      SoraLobby.pauseForMiniMode();
+    if (typeof MusicStage !== 'undefined' && typeof MusicStage.pauseForMiniMode === 'function') {
+      MusicStage.pauseForMiniMode();
     }
     if (window.electronAPI && typeof window.electronAPI.setMiniMode === 'function') {
       window.electronAPI.setMiniMode(true);
@@ -54,8 +54,8 @@ const MiniMode = {
       this.timerInterval = null;
     }
     document.body.classList.remove('mini-mode');
-    if (typeof SoraLobby !== 'undefined' && typeof SoraLobby.resumeFromMiniMode === 'function') {
-      SoraLobby.resumeFromMiniMode();
+    if (typeof MusicStage !== 'undefined' && typeof MusicStage.resumeFromMiniMode === 'function') {
+      MusicStage.resumeFromMiniMode();
     }
     if (window.electronAPI && typeof window.electronAPI.setMiniMode === 'function') {
       window.electronAPI.setMiniMode(false);

@@ -805,9 +805,6 @@ const ExerciseBank = {
     this.renderSubjectShelf(subjects);
     this.renderChapterList();
     this.renderExerciseList();
-    if (typeof SoraLobby !== 'undefined' && typeof SoraLobby.refreshHud === 'function') {
-      SoraLobby.refreshHud();
-    }
   },
 
   renderSubjectShelf(subjects) {

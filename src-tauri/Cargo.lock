@@ -4418,7 +4418,7 @@ dependencies = [
 
 [[package]]
 name = "velodesk"
-version = "3.2.2"
+version = "3.3.0"
 dependencies = [
  "base64 0.22.1",
  "keyring",
@@ -4432,6 +4432,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-process",
  "tauri-plugin-updater",
+ "windows",
 ]
 
 [[package]]

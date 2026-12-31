@@ -939,279 +939,313 @@ test('index.html calendar includes all-day modal checkbox, week/day all-day stri
   assert.equal(makeEl('ev-end').disabled, false);
 });
 
-test('SoraLobby 2D Manga Classroom VN runs with zero rAF loop, rotates 4 scenes with unique per-scene hotspots, and triggers manga speech bubble & dating-sim reactions', () => {
-  let rafCalled = 0;
+function makeMusicEl(tag = 'div') {
+  const classes = new Set();
+  const children = [];
+  return {
+    tagName: tag.toUpperCase(),
+    textContent: '',
+    innerHTML: '',
+    title: '',
+    hidden: false,
+    disabled: false,
+    children,
+    style: { setProperty() {} },
+    classList: {
+      add(...cs) { cs.forEach((c) => classes.add(c)); },
+      remove(...cs) { cs.forEach((c) => classes.delete(c)); },
+      toggle(c, force) {
+        if (typeof force === 'boolean') {
+          if (force) classes.add(c); else classes.delete(c);
+          return force;
+        }
+        if (classes.has(c)) { classes.delete(c); return false; }
+        classes.add(c); return true;
+      },
+      contains(c) { return classes.has(c); },
+    },
+    addEventListener() {},
+    appendChild(child) { children.push(child); return child; },
+    setAttribute(k, v) { this[k] = v; },
+    getAttribute(k) { return this[k]; },
+    removeAttribute(k) { delete this[k]; },
+    scrollIntoView() {},
+  };
+}
+
+test('MusicStage parses LRC timestamps/offsets, syncs active lyric, seeks Spotify optimistically, and forwards media transport', () => {
   const elements = new Map();
   const getEl = (id) => {
     if (!elements.has(id)) {
-      elements.set(id, {
-        id,
-        src: '',
-        alt: '',
-        textContent: '',
-        innerHTML: '',
-        hidden: true,
-        disabled: false,
-        value: '',
-        attrs: {},
-        dataset: {},
-        style: { setProperty() {} },
-        setAttribute(k, v) { this.attrs[k] = v; },
-        getAttribute(k) { return this.attrs[k]; },
-        classList: {
-          _set: new Set(),
-          add(...cs) { cs.forEach((c) => this._set.add(c)); },
-          remove(...cs) { cs.forEach((c) => this._set.delete(c)); },
-          toggle(c, force) {
-            if (typeof force === 'boolean') {
-              if (force) this._set.add(c); else this._set.delete(c);
-              return force;
-            }
-            if (this._set.has(c)) { this._set.delete(c); return false; }
-            this._set.add(c); return true;
-          },
-          contains(c) { return this._set.has(c); },
-        },
-        addEventListener() {},
-        appendChild() {},
-        focus() {},
-        getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }),
-      });
+      elements.set(id, makeMusicEl('div'));
     }
     return elements.get(id);
   };
 
-  let switchedView = '';
-  let suggestedSlots = false;
-  let themeToggled = false;
+  let seekedTo = null;
+  const mediaActions = [];
   const sandbox = {
     URL,
     Date,
     Set,
     Map,
     Math,
-    State: {
-      now: new Date('2026-12-20T09:30:00+07:00'),
-      events: [
-        {
-          id: 'exam-soon',
-          title: 'Thi Giải tích',
-          date: '2026-12-22',
-          start: '09:30',
-          end: '11:30',
-          category: 'exam',
-        },
-      ],
-      tasks: [],
-      notes: [],
-      subjects: [],
-    },
+    Number,
+    String,
+    Boolean,
+    Array,
+    Object,
+    Promise,
+    performance: { now: () => 1000 },
     localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-    requestAnimationFrame: () => { rafCalled += 1; return 1; },
-    setTimeout: () => 1,
-    clearTimeout: () => {},
     setInterval: () => 1,
     clearInterval: () => {},
-    switchMainView: (v) => { switchedView = v; },
-    toggleTheme: () => { themeToggled = true; },
-    IcsParser: { suggestStudySlots: () => { suggestedSlots = true; } },
     document: {
       hidden: false,
-      documentElement: { getAttribute: () => 'dark' },
       getElementById: (id) => getEl(id),
-      createElement: () => getEl(`dyn-${Math.random()}`),
+      createElement: (tag) => makeMusicEl(tag),
       addEventListener: () => {},
+    },
+    window: {
+      innerWidth: 1180,
+      innerHeight: 700,
+      electronAPI: {
+        seekSpotify: async (ms) => { seekedTo = ms; return true; },
+        sendMediaKey: (action) => { mediaActions.push(action); },
+        onSpotifyUpdate: () => {},
+      },
     },
   };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  for (const file of ['ui/js/natural-language.js', 'ui/js/sora-persona.js', 'ui/js/sora-lobby.js']) {
-    vm.runInContext(fs.readFileSync(file, 'utf8'), sandbox);
-  }
-  vm.runInContext('this.lobby = SoraLobby;', sandbox);
+  vm.runInContext(fs.readFileSync('ui/js/music-stage.js', 'utf8'), sandbox);
+  vm.runInContext('this.stage = MusicStage;', sandbox);
 
-  const lobby = sandbox.lobby;
-  lobby.onShow();
-  assert.equal(lobby.visible, true);
-  assert.equal(rafCalled, 0, 'Pure 2D Manga VN lobby must not spawn any requestAnimationFrame loop');
+  const stage = sandbox.stage;
+  const parsed = stage.parseLrc('[offset:500]\n[ti:Demo]\n[00:10.00][00:30.25]Repeat line\n[00:18.500]Middle line');
+  assert.equal(parsed.length, 3);
+  assert.equal(parsed[0].timeMs, 10500);
+  assert.equal(parsed[1].timeMs, 19000);
+  assert.equal(parsed[1].text, 'Middle line');
+  assert.equal(parsed[2].timeMs, 30750);
 
-  // Verify 4 rotating scenes & distinct per-scene interactive hotspots
-  assert.equal(lobby.SCENES.length, 4);
-  assert.equal(lobby.getCurrentScene().id, 'gaze');
-  assert.match(getEl('vn-panel-hotspots').innerHTML, /hs-gaze-board/);
-  assert.match(getEl('sora-hotspots').innerHTML, /hs-flank-cabinet/);
+  assert.equal(stage.findActiveLineIndex(parsed, 9000), -1);
+  assert.equal(stage.findActiveLineIndex(parsed, 10500), 0);
+  assert.equal(stage.findActiveLineIndex(parsed, 22000), 1);
+  assert.equal(stage.findActiveLineIndex(parsed, 99999), 2);
 
-  lobby.cycleScene(1);
-  assert.equal(lobby.getCurrentScene().id, 'window');
-  assert.match(getEl('vn-panel-hotspots').innerHTML, /hs-win-glass/);
-  assert.doesNotMatch(getEl('vn-panel-hotspots').innerHTML, /hs-gaze-board/);
+  stage.state = {
+    found: true,
+    playing: true,
+    track: 'Anytime Anywhere',
+    artist: 'milet',
+    album: '',
+    thumbnail: '',
+    basePositionMs: 12000,
+    durationMs: 230000,
+    anchorPerfNow: 1000,
+    canSeek: true,
+  };
+  stage.activeTrackKey = stage.normalizeKey('Anytime Anywhere', 'milet');
+  stage.lyricsStatus = 'synced';
+  stage.lyricsLines = parsed;
+  stage.renderLyrics();
 
-  lobby.cycleScene(1);
-  assert.equal(lobby.getCurrentScene().id, 'blush');
-  assert.match(getEl('vn-panel-hotspots').innerHTML, /hs-blush-bubble/);
+  stage.seekToMs(19500);
+  assert.equal(seekedTo, 19500);
+  assert.equal(stage.activeLineIndex, 1);
+  assert.equal(getEl('music-time-cur').textContent, '00:19');
 
-  lobby.cycleScene(1);
-  assert.equal(lobby.getCurrentScene().id, 'classroom');
-  assert.equal(getEl('vn-panel-hotspots').innerHTML, '');
-  assert.match(getEl('sora-hotspots').innerHTML, /hs-cls-cabinet/);
-  assert.match(getEl('sora-hotspots').innerHTML, /hs-cls-right-book/);
-
-  // Patting Sora switches to blush manga expression, triggers dating-sim motion & opens comic speech bubble
-  lobby.interactWithSora('pat');
-  assert.equal(lobby.getCurrentScene().id, 'blush');
-  assert.equal(getEl('vn-sora-frame').classList.contains('vn-react-blush'), true);
-  assert.equal(getEl('manga-speech-bubble').hidden, false);
-  assert.equal(getEl('manga-speech-bubble').attrs['data-mood'], 'blush');
-  assert.ok(getEl('manga-bubble-text').textContent.length > 5);
-
-  // Hotspot actions
-  lobby.handleHotspotAction('theme');
-  assert.equal(themeToggled, true);
-  lobby.handleHotspotAction('suggest');
-  assert.equal(switchedView, 'calendar');
-  assert.equal(suggestedSlots, true);
-
-  lobby.onHide();
-  assert.equal(lobby.visible, false);
+  stage.control('playpause');
+  assert.equal(stage.state.playing, false);
+  stage.control('next');
+  assert.deepEqual(mediaActions, ['playpause', 'next']);
 });
 
-test('SoraLobby.sendChat uses /api/chat when cloud configured, updates Manga speech bubble, falls back offline cleanly, and prunes local memory at 7 days', async () => {
+test('MusicStage fetches/caches LRCLIB lyrics, imports custom .lrc, cleans track names, and pauses video & timer when hidden', async () => {
   const storage = new Map();
-  const nowMs = Date.now();
-  const eightDaysAgo = nowMs - 8 * 86400 * 1000;
-  storage.set('ls_sora_chat_memory', JSON.stringify([
-    { role: 'user', text: 'old expired turn', ts: eightDaysAgo },
-    { role: 'assistant', text: 'recent reply', ts: nowMs - 1000 },
-  ]));
-
   const elements = new Map();
+  const videoEl = makeMusicEl('video');
+  videoEl.hidden = false;
+  videoEl.playCalls = 0;
+  videoEl.pauseCalls = 0;
+  videoEl.play = () => { videoEl.playCalls += 1; return Promise.resolve(); };
+  videoEl.pause = () => { videoEl.pauseCalls += 1; };
+  elements.set('music-bg-video', videoEl);
+
   const getEl = (id) => {
-    if (!elements.has(id)) {
-      elements.set(id, {
-        id,
-        src: '',
-        alt: '',
-        textContent: '',
-        innerHTML: '',
-        hidden: true,
-        disabled: false,
-        value: '',
-        attrs: {},
-        dataset: {},
-        style: { setProperty() {} },
-        setAttribute(k, v) { this.attrs[k] = v; },
-        classList: { add() {}, remove() {}, toggle() {} },
-        addEventListener() {},
-        focus() {},
-      });
-    }
+    if (!elements.has(id)) elements.set(id, makeMusicEl('div'));
     return elements.get(id);
   };
 
-  let cloudModeShouldFail = false;
+  let fetchCalls = 0;
+  let clearedTimers = 0;
   const sandbox = {
     URL,
     Date,
     Set,
     Map,
     Math,
-    State: { now: new Date('2026-12-19T17:32:00+07:00'), events: [], tasks: [], notes: [], subjects: [] },
+    Number,
+    String,
+    Boolean,
+    Array,
+    Object,
+    Promise,
+    JSON,
+    performance: { now: () => 5000 },
     localStorage: {
       getItem: (k) => (storage.has(k) ? storage.get(k) : null),
       setItem: (k, v) => storage.set(k, String(v)),
       removeItem: (k) => storage.delete(k),
     },
-    setTimeout: () => 1,
-    clearTimeout: () => {},
+    setInterval: () => 42,
+    clearInterval: () => { clearedTimers += 1; },
     document: {
       hidden: false,
       getElementById: (id) => getEl(id),
+      createElement: (tag) => makeMusicEl(tag),
       addEventListener: () => {},
     },
-    TelegramModule: {
-      readConfig: () => ({ cloudUrl: 'https://velodesk-bot.velodesk-sora.workers.dev' }),
-      cloudRequest: async (path, opts) => {
-        if (cloudModeShouldFail) throw new Error('network offline');
-        assert.equal(path, '/api/chat');
-        assert.equal(opts.method, 'POST');
-        return {
-          ok: true,
-          reply: 'Chào anh.',
-          replyJa: '',
-          mood: 'happy',
-          mutated: false,
-          chatMemory: [
-            { role: 'user', text: opts.body.text, ts: Date.now() },
-            { role: 'assistant', text: 'Chào anh.', ts: Date.now() },
-          ],
-        };
+    window: {
+      innerWidth: 1180,
+      innerHeight: 700,
+      electronAPI: {
+        fetchSyncedLyrics: async () => {
+          fetchCalls += 1;
+          return {
+            found: true,
+            instrumental: false,
+            syncedLyrics: '[00:05.00]First line\n[00:12.00]Second line',
+            plainLyrics: '',
+            trackName: 'Anytime Anywhere',
+            artistName: 'milet',
+            duration: 230,
+            source: 'lrclib-get',
+          };
+        },
+        sendMediaKey: () => {},
+        onSpotifyUpdate: () => {},
       },
-      applyCloudSnapshot: async () => {},
     },
-    saveToStorage: () => {},
-    renderCalendar: () => {},
-    renderMiniCal: () => {},
-    renderTasks: () => {},
-    renderNotes: () => {},
-    updateWorkload: () => {},
-    updateUpcoming: () => {},
   };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  for (const file of ['ui/js/natural-language.js', 'ui/js/sora-persona.js', 'ui/js/sora-lobby.js']) {
-    vm.runInContext(fs.readFileSync(file, 'utf8'), sandbox);
-  }
-  vm.runInContext('this.lobby = SoraLobby;', sandbox);
+  vm.runInContext(fs.readFileSync('ui/js/music-stage.js', 'utf8'), sandbox);
+  vm.runInContext('this.stage = MusicStage;', sandbox);
 
-  // 1. Cloud path succeeds & updates Manga Speech Bubble beside Sora
-  const cloudRes = await sandbox.lobby.sendChat('hi em');
-  assert.equal(cloudRes.source, 'cloud');
-  assert.equal(cloudRes.reply, 'Chào anh.');
-  assert.equal(cloudRes.mood, 'happy');
-  assert.equal(getEl('manga-speech-bubble').hidden, false);
-  assert.equal(getEl('manga-bubble-text').textContent, 'Chào anh.');
-  assert.equal(getEl('lobby-chat-input').disabled, false);
+  const stage = sandbox.stage;
+  const cleaned = stage.cleanTrackForSearch('Anytime Anywhere (From "Frieren") - 2024 Remaster', 'milet, Evan Call');
+  assert.equal(cleaned.track, 'Anytime Anywhere');
+  assert.equal(cleaned.artist, 'milet');
 
-  // 2. Offline fallback executes local NLU mutation and prunes >7 day memory
-  cloudModeShouldFail = true;
-  storage.set('ls_sora_chat_memory', JSON.stringify([
-    { role: 'user', text: 'too old', ts: Date.now() - 8 * 86400 * 1000 },
-    { role: 'assistant', text: 'keep me', ts: Date.now() - 2000 },
-  ]));
-  const localRes = await sandbox.lobby.sendChat('thêm lịch cả ngày 13/1 nhắc tui đăng kí học phần');
-  assert.equal(localRes.source, 'local');
-  assert.equal(sandbox.State.events.length, 1);
-  assert.equal(sandbox.State.events[0].allDay, true);
-  assert.equal(sandbox.State.events[0].date, '2027-01-13');
-  const savedMem = JSON.parse(storage.get('ls_sora_chat_memory'));
-  assert.equal(savedMem.some((m) => m.text === 'too old'), false);
-  assert.equal(savedMem.some((m) => m.text === 'keep me'), true);
-  assert.equal(savedMem.some((m) => m.role === 'user' && m.text.includes('13/1')), true);
-  assert.equal(getEl('lobby-chat-input').disabled, false);
+  stage.onShow();
+  stage.applySpotifySnapshot({
+    found: true,
+    playing: true,
+    track: 'Anytime Anywhere',
+    artist: 'milet',
+    album: '',
+    thumbnail: '',
+    positionMs: 6000,
+    durationMs: 230000,
+    canSeek: true,
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(fetchCalls, 1);
+  assert.equal(stage.lyricsStatus, 'synced');
+  assert.equal(stage.lyricsLines.length, 2);
+  assert.equal(stage.activeLineIndex, 0);
+  assert.ok(videoEl.playCalls >= 1);
+  assert.equal(stage.tickTimer, 42);
+
+  // Switching to another track and back uses localStorage cache (no duplicate IPC fetch)
+  stage.activeTrackKey = '';
+  stage.applySpotifySnapshot({
+    found: true,
+    playing: true,
+    track: 'Anytime Anywhere',
+    artist: 'milet',
+    positionMs: 6000,
+    durationMs: 230000,
+  });
+  assert.equal(fetchCalls, 1, 'Cached lyrics must be served without extra IPC call');
+
+  // Hiding tab pauses video and stops interval timer
+  stage.onHide();
+  assert.equal(stage.tickTimer, null);
+  assert.ok(clearedTimers >= 1);
+  assert.ok(videoEl.pauseCalls >= 1);
+
+  // Importing custom .lrc overrides active lyrics immediately
+  const ok = stage.saveCustomLrc('Anytime Anywhere', 'milet', '[00:01.00]Custom anime line');
+  assert.equal(ok, true);
+  assert.equal(stage.lyricsLines[0].text, 'Custom anime line');
+
+  // Background fit resolution keeps non-16:9 images 100% uncropped & persists user selection
+  assert.equal(stage.resolveEffectiveBgFit('auto', 736, 736), 'contain');
+  assert.equal(stage.resolveEffectiveBgFit('auto', 1080, 1920), 'contain');
+  assert.equal(stage.resolveEffectiveBgFit('auto', 1920, 1080), 'cover');
+  assert.equal(stage.resolveEffectiveBgFit('fill', 736, 736), 'fill');
+  stage.setBgFitMode('fill');
+  assert.equal(storage.get('ls_music_bg_fit'), 'fill');
+  assert.equal(getEl('music-lyrics-view').getAttribute('data-bg-effective-fit'), 'fill');
 });
 
-test('ui/index.html bundles B&W Manga Classroom + 3 Manga Sora frames with zero 3D/Frieren/Chibi bloat', () => {
-  for (const asset of [
-    'ui/images/lobby/classroom-bw.jpg',
-    'ui/images/lobby/sora-manga-gaze.jpg',
-    'ui/images/lobby/sora-manga-window.jpg',
-    'ui/images/lobby/sora-manga-blush.jpg',
-  ]) {
-    assert.equal(fs.existsSync(asset), true, `Missing required Manga VN asset: ${asset}`);
-  }
+test('ui/index.html removes SoraLobby and old header Spotify widget, wires MusicStage tab, and migrates legacy lobby view', () => {
+  assert.equal(fs.existsSync('ui/js/sora-lobby.js'), false, 'sora-lobby.js must be deleted');
+  assert.equal(fs.existsSync('ui/images/lobby'), false, 'ui/images/lobby must be deleted');
+  assert.equal(fs.existsSync('ui/js/music-stage.js'), true, 'ui/js/music-stage.js must exist');
   assert.equal(fs.existsSync('ui/models'), false, 'Frieren VRM folder must be deleted');
-  assert.equal(fs.existsSync('ui/js/frieren3d'), false, 'Frieren 3D folder must be deleted');
-  assert.equal(fs.existsSync('ui/js/dorm3d'), false, '3D dorm folder must be deleted');
   assert.equal(fs.existsSync('ui/vendor/three'), false, 'Three.js vendor bundle must be deleted');
-  assert.equal(fs.existsSync('ui/images/chibi'), false, 'Chibi sprite folder must be deleted');
 
   const html = fs.readFileSync('ui/index.html', 'utf8');
-  assert.match(html, /classroom-bw\.jpg/);
-  assert.match(html, /sora-manga-gaze\.jpg/);
-  assert.match(html, /id="vn-sora-frame"/);
-  assert.match(html, /id="vn-panel-hotspots"/);
-  assert.match(html, /id="manga-speech-bubble"/);
-  assert.match(html, /id="vn-scene-next"/);
-  assert.match(html, /id="vn-auto-rotate-btn"/);
-  assert.doesNotMatch(html, /frieren|sora-three|sora-chibi-idle|sora-chair-occluder/i);
+  assert.doesNotMatch(html, /id="spotify-widget"/);
+  assert.doesNotMatch(html, /id="sora-lobby-view"/);
+  assert.doesNotMatch(html, /id="ws-tab-lobby"/);
+  assert.doesNotMatch(html, /sora-lobby\.js/);
+  assert.match(html, /id="ws-tab-music"/);
+  assert.match(html, /id="music-lyrics-view"/);
+  assert.match(html, /id="music-bg-ambient-img"/);
+  assert.match(html, /id="music-bg-ambient-video"/);
+  assert.match(html, /data-bg-fit-opt="auto"/);
+  assert.match(html, /data-bg-fit-opt="contain"/);
+  assert.match(html, /data-bg-fit-opt="fill"/);
+  assert.match(html, /data-bg-fit-opt="cover"/);
+  assert.match(html, /id="music-player-card"/);
+  assert.match(html, /id="music-lyrics-col"/);
+  assert.match(html, /id="music-context-menu"/);
+  assert.match(html, /src="\.\/js\/music-stage\.js"/);
+
+  // Verify legacy 'lobby' view migrates cleanly to 'music'
+  const els = new Map();
+  const make = (id) => {
+    if (!els.has(id)) els.set(id, makeMusicEl('div'));
+    return els.get(id);
+  };
+  let musicShown = false;
+  const sandbox = {
+    State: { mainView: 'calendar' },
+    SORA_WALLPAPERS: [{ id: 'tanabata', label: 'Tanabata', img: './images/sora-tanabata.jpg' }],
+    localStorage: { setItem: () => {} },
+    MusicStage: {
+      onShow: () => { musicShown = true; },
+      onHide: () => { musicShown = false; },
+    },
+    ExerciseBank: { render: () => {} },
+    document: {
+      body: makeMusicEl('body'),
+      documentElement: { getAttribute: () => 'tanabata' },
+      getElementById: (id) => make(id),
+    },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(
+    extractInlineFunction(html, 'switchMainView') + '\n' + extractInlineFunction(html, 'syncTopbarWallpaperButton'),
+    sandbox
+  );
+  sandbox.switchMainView('lobby');
+  assert.equal(sandbox.State.mainView, 'music');
+  assert.equal(musicShown, true);
+  assert.equal(make('wallpaper-toggle-label').textContent, 'Đổi nền');
 });

@@ -33,6 +33,15 @@
     setTelegramCloudSettings: (settings) =>
       invoke('set_telegram_cloud_settings', { settings }),
     deleteTelegramCloudSettings: () => invoke('delete_telegram_cloud_settings'),
+    getSpotifySnapshot: () => invoke('get_spotify_snapshot'),
+    seekSpotify: (positionMs) => invoke('seek_spotify', { positionMs: Math.max(0, Math.floor(positionMs || 0)) }),
+    fetchSyncedLyrics: (payload) =>
+      invoke('fetch_synced_lyrics', {
+        track: (payload && payload.track) || '',
+        artist: (payload && payload.artist) || '',
+        album: (payload && payload.album) || '',
+        durationSec: Math.max(0, Math.round((payload && payload.durationSec) || 0)),
+      }),
     sendMediaKey: (action) => {
       invoke('send_media_key', { action }).catch(() => {});
     },

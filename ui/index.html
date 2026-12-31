@@ -368,81 +368,6 @@ html, body {
 #sidebar-toggle .arrow { display: inline-block; transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
 #app.sidebar-collapsed #sidebar-toggle .arrow { transform: rotate(180deg); }
 
-/* ===== SPOTIFY NOW PLAYING WIDGET ===== */
-#spotify-widget {
-  display: flex; align-items: center; gap: 7px;
-  background: var(--bg-glass);
-  border: 1px solid var(--border);
-  border-radius: 11px; padding: 3px 8px 3px 5px;
-  width: clamp(175px, 19vw, 248px); min-width: 155px; flex-shrink: 1;
-  transition: border-color 0.3s, box-shadow 0.3s, background 0.25s;
-}
-#spotify-widget.playing {
-  border-color: rgba(94, 234, 212, 0.45);
-  box-shadow: 0 0 20px rgba(94, 234, 212, 0.16);
-}
-.sp-eq {
-  display: none; align-items: flex-end; gap: 1.5px; height: 11px; flex-shrink: 0;
-}
-#spotify-widget.playing .sp-eq { display: inline-flex; }
-.sp-eq i {
-  display: block; width: 2px; border-radius: 99px;
-  background: var(--accent3);
-  animation: sp-eq-bounce 0.9s ease-in-out infinite alternate;
-}
-.sp-eq i:nth-child(1) { height: 4px; animation-delay: 0s; }
-.sp-eq i:nth-child(2) { height: 10px; animation-delay: 0.25s; }
-.sp-eq i:nth-child(3) { height: 6px; animation-delay: 0.5s; }
-@keyframes sp-eq-bounce {
-  from { transform: scaleY(0.35); opacity: 0.7; }
-  to { transform: scaleY(1); opacity: 1; }
-}
-#sp-art {
-  width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0;
-  background: rgba(29, 185, 84, 0.15);
-  display: flex; align-items: center; justify-content: center;
-  position: relative; overflow: hidden;
-}
-#sp-art svg { width: 16px; height: 16px; fill: #1DB954; }
-#sp-art img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; display: block; }
-#sp-info { flex: 1; min-width: 0; overflow: hidden; }
-#sp-track-wrap { width: 100%; overflow: hidden; white-space: nowrap; position: relative; }
-#sp-track {
-  display: inline-block; font-size: 0.74rem; font-weight: 700;
-  color: var(--text-main); line-height: 1.25; white-space: nowrap;
-}
-#sp-track.marquee { animation: sp-marquee 9s linear infinite; padding-right: 28px; }
-@keyframes sp-marquee {
-  0%, 15%   { transform: translateX(0); }
-  85%, 100% { transform: translateX(var(--marquee-dist, -40%)); }
-}
-#sp-artist {
-  font-size: 0.63rem; color: var(--text-soft);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25;
-}
-#spotify-widget:not(.playing) #sp-track { color: var(--text-soft); font-weight: 600; }
-#spotify-widget:not(.playing) #sp-artist { color: var(--text-muted); }
-
-.sp-controls { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
-.sp-ctrl-btn {
-  background: none; border: none; color: var(--text-soft);
-  cursor: pointer; width: 23px; height: 23px; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center;
-  transition: color 0.15s, transform 0.15s, background 0.15s; padding: 0;
-}
-.sp-ctrl-btn svg { width: 12px; height: 12px; fill: currentColor; }
-.sp-ctrl-btn:hover { color: var(--text-main); background: var(--bg-glass-hover); }
-.sp-ctrl-btn:active { transform: scale(0.92); }
-.sp-ctrl-btn.sp-play-btn {
-  width: 26px; height: 26px;
-  background: var(--text-main); color: var(--bg-page);
-}
-:root[data-theme="pastel"] .sp-ctrl-btn.sp-play-btn {
-  color: #f6efeb;
-}
-.sp-ctrl-btn.sp-play-btn:hover { opacity: 0.9; transform: scale(1.06); }
-.sp-ctrl-btn.sp-play-btn svg { width: 11px; height: 11px; fill: currentColor; }
-
 .topbar-sep { width: 1px; height: 20px; background: var(--border); flex-shrink: 0; }
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
 
@@ -1517,32 +1442,28 @@ body.mini-mode #mini-widget {
   .ex-split-editor { grid-template-columns: 1fr; }
 }
 
-/* ==================== SORA SANCTUARY 2.5D DIEGETIC DORM (v2.9) ==================== */
-body.lobby-mode #sora-art-layer {
+/* ==================== MUSIC & SYNCED LYRICS STAGE (v3.3) ==================== */
+body.music-mode #sora-art-layer {
   opacity: 0 !important;
   pointer-events: none;
 }
-body.lobby-mode #wallpaper-toggle-btn {
-  opacity: 0.45;
-}
-#app.lobby-mode {
+#app.music-mode {
   grid-template-columns: minmax(0, 1fr);
 }
-#app.lobby-mode #sidebar-left,
-#app.lobby-mode #sidebar-right,
-#app.lobby-mode #sidebar-toggle {
+#app.music-mode #sidebar-left,
+#app.music-mode #sidebar-right,
+#app.music-mode #sidebar-toggle {
   display: none !important;
 }
-/* Slide-Over Glass Overlay entrance when opening Calendar / Exercise Bank from Dorm */
-@keyframes dormOverlayIn {
+@keyframes stageOverlayIn {
   from { opacity: 0; transform: translateY(10px) scale(0.992); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 #calendar-view:not([hidden]),
 #exercise-bank-view:not([hidden]) {
-  animation: dormOverlayIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: stageOverlayIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
-#main-area.lobby-mode-panel.glass-panel {
+#main-area.music-mode-panel.glass-panel {
   grid-column: 1 / -1;
   padding: 0;
   overflow: hidden;
@@ -1551,7 +1472,8 @@ body.lobby-mode #wallpaper-toggle-btn {
   -webkit-backdrop-filter: none;
   border-color: var(--border);
 }
-#sora-lobby-view {
+
+#music-lyrics-view {
   position: relative;
   flex: 1;
   min-height: 0;
@@ -1559,751 +1481,379 @@ body.lobby-mode #wallpaper-toggle-btn {
   height: 100%;
   overflow: hidden;
   border-radius: var(--radius);
+  font-family: 'Plus Jakarta Sans', 'Inter', 'Yu Gothic UI', 'Meiryo', system-ui, sans-serif;
 }
-#sora-lobby-view[hidden] { display: none; }
-
-/* 16:9 Coordinate-Locked 2.5D Stage Frame (matches 1344x756 room 1:1) */
-#sora-stage-frame {
+#music-lyrics-view[hidden] { display: none; }
+#music-lyrics-view.drag-over::after {
+  content: 'Thả video / ảnh nền hoặc file lời .lrc vào đây';
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  container-type: size;
+  inset: 14px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
+  border: 2px dashed rgba(124, 196, 250, 0.85);
+  background: rgba(8, 14, 28, 0.56);
+  backdrop-filter: blur(8px);
+  color: #f8fafc;
+  font-size: 1rem;
+  font-weight: 700;
+  pointer-events: none;
 }
 
-/* L1: B&W Manga Classroom Backplate */
-#sora-room-backdrop {
+#music-bg-ambient-img,
+#music-bg-ambient-video {
   position: absolute;
   inset: 0;
-  z-index: 1;
-  background-image: url('./images/lobby/classroom-bw.jpg');
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
-  filter: brightness(0.66) contrast(1.08);
-  transition: filter 0.4s ease, transform 0.55s ease;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  z-index: 0;
+  pointer-events: none;
+  filter: blur(28px) saturate(1.15) brightness(0.5);
+  transform: scale(1.08);
 }
-#sora-lobby-view[data-scene="classroom"] #sora-room-backdrop {
-  filter: brightness(0.86) contrast(1.06);
-}
-:root[data-theme="pastel"] #sora-room-backdrop {
-  filter: brightness(0.94) contrast(1.03);
-}
-:root[data-theme="pastel"] #sora-lobby-view[data-scene="classroom"] #sora-room-backdrop {
-  filter: brightness(0.98) contrast(1.02);
-}
+#music-bg-ambient-img[hidden],
+#music-bg-ambient-video[hidden] { display: none; }
 
-/* Subtle Manga Screentone Halftone Texture over B&W Classroom */
-#manga-halftone {
+#music-bg-img,
+#music-bg-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  z-index: 1;
+  pointer-events: none;
+}
+#music-lyrics-view[data-bg-effective-fit="contain"] #music-bg-img,
+#music-lyrics-view[data-bg-effective-fit="contain"] #music-bg-video {
+  object-fit: contain;
+}
+#music-lyrics-view[data-bg-effective-fit="cover"] #music-bg-img,
+#music-lyrics-view[data-bg-effective-fit="cover"] #music-bg-video {
+  object-fit: cover;
+}
+#music-lyrics-view[data-bg-effective-fit="fill"] #music-bg-img,
+#music-lyrics-view[data-bg-effective-fit="fill"] #music-bg-video {
+  object-fit: fill;
+}
+#music-bg-img[hidden],
+#music-bg-video[hidden] { display: none; }
+
+#music-bg-scrim {
   position: absolute;
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  background-image: radial-gradient(rgba(15, 23, 42, 0.24) 1px, transparent 1px);
-  background-size: 7px 7px;
-  opacity: 0.34;
-}
-:root[data-theme="pastel"] #manga-halftone {
-  opacity: 0.16;
-}
-
-#sora-room-vignette {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 74% 72% at 50% 48%, transparent 32%, rgba(6, 10, 20, 0.58) 100%),
-    linear-gradient(180deg, rgba(6, 10, 20, 0.34) 0%, transparent 28%, transparent 70%, rgba(6, 10, 20, 0.62) 100%);
-}
-:root[data-theme="pastel"] #sora-room-vignette {
-  background:
-    radial-gradient(ellipse 78% 76% at 50% 48%, transparent 45%, rgba(40, 36, 48, 0.24) 100%),
-    linear-gradient(180deg, rgba(240, 236, 232, 0.22) 0%, transparent 30%, rgba(40, 36, 48, 0.26) 100%);
+  background: linear-gradient(
+    90deg,
+    rgba(5, 9, 20, 0.22) 0%,
+    rgba(5, 9, 20, 0.14) 42%,
+    rgba(5, 9, 20, 0.38) 100%
+  );
 }
 
-/* L2: Per-Scene Interactive Hotspots (rendered dynamically for each of the 4 scenes) */
-#sora-hotspots {
-  position: absolute;
-  inset: 0;
-  z-index: 12;
-  pointer-events: none;
-}
-.dorm-hotspot {
-  position: absolute;
-  z-index: 14;
-  pointer-events: auto;
-  background: transparent;
-  border: 1.5px solid transparent;
-  border-radius: 12px;
-  cursor: pointer;
-  padding: 0;
-  font-family: var(--font);
-  color: var(--text-main);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
-}
-.hs-beacon {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #fffdf9;
-  border: 2px solid #111827;
-  transform: translate(-50%, -50%);
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.42), 0 2px 8px rgba(0, 0, 0, 0.45);
-  opacity: 0.72;
-  pointer-events: none;
-  transition: opacity 0.2s ease, transform 0.2s ease, background 0.2s ease;
-}
-.dorm-hotspot:hover .hs-beacon,
-.dorm-hotspot:focus-visible .hs-beacon,
-#sora-lobby-view.vision-pulse .hs-beacon {
-  opacity: 1;
-  background: #7cc4fa;
-  transform: translate(-50%, -50%) scale(1.26);
-}
-.dorm-hotspot:hover,
-.dorm-hotspot:focus-visible {
-  z-index: 120;
-  outline: none;
-  border-color: rgba(17, 24, 39, 0.85);
-  background: rgba(255, 253, 249, 0.22);
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55), 0 6px 20px rgba(0, 0, 0, 0.28);
-}
-#sora-lobby-view.vision-pulse .dorm-hotspot {
-  border-color: rgba(17, 24, 39, 0.88);
-  background: rgba(255, 253, 249, 0.18);
-  box-shadow: 0 0 0 2px rgba(124, 196, 250, 0.65);
-}
-.dorm-tip {
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 8px);
-  transform: translate(-50%, 6px) scale(0.95);
-  opacity: 0;
-  pointer-events: none;
-  white-space: nowrap;
-  padding: 5px 10px;
-  border-radius: 99px;
-  background: #fffdf9;
-  border: 2px solid #111827;
-  box-shadow: 3px 3px 0 rgba(17, 24, 39, 0.85);
-  color: #111827;
-  font-size: 0.69rem;
-  font-weight: 800;
-  transition: opacity 0.18s ease, transform 0.18s ease;
-}
-.dorm-hotspot:hover .dorm-tip,
-.dorm-hotspot:focus-visible .dorm-tip,
-#sora-lobby-view.vision-pulse .dorm-hotspot .dorm-tip {
-  opacity: 1;
-  transform: translate(-50%, 0) scale(1);
-}
-.dorm-hotspot.tip-below .dorm-tip {
-  bottom: auto;
-  top: calc(100% + 8px);
-}
-.dorm-hotspot.tip-left .dorm-tip {
-  left: auto;
-  right: calc(100% + 9px);
-  bottom: 50%;
-  transform: translate(6px, 50%) scale(0.95);
-}
-.dorm-hotspot.tip-left:hover .dorm-tip,
-.dorm-hotspot.tip-left:focus-visible .dorm-tip,
-#sora-lobby-view.vision-pulse .dorm-hotspot.tip-left .dorm-tip {
-  transform: translate(0, 50%) scale(1);
-}
-.dorm-hotspot.tip-right .dorm-tip {
-  left: calc(100% + 9px);
-  bottom: 50%;
-  transform: translate(-6px, 50%) scale(0.95);
-}
-.dorm-hotspot.tip-right:hover .dorm-tip,
-.dorm-hotspot.tip-right:focus-visible .dorm-tip,
-#sora-lobby-view.vision-pulse .dorm-hotspot.tip-right .dorm-tip {
-  transform: translate(0, 50%) scale(1);
+#music-split-stage {
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(260px, 38%) minmax(0, 1fr);
+  gap: clamp(18px, 3.2vw, 44px);
+  align-items: center;
+  padding: clamp(20px, 3.8vw, 46px);
 }
 
-/* L3: 2D Visual Novel Manga Portrait Stage + Comic Speech Bubble */
-#vn-manga-stage {
-  position: absolute;
-  inset: 0;
-  z-index: 20;
+#music-player-card {
+  width: 100%;
+  max-width: 340px;
+  justify-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 22px 20px 18px;
+  border-radius: 22px;
+  background: rgba(10, 16, 30, 0.14);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+#music-album-art {
+  width: clamp(150px, 22vw, 220px);
+  aspect-ratio: 1 / 1;
+  border-radius: 18px;
+  margin-bottom: 16px;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 46px 18px 94px;
-  gap: 18px;
-  pointer-events: none;
+  background: linear-gradient(145deg, rgba(37, 99, 235, 0.65) 0%, rgba(109, 40, 217, 0.65) 52%, rgba(219, 39, 119, 0.65) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.32);
 }
-#sora-lobby-view[data-scene="classroom"] #vn-manga-stage {
-  justify-content: flex-start;
-  align-items: flex-end;
-  padding: 48px 18px 98px;
+#music-album-art svg {
+  width: 56px;
+  height: 56px;
+  fill: rgba(255, 255, 255, 0.9);
 }
-#vn-sora-frame {
-  position: relative;
-  width: clamp(210px, 44cqh, 355px);
-  aspect-ratio: 1 / 1;
-  background: #fffdf9;
-  border: 3px solid #111827;
-  border-radius: 6px;
-  padding: 5px;
-  box-shadow: 10px 10px 0 rgba(12, 16, 28, 0.84), 0 18px 42px rgba(0, 0, 0, 0.42);
-  pointer-events: auto;
-  flex-shrink: 0;
-  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
-}
-#sora-lobby-view[data-scene="classroom"] #vn-sora-frame {
-  display: none;
-}
-#vn-sora-viewport {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  border: 1.5px solid #1f2937;
-  background: #f8f7f3;
-}
-/* Subtle 2D Dating-Sim Living Motion (gentle breath + cursor parallax + talk/blush spring) */
-#vn-sora-parallax {
-  width: 100%;
-  height: 100%;
-  transform: translate3d(var(--vn-px, 0px), var(--vn-py, 0px), 0);
-  transition: transform 0.28s ease-out;
-  will-change: transform;
-}
-#vn-sora-img {
+#music-album-art img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
-  user-select: none;
-  -webkit-user-drag: none;
-  transform-origin: center 75%;
-  animation: vnSoraBreathe 4.4s ease-in-out infinite;
-  transition: opacity 0.24s ease;
-}
-@keyframes vnSoraBreathe {
-  0%, 100% { transform: scale(1.035) translateY(0px) rotate(-0.3deg); }
-  50%      { transform: scale(1.052) translateY(-3.5px) rotate(0.35deg); }
-}
-#vn-sora-frame.vn-react-talk #vn-sora-img {
-  animation: vnTalkNod 0.56s cubic-bezier(0.22, 1, 0.36, 1), vnSoraBreathe 4.4s ease-in-out 0.56s infinite;
-}
-@keyframes vnTalkNod {
-  0%   { transform: scale(1.035) translateY(0px) rotate(0deg); }
-  32%  { transform: scale(1.072) translateY(-7px) rotate(-1.1deg); }
-  66%  { transform: scale(1.050) translateY(2px) rotate(0.6deg); }
-  100% { transform: scale(1.035) translateY(0px) rotate(-0.3deg); }
-}
-#vn-sora-frame.vn-react-blush #vn-sora-img {
-  animation: vnBlushSway 0.68s cubic-bezier(0.22, 1, 0.36, 1), vnSoraBreathe 4.4s ease-in-out 0.68s infinite;
-}
-@keyframes vnBlushSway {
-  0%   { transform: scale(1.035) translateX(0) rotate(0deg); }
-  25%  { transform: scale(1.075) translateX(-4px) translateY(-5px) rotate(-1.8deg); }
-  55%  { transform: scale(1.062) translateX(4px) translateY(-2px) rotate(1.4deg); }
-  100% { transform: scale(1.035) translateX(0) rotate(-0.3deg); }
-}
-#vn-panel-hotspots {
-  position: absolute;
-  inset: 5px;
-  z-index: 25;
-  pointer-events: none;
-}
-#vn-panel-caption {
-  position: absolute;
-  left: 10px;
-  bottom: 10px;
-  z-index: 26;
-  padding: 2px 8px;
-  background: #111827;
-  color: #fffdf9;
-  font-size: 0.62rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  border-radius: 3px;
-  pointer-events: none;
 }
 
-/* Authentic Japanese Manga Speech Bubble beside Sora */
-#manga-speech-bubble {
-  position: relative;
-  width: clamp(230px, 26vw, 315px);
-  max-height: 250px;
-  padding: 14px 16px 13px;
-  background: #fffdf9;
-  color: #111827;
-  border: 2.5px solid #111827;
-  border-radius: 22px;
-  box-shadow: 6px 6px 0 rgba(17, 24, 39, 0.85), 0 12px 28px rgba(0, 0, 0, 0.28);
-  pointer-events: auto;
-  opacity: 0;
-  transform: translateX(-10px) scale(0.95);
-  transition: opacity 0.24s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+#music-track-title {
+  width: 100%;
+  font-size: 1.06rem;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.78);
+}
+
+#music-track-artist {
+  width: 100%;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: rgba(226, 232, 240, 0.88);
+  margin-top: 3px;
+  margin-bottom: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.75);
+}
+
+#music-seek-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+  cursor: pointer;
+  transition: height 0.14s ease;
+}
+#music-seek-bar:hover:not(.disabled) { height: 8px; }
+#music-seek-bar.disabled { cursor: default; opacity: 0.55; }
+#music-seek-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #34d399 0%, #7cc4fa 100%);
+  transition: width 0.12s linear;
+}
+
+.music-time-row {
+  width: 100%;
   display: flex;
-  flex-direction: column;
-  gap: 7px;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: rgba(241, 245, 249, 0.86);
+  margin-top: 6px;
+  margin-bottom: 12px;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
 }
-#manga-speech-bubble.visible {
-  opacity: 1;
-  transform: translateX(0) scale(1);
-}
-#manga-speech-bubble[hidden] {
-  display: none;
-}
-/* Crisp left-pointing Manga Speech Tail */
-#manga-speech-bubble::before {
-  content: '';
-  position: absolute;
-  left: -15px;
-  top: 38%;
-  width: 0;
-  height: 0;
-  border-top: 9px solid transparent;
-  border-bottom: 9px solid transparent;
-  border-right: 15px solid #111827;
-}
-#manga-speech-bubble::after {
-  content: '';
-  position: absolute;
-  left: -10.5px;
-  top: calc(38% + 2.5px);
-  width: 0;
-  height: 0;
-  border-top: 6.5px solid transparent;
-  border-bottom: 6.5px solid transparent;
-  border-right: 12px solid #fffdf9;
-}
-#sora-lobby-view[data-scene="classroom"] #manga-speech-bubble::before,
-#sora-lobby-view[data-scene="classroom"] #manga-speech-bubble::after {
-  display: none;
-}
-#manga-speech-bubble[data-mood="blush"] {
-  background: #fff7fa;
-  border-color: #9d174d;
-  box-shadow: 6px 6px 0 rgba(157, 23, 77, 0.75);
-}
-#manga-speech-bubble[data-mood="blush"]::before { border-right-color: #9d174d; }
-#manga-speech-bubble[data-mood="blush"]::after  { border-right-color: #fff7fa; }
-#manga-speech-bubble[data-mood="warn"] {
-  background: #fffbeb;
-  border-color: #92400e;
-}
-.manga-bubble-head {
+
+.music-controls {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: center;
+  gap: 14px;
 }
-.manga-speaker-tag {
-  font-size: 0.62rem;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #111827;
-  padding: 1px 6px;
-  border: 1.5px solid #111827;
-  border-radius: 4px;
-  background: #f1f5f9;
-}
-.manga-bubble-close {
+.music-ctrl-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
   border: none;
   background: transparent;
-  color: #475569;
-  font-size: 0.78rem;
-  font-weight: 800;
-  cursor: pointer;
-  padding: 0 3px;
-  line-height: 1;
-}
-.manga-bubble-close:hover { color: #111827; }
-#manga-bubble-text {
-  font-size: 0.8rem;
-  font-weight: 600;
-  line-height: 1.52;
-  color: #111827;
-  white-space: pre-wrap;
-  word-break: break-word;
-  overflow-y: auto;
-  max-height: 155px;
-}
-#manga-bubble-action {
-  align-self: flex-start;
-  margin-top: 2px;
-  padding: 4px 10px;
-  border-radius: 99px;
-  border: 1.5px solid #111827;
-  background: #111827;
-  color: #fffdf9;
-  font-family: inherit;
-  font-size: 0.67rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: transform 0.14s ease, opacity 0.14s ease;
-}
-#manga-bubble-action:hover { transform: translateY(-1px); opacity: 0.92; }
-#manga-bubble-action[hidden] { display: none; }
-
-/* Scene Switcher Row inside Top-Left Clock Card */
-.vn-scene-bar {
+  color: #f8fafc;
   display: flex;
   align-items: center;
-  gap: 5px;
-  margin-top: 9px;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.6));
 }
-.vn-scene-label {
-  flex: 1;
-  min-width: 0;
-  font-size: 0.66rem;
-  font-weight: 700;
-  color: var(--text-soft);
-  text-align: center;
-  white-space: nowrap;
+.music-ctrl-btn svg { width: 16px; height: 16px; fill: currentColor; }
+.music-ctrl-btn:hover { background: rgba(255, 255, 255, 0.16); transform: scale(1.06); }
+.music-ctrl-btn:active { transform: scale(0.94); }
+.music-ctrl-btn.music-play-btn {
+  width: 44px;
+  height: 44px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #060b18;
+  filter: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
+}
+.music-ctrl-btn.music-play-btn:hover {
+  background: #ffffff;
+  transform: scale(1.08);
+}
+.music-ctrl-btn.music-play-btn svg { width: 17px; height: 17px; }
+
+#music-lyrics-col {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   overflow: hidden;
-  text-overflow: ellipsis;
-  padding: 3px 6px;
-  border-radius: 7px;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-}
-.lobby-mini-btn.active {
-  color: var(--text-main);
-  border-color: var(--accent);
-  background: var(--bg-glass-hover);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%);
 }
 
-/* Floating Lobby HUD Cards (L5) */
-.lobby-hud-top {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  right: 12px;
+#music-lyrics-list {
+  height: 100%;
+  overflow-y: auto;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  z-index: 120;
-  pointer-events: none;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28vh 8px;
+  scrollbar-width: none;
 }
-.lobby-glass-card {
-  pointer-events: auto;
-  background: var(--panel-bg);
-  backdrop-filter: blur(20px) saturate(145%);
-  -webkit-backdrop-filter: blur(20px) saturate(145%);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 10px 12px;
-  box-shadow: var(--shadow), inset 0 1px 0 var(--highlight);
-  transition: opacity 0.25s ease, transform 0.25s ease, border-color 0.2s ease;
-}
-#lobby-clock-card {
-  max-width: min(264px, 30vw);
-}
-#lobby-clock {
-  font-family: var(--mono);
-  font-size: clamp(1.8rem, 3.2vw, 2.35rem);
-  font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: -0.03em;
-  background: var(--accent-grad);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-#lobby-date {
-  font-size: 0.74rem;
-  font-weight: 650;
-  color: var(--text-soft);
-  margin-top: 3px;
-}
-#lobby-time-line {
-  font-size: 0.72rem;
-  color: var(--text-main);
-  line-height: 1.45;
-  margin-top: 8px;
-}
-.lobby-hud-tools {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-  flex-wrap: wrap;
-}
-.lobby-mini-btn {
-  border: 1px solid var(--border);
-  background: var(--bg-glass);
-  color: var(--text-soft);
-  border-radius: 8px;
+#music-lyrics-list::-webkit-scrollbar { display: none; }
+
+.music-lyric-line {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
   padding: 4px 8px;
-  font-family: inherit;
-  font-size: 0.66rem;
-  font-weight: 650;
-  cursor: pointer;
-  transition: all 0.16s;
-}
-.lobby-mini-btn:hover {
-  color: var(--text-main);
-  border-color: var(--accent);
-  background: var(--bg-glass-hover);
-}
-#lobby-upcoming-card {
-  width: min(248px, 29vw);
-  max-width: 38vw;
-  cursor: pointer;
-}
-#lobby-upcoming-card:hover {
-  border-color: var(--border-hover);
-  transform: translateY(-1px);
-}
-.lobby-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 0.68rem;
-  font-weight: 750;
-  text-transform: uppercase;
-  letter-spacing: 0.75px;
-  color: var(--text-muted);
-  margin-bottom: 8px;
-}
-.lobby-card-link {
-  color: var(--accent);
-  font-size: 0.64rem;
-  text-transform: none;
-  letter-spacing: 0;
-}
-#lobby-upcoming-list {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-.lobby-hud-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 7px 9px;
   border-radius: 10px;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-}
-.lobby-hud-row.exam {
-  border-color: rgba(251, 113, 133, 0.36);
-  background: rgba(251, 113, 133, 0.1);
-}
-.lobby-hud-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent3);
-  margin-top: 5px;
-  flex-shrink: 0;
-}
-.lobby-hud-dot.exam { background: var(--accent-danger); }
-.lobby-hud-copy { min-width: 0; flex: 1; }
-.lobby-hud-item-title {
-  font-size: 0.74rem;
+  font-family: inherit;
+  font-size: clamp(1rem, 1.8vw, 1.32rem);
   font-weight: 700;
-  color: var(--text-main);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.42;
+  color: rgba(241, 245, 249, 0.44);
+  cursor: pointer;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.72);
+  transform-origin: left center;
+  transition: color 0.25s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease, text-shadow 0.28s ease;
 }
-.lobby-hud-item-meta {
-  font-size: 0.64rem;
-  color: var(--text-soft);
-  margin-top: 2px;
+.music-lyric-line:hover {
+  color: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.06);
 }
-.lobby-hud-empty {
-  font-size: 0.7rem;
-  color: var(--text-soft);
-  padding: 4px 0;
+.music-lyric-line.past { color: rgba(226, 232, 240, 0.32); }
+.music-lyric-line.near { color: rgba(241, 245, 249, 0.72); }
+.music-lyric-line.active {
+  color: #ffffff;
+  font-weight: 800;
+  transform: scale(1.06);
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.88), 0 0 24px rgba(124, 196, 250, 0.48);
+}
+.music-lyric-line.plain {
+  cursor: default;
+  color: rgba(248, 250, 252, 0.88);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.music-lyric-line.plain:hover { background: transparent; }
+
+.music-lyric-state {
+  margin: auto 0;
+  padding: 12px 8px;
+  font-size: 0.96rem;
+  font-weight: 600;
+  line-height: 1.65;
+  color: rgba(241, 245, 249, 0.78);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.78);
+}
+.music-lyric-hint {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: rgba(226, 232, 240, 0.65);
 }
 
-/* Zen Mode hides clutter while keeping the toggle accessible */
-#sora-lobby-view.zen-hud .lobby-zen-hideable,
-#sora-lobby-view.zen-hud #lobby-upcoming-card {
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-6px);
-}
-#sora-lobby-view.zen-hud #lobby-clock-card {
-  padding: 8px 10px;
-  background: rgba(8, 14, 28, 0.42);
-}
-#sora-lobby-view.zen-hud #lobby-clock-card .lobby-hud-tools {
-  margin-top: 0;
-}
-#sora-lobby-view.zen-hud #lobby-clock-card .lobby-zen-hideable {
-  display: none;
-}
-
-/* Bottom Direct Sora Chat Dock */
-#lobby-chat-dock {
-  position: absolute;
-  left: 50%;
-  bottom: 10px;
-  transform: translateX(-50%);
-  width: min(580px, calc(100% - 24px));
-  z-index: 130;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  align-items: stretch;
-}
-#lobby-chat-drawer {
-  background: var(--modal-bg);
+#music-context-menu {
+  position: fixed;
+  z-index: 260;
+  min-width: 205px;
+  padding: 6px;
+  border-radius: 13px;
+  background: rgba(10, 17, 34, 0.92);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   border: 1px solid var(--border-hover);
-  border-radius: 15px;
-  padding: 10px 12px;
-  max-height: 220px;
-  display: flex;
-  flex-direction: column;
   box-shadow: var(--shadow);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-}
-#lobby-chat-drawer[hidden] { display: none; }
-#lobby-chat-history {
-  flex: 1;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding-right: 4px;
-}
-.lobby-chat-empty {
-  font-size: 0.72rem;
-  color: var(--text-muted);
-  text-align: center;
-  padding: 12px 6px;
-}
-.lobby-chat-msg {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-width: 86%;
-  padding: 7px 10px;
-  border-radius: 11px;
-  font-size: 0.74rem;
-  line-height: 1.45;
-  white-space: pre-wrap;
-  word-break: break-word;
 }
-.lobby-chat-msg.user {
-  align-self: flex-end;
-  background: var(--accent-grad-soft);
-  border: 1px solid var(--border-hover);
-  color: var(--text-main);
-}
-.lobby-chat-msg.sora {
-  align-self: flex-start;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  color: var(--text-main);
-}
-.lobby-chat-who {
-  font-size: 0.6rem;
-  font-weight: 750;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-.lobby-quick-chips {
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.lobby-chip-btn {
-  border: 1px solid var(--border);
-  background: var(--panel-bg);
-  color: var(--text-soft);
-  border-radius: 99px;
-  padding: 4px 11px;
-  font-family: inherit;
-  font-size: 0.69rem;
-  font-weight: 650;
-  cursor: pointer;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  transition: all 0.16s;
-}
-.lobby-chip-btn:hover {
-  color: var(--text-main);
-  border-color: var(--accent);
-  background: var(--bg-glass-hover);
-  transform: translateY(-1px);
-}
-#lobby-chat-form {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 8px;
-  border-radius: 15px;
-  background: var(--panel-bg-strong);
-  border: 1px solid var(--border-hover);
-  box-shadow: var(--shadow), inset 0 1px 0 var(--highlight);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-}
-#lobby-chat-input {
-  flex: 1;
-  min-width: 0;
+#music-context-menu[hidden] { display: none; }
+#music-context-menu button {
+  width: 100%;
+  text-align: left;
   border: none;
   background: transparent;
   color: var(--text-main);
   font-family: inherit;
-  font-size: 0.8rem;
-  padding: 6px 8px;
-  outline: none;
-}
-#lobby-chat-input::placeholder { color: var(--text-muted); }
-#lobby-chat-history-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-glass);
-  color: var(--text-soft);
-  cursor: pointer;
-  font-size: 0.82rem;
-  flex-shrink: 0;
-  transition: all 0.16s;
-}
-#lobby-chat-history-btn:hover {
-  color: var(--text-main);
-  border-color: var(--accent);
-}
-#lobby-chat-send {
-  border: none;
-  border-radius: 10px;
-  padding: 7px 14px;
-  background: var(--accent-grad);
-  color: #fff;
-  font-family: inherit;
   font-size: 0.74rem;
-  font-weight: 700;
+  font-weight: 600;
+  padding: 7px 10px;
+  border-radius: 8px;
   cursor: pointer;
-  flex-shrink: 0;
-  box-shadow: 0 4px 12px var(--accent-glow);
-  transition: opacity 0.18s, transform 0.15s;
+  transition: background 0.14s ease, color 0.14s ease;
 }
-#lobby-chat-send:hover:not(:disabled) { opacity: 0.92; transform: translateY(-1px); }
-#lobby-chat-send:disabled { opacity: 0.55; cursor: wait; }
+#music-context-menu button:hover,
+#music-context-menu button.active {
+  background: var(--bg-glass-hover);
+  color: var(--accent);
+}
+.music-ctx-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 6px;
+}
+.music-ctx-label {
+  font-size: 0.61rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 4px 10px 2px;
+}
 
-@media (max-width: 720px) {
-  .lobby-hud-top { flex-direction: column; align-items: stretch; }
-  #lobby-upcoming-card { width: 100%; max-width: none; }
+@media (max-width: 820px) {
+  #music-split-stage {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 14px;
+    padding: 16px;
+  }
+  #music-album-art {
+    width: 112px;
+    margin-bottom: 10px;
+  }
+  #music-player-card {
+    max-width: 360px;
+    padding: 14px 16px;
+  }
+  #music-lyrics-list {
+    padding: 16vh 6px;
+    gap: 10px;
+  }
+  .music-lyric-line {
+    text-align: center;
+    transform-origin: center center;
+  }
 }
 
 /* ==================== RESPONSIVE ==================== */
@@ -2314,7 +1864,6 @@ body.lobby-mode #wallpaper-toggle-btn {
 }
 @media (max-width: 980px) {
   :root { --sidebar-w: 204px; --sidebar-r: 206px; }
-  #spotify-widget { width: 180px; min-width: 140px; }
   .top-pill-btn span.pill-lbl { display: none; }
 }
 @media (max-width: 720px) {
@@ -2341,11 +1890,10 @@ body.lobby-mode #wallpaper-toggle-btn {
 @media (max-width: 480px) {
   .btn-new-event span { display: none; }
   .cal-action-btn span { display: none; }
-  #spotify-widget { width: 170px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #sora-stars, .sp-eq i { animation: none !important; }
+  #sora-stars { animation: none !important; }
   *, *::before, *::after { transition-duration: 0.01ms !important; }
 }
 
@@ -2730,7 +2278,7 @@ body.lobby-mode #wallpaper-toggle-btn {
       <span class="arrow">‹</span>
     </button>
 
-    <div class="brand-pill" onclick="AppUpdater.onBrandClick()" title="VeloDesk v3.2.2 · Nhấn để kiểm tra cập nhật">
+    <div class="brand-pill" onclick="AppUpdater.onBrandClick()" title="VeloDesk v3.3.0 · Nhấn để kiểm tra cập nhật">
       <span class="brand-mark"><img src="./images/sora-tanabata.jpg" alt="Sora"></span>
       <span class="brand-copy">
         <span class="brand-name">VeloDesk</span>
@@ -2739,32 +2287,9 @@ body.lobby-mode #wallpaper-toggle-btn {
       <span id="brand-update-dot" hidden aria-hidden="true"></span>
     </div>
 
-    <!-- Spotify Now Playing Widget -->
-    <div id="spotify-widget" title="Trạng thái Spotify trên máy">
-      <div id="sp-art">
-        <svg viewBox="0 0 24 24"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>
-      </div>
-      <div id="sp-info">
-        <div id="sp-track-wrap"><span id="sp-track">Spotify đang tạm dừng</span></div>
-        <div id="sp-artist">Đang chờ phát nhạc</div>
-      </div>
-      <span class="sp-eq" aria-hidden="true"><i></i><i></i><i></i></span>
-      <div class="sp-controls">
-        <button class="sp-ctrl-btn" onclick="sendSpotifyMedia('prev')" title="Bài trước">
-          <svg viewBox="0 0 16 16"><path d="M3.3 1a.7.7 0 0 1 .7.7v5.15l9.95-5.744a.7.7 0 0 1 1.05.606v12.575a.7.7 0 0 1-1.05.607L4 9.149V14.3a.7.7 0 0 1-.7.7H1.7a.7.7 0 0 1-.7-.7V1.7a.7.7 0 0 1 .7-.7h1.6z"/></svg>
-        </button>
-        <button class="sp-ctrl-btn sp-play-btn" id="sp-playpause" onclick="sendSpotifyMedia('playpause')" title="Phát / Tạm dừng">
-          <svg viewBox="0 0 16 16"><path d="M3 1.713a.7.7 0 0 1 1.05-.607l10.89 6.288a.7.7 0 0 1 0 1.212L4.05 14.894A.7.7 0 0 1 3 14.288V1.713z"/></svg>
-        </button>
-        <button class="sp-ctrl-btn" onclick="sendSpotifyMedia('next')" title="Bài tiếp theo">
-          <svg viewBox="0 0 16 16"><path d="M12.7 1a.7.7 0 0 0-.7.7v5.15L2.05 1.107A.7.7 0 0 0 1 1.712v12.575a.7.7 0 0 0 1.05.607L12 9.149V14.3a.7.7 0 0 0 .7.7h1.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7h-1.6z"/></svg>
-        </button>
-      </div>
-    </div>
-
     <div class="workspace-switcher" role="tablist" aria-label="Chuyển không gian chính">
-      <button type="button" class="ws-tab-btn" id="ws-tab-lobby" onclick="switchMainView('lobby')" title="Sảnh Sora Sanctuary (Phím 1)">
-        <span>🏠</span><span class="pill-lbl">Sảnh</span>
+      <button type="button" class="ws-tab-btn" id="ws-tab-music" onclick="switchMainView('music')" title="Không gian Nhạc & Lyrics (Phím 1)">
+        <span>🎵</span><span class="pill-lbl">Nhạc</span>
       </button>
       <button type="button" class="ws-tab-btn active" id="ws-tab-calendar" onclick="switchMainView('calendar')" title="Lịch học & sự kiện (Phím 2)">
         <span>📅</span><span class="pill-lbl">Lịch</span>
@@ -2783,7 +2308,7 @@ body.lobby-mode #wallpaper-toggle-btn {
         <span class="status-dot"></span>
         <span class="pill-lbl">Sora Bot</span>
       </button>
-      <button class="top-pill-btn" id="wallpaper-toggle-btn" onclick="cycleWallpaper()" title="Đổi hình nền Sora Honda">
+      <button class="top-pill-btn" id="wallpaper-toggle-btn" onclick="handleTopbarWallpaperBtn()" title="Đổi hình nền">
         <span>🖼</span><span class="pill-lbl" id="wallpaper-toggle-label">Tanabata</span>
       </button>
       <button class="top-pill-btn" id="theme-toggle-btn" onclick="toggleTheme()" title="Đổi giao diện Sora Night / Sora Daylight">
@@ -2858,84 +2383,62 @@ body.lobby-mode #wallpaper-toggle-btn {
     </div>
   </div>
 
-  <!-- MAIN AREA (Sora Lobby + Calendar + 3-Tier KaTeX Exercise Bank) -->
+  <!-- MAIN AREA (Music & Lyrics + Calendar + 3-Tier KaTeX Exercise Bank) -->
   <div id="main-area" class="glass-panel">
-    <!-- 2D Manga Classroom Visual Novel Lobby (Rotating Manga Frames + Per-Scene Hotspots) -->
-    <div id="sora-lobby-view" data-scene="gaze" hidden>
-      <div id="sora-stage-frame">
-        <div id="sora-room-backdrop" aria-hidden="true"></div>
-        <div id="manga-halftone" aria-hidden="true"></div>
-        <div id="sora-room-vignette" aria-hidden="true"></div>
+    <!-- 2-Column Ultra-Sheer Anime Live-Background & Synced Spotify Lyrics Stage -->
+    <div id="music-lyrics-view" data-bg-effective-fit="contain" hidden>
+      <img id="music-bg-ambient-img" src="./images/sora-tanabata.jpg" alt="" aria-hidden="true" hidden>
+      <video id="music-bg-ambient-video" autoplay loop muted playsinline hidden aria-hidden="true"></video>
+      <img id="music-bg-img" src="./images/sora-tanabata.jpg" alt="">
+      <video id="music-bg-video" autoplay loop muted playsinline hidden></video>
+      <div id="music-bg-scrim" aria-hidden="true"></div>
 
-        <!-- Classroom-layer dynamic hotspots (changes per active scene!) -->
-        <div id="sora-hotspots" aria-label="Các vùng chạm tương tác trên nền lớp học"></div>
+      <input type="file" id="music-bg-file-input" accept="video/*,image/*" style="display:none" onchange="MusicStage.setBackgroundFile(this.files[0]);this.value=''">
+      <input type="file" id="music-lrc-file-input" accept=".lrc,text/plain" style="display:none" onchange="MusicStage.importLrcFile(this.files[0]);this.value=''">
 
-        <!-- 2D Manga Visual Novel Portrait & Comic Speech Bubble -->
-        <div id="vn-manga-stage">
-          <div id="vn-sora-frame">
-            <div id="vn-sora-viewport">
-              <div id="vn-sora-parallax">
-                <img id="vn-sora-img" src="./images/lobby/sora-manga-gaze.jpg" alt="Sora Honda — Manga">
-              </div>
-            </div>
-            <div id="vn-panel-hotspots" aria-label="Các vùng chạm tương tác trên khung truyện Sora"></div>
-            <div id="vn-panel-caption">Sora · Lớp học</div>
+      <div id="music-split-stage">
+        <div id="music-player-card">
+          <div id="music-album-art" aria-label="Ảnh bìa album"></div>
+          <div id="music-track-title">Chưa phát Spotify</div>
+          <div id="music-track-artist">Mở Spotify trên máy để đồng bộ nhạc &amp; lời</div>
+
+          <div id="music-seek-bar" class="disabled" onclick="MusicStage.seekFromBarClick(event)" title="Bấm để tua nhạc trên Spotify">
+            <div id="music-seek-fill"></div>
+          </div>
+          <div class="music-time-row">
+            <span id="music-time-cur">00:00</span>
+            <span id="music-time-dur">00:00</span>
           </div>
 
-          <div id="manga-speech-bubble" role="status" aria-live="polite" data-mood="calm" hidden>
-            <div class="manga-bubble-head">
-              <span class="manga-speaker-tag">SORA</span>
-              <button type="button" class="manga-bubble-close" onclick="SoraLobby.hideSpeech()" title="Đóng khung thoại">✕</button>
-            </div>
-            <div id="manga-bubble-text"></div>
-            <button type="button" id="manga-bubble-action" onclick="SoraLobby.handleBubbleAction()" hidden></button>
+          <div class="music-controls">
+            <button type="button" class="music-ctrl-btn" onclick="MusicStage.control('prev')" title="Bài trước">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.3 1a.7.7 0 0 1 .7.7v5.15l9.95-5.744a.7.7 0 0 1 1.05.606v12.575a.7.7 0 0 1-1.05.607L4 9.149V14.3a.7.7 0 0 1-.7.7H1.7a.7.7 0 0 1-.7-.7V1.7a.7.7 0 0 1 .7-.7h1.6z"/></svg>
+            </button>
+            <button type="button" class="music-ctrl-btn music-play-btn" id="music-play-btn" onclick="MusicStage.control('playpause')" title="Phát / Tạm dừng">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.713a.7.7 0 0 1 1.05-.607l10.89 6.288a.7.7 0 0 1 0 1.212L4.05 14.894A.7.7 0 0 1 3 14.288V1.713z"/></svg>
+            </button>
+            <button type="button" class="music-ctrl-btn" onclick="MusicStage.control('next')" title="Bài tiếp theo">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12.7 1a.7.7 0 0 0-.7.7v5.15L2.05 1.107A.7.7 0 0 0 1 1.712v12.575a.7.7 0 0 0 1.05.607L12 9.149V14.3a.7.7 0 0 0 .7.7h1.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7h-1.6z"/></svg>
+            </button>
           </div>
+        </div>
+
+        <div id="music-lyrics-col" aria-label="Lời bài hát đồng bộ">
+          <div id="music-lyrics-list"></div>
         </div>
       </div>
 
-      <!-- Compact Floating HUD & Scene Rotator -->
-      <div class="lobby-hud-top">
-        <div id="lobby-clock-card" class="lobby-glass-card">
-          <div class="lobby-zen-hideable">
-            <div id="lobby-clock">--:--</div>
-            <div id="lobby-date">...</div>
-            <div id="lobby-time-line">Chạm vào khung truyện hoặc đồ vật lớp học để mở chức năng ✨</div>
-          </div>
-          <div class="vn-scene-bar lobby-zen-hideable" role="group" aria-label="Luân phiên khung hình Manga">
-            <button type="button" class="lobby-mini-btn" id="vn-scene-prev" onclick="SoraLobby.cycleScene(-1)" title="Khung hình trước">◀</button>
-            <span class="vn-scene-label" id="vn-scene-label">1/4 · Trong lớp</span>
-            <button type="button" class="lobby-mini-btn" id="vn-scene-next" onclick="SoraLobby.cycleScene(1)" title="Khung hình tiếp theo">▶</button>
-          </div>
-          <div class="lobby-hud-tools">
-            <button type="button" class="lobby-mini-btn" id="lobby-zen-btn" onclick="SoraLobby.toggleZenHud()" title="Ẩn/hiện các thẻ HUD">👁 Ẩn HUD</button>
-            <button type="button" class="lobby-mini-btn" id="lobby-vision-btn" onclick="SoraLobby.triggerVisionPulse(3200)" title="Hiện toàn bộ vùng chạm của khung hình hiện tại (Giữ Alt)">✦ Vùng chạm</button>
-            <button type="button" class="lobby-mini-btn active" id="vn-auto-rotate-btn" onclick="SoraLobby.toggleAutoRotate()" title="Tự động luân phiên khung hình manga">↻ Tự đổi</button>
-          </div>
-        </div>
-
-        <div id="lobby-upcoming-card" class="lobby-glass-card" onclick="switchMainView('calendar')" title="Nhấn để mở Lịch đầy đủ">
-          <div class="lobby-card-head">
-            <span>🎯 Sắp tới &amp; Radar thi</span>
-            <span class="lobby-card-link">Mở lịch →</span>
-          </div>
-          <div id="lobby-upcoming-list"></div>
-        </div>
-      </div>
-
-      <div id="lobby-chat-dock">
-        <div id="lobby-chat-drawer" hidden>
-          <div id="lobby-chat-history"></div>
-        </div>
-        <div class="lobby-quick-chips">
-          <button type="button" class="lobby-chip-btn" onclick="SoraLobby.sendQuickChip('Hôm nay có gì?')">Hôm nay có gì?</button>
-          <button type="button" class="lobby-chip-btn" onclick="SoraLobby.sendQuickChip('Radar thi')">Radar thi</button>
-          <button type="button" class="lobby-chip-btn" onclick="SoraLobby.sendQuickChip('Rảnh lúc nào?')">Rảnh lúc nào?</button>
-        </div>
-        <form id="lobby-chat-form" onsubmit="SoraLobby.submitChatForm(event)">
-          <button type="button" id="lobby-chat-history-btn" onclick="SoraLobby.toggleChatDrawer()" title="Xem lịch sử trò chuyện 7 ngày gần nhất">💬</button>
-          <input id="lobby-chat-input" type="text" maxlength="1000" autocomplete="off" placeholder="💬 Nhắn với Sora... (Nhấn / để gõ nhanh)">
-          <button type="submit" id="lobby-chat-send">Gửi</button>
-        </form>
+      <div id="music-context-menu" role="menu" hidden>
+        <button type="button" onclick="MusicStage.closeContextMenu();MusicStage.openBackgroundPicker()">🖼 Chọn video / ảnh nền...</button>
+        <button type="button" onclick="MusicStage.closeContextMenu();MusicStage.openLrcPicker()">📄 Nạp file lời .lrc...</button>
+        <div class="music-ctx-sep" role="separator"></div>
+        <div class="music-ctx-label">Khung hiển thị nền</div>
+        <button type="button" data-bg-fit-opt="auto" onclick="MusicStage.setBgFitMode('auto')">✦ Tự động (Giữ trọn hình)</button>
+        <button type="button" data-bg-fit-opt="contain" onclick="MusicStage.setBgFitMode('contain')">⤢ Vừa trọn 100% hình (Không cắt)</button>
+        <button type="button" data-bg-fit-opt="fill" onclick="MusicStage.setBgFitMode('fill')">⇿ Ép khít 4 góc màn hình</button>
+        <button type="button" data-bg-fit-opt="cover" onclick="MusicStage.setBgFitMode('cover')">▣ Phủ tràn màn hình (16:9)</button>
+        <div class="music-ctx-sep" role="separator"></div>
+        <button type="button" onclick="MusicStage.resetBackground()">↺ Khôi phục nền mặc định</button>
       </div>
     </div>
 
@@ -3077,7 +2580,7 @@ body.lobby-mode #wallpaper-toggle-btn {
 <script src="./js/ics-parser.js"></script>
 <script src="./js/minimode.js"></script>
 <script src="./js/updater.js"></script>
-<script src="./js/sora-lobby.js"></script>
+<script src="./js/music-stage.js"></script>
 <script>
 'use strict';
 /* =====================================================
@@ -3465,9 +2968,6 @@ function updateClock() {
   const s = String(now.getSeconds()).padStart(2, '0');
   document.getElementById('clock-display').textContent = `${h}:${m}:${s}`;
   document.getElementById('date-display').textContent = `${DOW_VI[now.getDay()]}, ${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear()}`;
-  if (typeof SoraLobby !== 'undefined' && typeof SoraLobby.refreshClock === 'function') {
-    SoraLobby.refreshClock();
-  }
   if (now.getSeconds() === 0) {
     renderCalendar();
   }
@@ -4464,9 +3964,6 @@ function updateUpcoming() {
     item.addEventListener('click',()=>openModal(ev.id)); ul.appendChild(item);
   });
   if(!list.length) ul.innerHTML='<div style="font-size:0.72rem;color:var(--text-muted);text-align:center;padding:14px 0">Không có sự kiện sắp tới ✨</div>';
-  if (typeof SoraLobby !== 'undefined' && typeof SoraLobby.refreshHud === 'function') {
-    SoraLobby.refreshHud();
-  }
 }
 
 function colorHex(c){
@@ -4603,20 +4100,15 @@ document.addEventListener('keydown',e=>{
     closeNoteEventModal();
     if(typeof SubjectsModule!=='undefined') SubjectsModule.closeEditModal();
     if(typeof ExerciseBank!=='undefined') ExerciseBank.closeModal();
-    if(typeof SoraLobby!=='undefined' && typeof SoraLobby.toggleChatDrawer==='function') SoraLobby.toggleChatDrawer(false);
+    if(typeof MusicStage!=='undefined' && typeof MusicStage.closeContextMenu==='function') MusicStage.closeContextMenu();
     document.getElementById('suggest-modal-overlay').classList.remove('open');
     TelegramModule.closeSettings();
     return;
   }
   if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'||e.target.tagName==='SELECT') return;
-  if(k==='1'){ switchMainView('lobby'); return; }
+  if(k==='1'){ switchMainView('music'); return; }
   if(k==='2'){ switchMainView('calendar'); return; }
   if(k==='3'){ switchMainView('exercises'); return; }
-  if(k==='/' && State.mainView==='lobby'){
-    const chatInp=document.getElementById('lobby-chat-input');
-    if(chatInp){ e.preventDefault(); chatInp.focus(); }
-    return;
-  }
   if(k==='n'||k==='N'){
     if(State.mainView==='exercises' && typeof ExerciseBank!=='undefined') ExerciseBank.openModal();
     else if(State.mainView==='calendar') openModal();
@@ -4636,34 +4128,59 @@ document.addEventListener('keydown',e=>{
    VIEW SWITCHER (topbar nav)
    ===================================================== */
 function switchMainView(v) {
-  const mode = v === 'lobby' ? 'lobby' : v === 'exercises' ? 'exercises' : 'calendar';
+  const raw = v === 'lobby' ? 'music' : v;
+  const mode = raw === 'music' ? 'music' : raw === 'exercises' ? 'exercises' : 'calendar';
   State.mainView = mode;
-  const lobbyView = document.getElementById('sora-lobby-view');
+  const musicView = document.getElementById('music-lyrics-view');
   const calView = document.getElementById('calendar-view');
   const exView = document.getElementById('exercise-bank-view');
   const appEl = document.getElementById('app');
   const mainArea = document.getElementById('main-area');
-  const lobbyTab = document.getElementById('ws-tab-lobby');
+  const musicTab = document.getElementById('ws-tab-music');
   const calTab = document.getElementById('ws-tab-calendar');
   const exTab = document.getElementById('ws-tab-exercises');
-  if (lobbyView) lobbyView.hidden = mode !== 'lobby';
+  if (musicView) musicView.hidden = mode !== 'music';
   if (calView) calView.hidden = mode !== 'calendar';
   if (exView) exView.hidden = mode !== 'exercises';
-  if (appEl) appEl.classList.toggle('lobby-mode', mode === 'lobby');
-  if (document.body && document.body.classList) document.body.classList.toggle('lobby-mode', mode === 'lobby');
+  if (appEl) appEl.classList.toggle('music-mode', mode === 'music');
+  if (document.body && document.body.classList) document.body.classList.toggle('music-mode', mode === 'music');
   if (mainArea) {
-    mainArea.classList.toggle('lobby-mode-panel', mode === 'lobby');
+    mainArea.classList.toggle('music-mode-panel', mode === 'music');
     mainArea.classList.toggle('exercises-mode', mode === 'exercises');
   }
-  if (lobbyTab) lobbyTab.classList.toggle('active', mode === 'lobby');
+  if (musicTab) musicTab.classList.toggle('active', mode === 'music');
   if (calTab) calTab.classList.toggle('active', mode === 'calendar');
   if (exTab) exTab.classList.toggle('active', mode === 'exercises');
+  syncTopbarWallpaperButton();
   if (mode === 'exercises' && typeof ExerciseBank !== 'undefined') ExerciseBank.render();
-  if (typeof SoraLobby !== 'undefined') {
-    if (mode === 'lobby' && typeof SoraLobby.onShow === 'function') SoraLobby.onShow();
-    else if (typeof SoraLobby.onHide === 'function') SoraLobby.onHide();
+  if (typeof MusicStage !== 'undefined') {
+    if (mode === 'music' && typeof MusicStage.onShow === 'function') MusicStage.onShow();
+    else if (typeof MusicStage.onHide === 'function') MusicStage.onHide();
   }
   try { localStorage.setItem('ls_main_view', mode); } catch (e) {}
+}
+
+function syncTopbarWallpaperButton() {
+  const btn = document.getElementById('wallpaper-toggle-btn');
+  const label = document.getElementById('wallpaper-toggle-label');
+  if (!label) return;
+  if (State.mainView === 'music') {
+    label.textContent = 'Đổi nền';
+    if (btn) btn.title = 'Chọn video / ảnh nền động cho không gian Nhạc & Lyrics';
+  } else {
+    const current = document.documentElement.getAttribute('data-wallpaper') || SORA_WALLPAPERS[0].id;
+    const preset = SORA_WALLPAPERS.find((item) => item.id === current) || SORA_WALLPAPERS[0];
+    label.textContent = preset.label;
+    if (btn) btn.title = 'Đổi hình nền Sora Honda';
+  }
+}
+
+function handleTopbarWallpaperBtn() {
+  if (State.mainView === 'music' && typeof MusicStage !== 'undefined' && typeof MusicStage.openBackgroundPicker === 'function') {
+    MusicStage.openBackgroundPicker();
+    return;
+  }
+  cycleWallpaper();
 }
 
 /* =====================================================
@@ -4680,7 +4197,7 @@ function init() {
   renderNotes();
   SubjectsModule.render();
   if (typeof ExerciseBank !== 'undefined') ExerciseBank.render();
-  if (typeof SoraLobby !== 'undefined' && typeof SoraLobby.init === 'function') SoraLobby.init();
+  if (typeof MusicStage !== 'undefined' && typeof MusicStage.init === 'function') MusicStage.init();
   updateWorkload();
   updateUpcoming();
   handleResponsive();
@@ -4834,11 +4351,12 @@ function restoreMenuStates() {
     renderSoraLine(0);
     setRightTab(localStorage.getItem('ls_right_tab') || 'overview');
     let initialView = localStorage.getItem('ls_main_view');
-    if (localStorage.getItem('ls_v28_lobby_defaulted') !== '1') {
-      initialView = 'lobby';
-      localStorage.setItem('ls_v28_lobby_defaulted', '1');
+    if (initialView === 'lobby') initialView = 'music';
+    if (localStorage.getItem('ls_v33_music_defaulted') !== '1') {
+      initialView = 'music';
+      localStorage.setItem('ls_v33_music_defaulted', '1');
     }
-    switchMainView(initialView || 'lobby');
+    switchMainView(initialView || 'music');
     if (localStorage.getItem('ls_sidebar_collapsed') === '1') {
       document.getElementById('app').classList.add('sidebar-collapsed');
     }
@@ -4849,71 +4367,20 @@ function restoreMenuStates() {
 }
 
 /* =====================================================
-   SPOTIFY NOW PLAYING (Electron Desktop IPC)
+   SPOTIFY MEDIA SHORTCUT FORWARDER (handled by MusicStage)
    ===================================================== */
-const SP_DEFAULT_SVG = '<svg viewBox="0 0 24 24"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>';
-const SP_PLAY_SVG    = '<svg viewBox="0 0 16 16"><path d="M3 1.713a.7.7 0 0 1 1.05-.607l10.89 6.288a.7.7 0 0 1 0 1.212L4.05 14.894A.7.7 0 0 1 3 14.288V1.713z"/></svg>';
-const SP_PAUSE_SVG   = '<svg viewBox="0 0 16 16"><path d="M2.7 1a.7.7 0 0 0-.7.7v12.6a.7.7 0 0 0 .7.7h2.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7H2.7zm8 0a.7.7 0 0 0-.7.7v12.6a.7.7 0 0 0 .7.7h2.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7h-2.6z"/></svg>';
-
-function updateSpotifyWidget(data) {
-  const widget   = document.getElementById('spotify-widget');
-  const artEl    = document.getElementById('sp-art');
-  const trackEl  = document.getElementById('sp-track');
-  const wrapEl   = document.getElementById('sp-track-wrap');
-  const artistEl = document.getElementById('sp-artist');
-  const playBtn  = document.getElementById('sp-playpause');
-  if (!widget || !trackEl || !artistEl || !artEl) return;
-
-  trackEl.classList.remove('marquee');
-  trackEl.style.removeProperty('--marquee-dist');
-
-  if (!data || !data.playing) {
-    widget.classList.remove('playing');
-    trackEl.textContent  = 'Spotify đang tạm dừng';
-    artistEl.textContent = 'Đang chờ phát nhạc';
-    widget.title = 'Spotify đang tạm dừng';
-    artEl.innerHTML = SP_DEFAULT_SVG;
-    if (playBtn) playBtn.innerHTML = SP_PLAY_SVG;
+function sendSpotifyMedia(action) {
+  if (typeof MusicStage !== 'undefined' && typeof MusicStage.control === 'function') {
+    MusicStage.control(action);
     return;
   }
-
-  widget.classList.add('playing');
-  trackEl.textContent  = data.track || 'Đang phát';
-  artistEl.textContent = data.artist || 'Spotify';
-  widget.title = `${data.track} — ${data.artist}`;
-  if (playBtn) playBtn.innerHTML = SP_PAUSE_SVG;
-
-  if (data.thumbnail) {
-    artEl.innerHTML = `<img src="${data.thumbnail}" alt="cover">`;
-  } else {
-    artEl.innerHTML = SP_DEFAULT_SVG;
-  }
-
-  // Trigger marquee if track title overflows container
-  requestAnimationFrame(() => {
-    const overflow = trackEl.scrollWidth - wrapEl.clientWidth;
-    if (overflow > 4) {
-      trackEl.style.setProperty('--marquee-dist', `-${overflow + 12}px`);
-      trackEl.classList.add('marquee');
-    }
-  });
-}
-
-function sendSpotifyMedia(action) {
   if (window.electronAPI && typeof window.electronAPI.sendMediaKey === 'function') {
     window.electronAPI.sendMediaKey(action);
   }
 }
 
-function initSpotify() {
-  if (window.electronAPI && typeof window.electronAPI.onSpotifyUpdate === 'function') {
-    window.electronAPI.onSpotifyUpdate((data) => updateSpotifyWidget(data));
-  }
-}
-
 init();
 restoreMenuStates();
-initSpotify();
 if (typeof AppUpdater !== 'undefined') AppUpdater.init();
 TelegramModule.initialize()
   .then(() => {
