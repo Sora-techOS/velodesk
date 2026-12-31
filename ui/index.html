@@ -2185,7 +2185,10 @@ body.music-mode #sora-art-layer {
     </div>
     <div class="form-row">
       <label class="form-label" for="telegram-cloud-key">Cloud sync key</label>
-      <input class="form-input" id="telegram-cloud-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Được lưu trong kho khóa bảo mật của Windows">
+      <div style="display:flex;gap:8px;align-items:center">
+        <input class="form-input" id="telegram-cloud-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Được lưu trong kho khóa bảo mật của Windows" style="flex:1;min-width:0">
+        <button type="button" class="btn-cancel" style="white-space:nowrap;padding:8px 10px" onclick="TelegramModule.copySavedCloudKey()" title="Sao chép khóa đã lưu trong Windows Credential Manager">📋 Copy khóa</button>
+      </div>
     </div>
     <div class="form-row" style="font-size:0.72rem;color:var(--text-soft);line-height:1.55">
       Chế độ 24/7 chỉ đồng bộ lịch, task, tên môn và link HTTPS; mạch chat ngắn được mã hóa AES-GCM và tự xóa sau 7 ngày; ghi chú riêng trên máy không tải lên (kể cả nội dung ghi chú sự kiện). Dữ liệu cloud được mã hóa AES-GCM khi lưu, nhưng dịch vụ cần đọc dữ liệu trong bộ nhớ để trả lời và gửi bản tin.

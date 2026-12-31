@@ -764,6 +764,9 @@ test('Public portfolio serves live osu! stats + memories while Owner Sync Key ga
   assert.equal(testUtils.normalizeTelegramUrl('@gkietsosad'), 'https://t.me/gkietsosad');
   assert.equal(testUtils.normalizeTelegramUrl('https://t.me/gkiet_dev'), 'https://t.me/gkiet_dev');
   assert.equal(testUtils.normalizeTelegramUrl('javascript:alert(1)'), '');
+  assert.equal(testUtils.sanitizeDiscordValue('https://discord.gg/abc123'), 'https://discord.gg/abc123');
+  assert.equal(testUtils.sanitizeDiscordValue('@gkietsosad'), 'gkietsosad');
+  assert.equal(testUtils.sanitizeDiscordValue('javascript:alert(1)'), '');
 
   const kv = new Map();
   const memories = new Map();
@@ -868,10 +871,11 @@ test('Public portfolio serves live osu! stats + memories while Owner Sync Key ga
   const pfRes = await worker.fetch(new Request('https://worker.example/api/public/profile', {
     method: 'POST',
     headers: authHeaders,
-    body: JSON.stringify({ age: '19', telegramUrl: '@gkietsosad' }),
+    body: JSON.stringify({ age: '19', discord: '@gkietsosad', telegramUrl: '@gkietsosad' }),
   }), env).then((r) => r.json());
   assert.equal(pfRes.ok, true);
   assert.equal(pfRes.profile.age, '19');
+  assert.equal(pfRes.profile.discord, 'gkietsosad');
   assert.equal(pfRes.profile.telegramUrl, 'https://t.me/gkietsosad');
 
   const fakeImg = `data:image/png;base64,${Buffer.alloc(32, 9).toString('base64')}`;

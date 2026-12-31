@@ -3,14 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b0d0b">
-  <meta name="description" content="gkiet — UIT student, indie builder of VeloDesk, Ayaka Mobile PWA, Sora Cloud Bot, osu! player and Arena of Valor archive.">
-  <meta property="og:title" content="gkiet — Projects &amp; Game Archive">
-  <meta property="og:description" content="Personal site of gkiet: VeloDesk v3.5.0, Ayaka PWA, Sora Cloud Bot 24/7, live osu! ranking &amp; game memories.">
+  <meta name="theme-color" content="#0a0a0b">
+  <meta name="description" content="gkiet — UIT student, creator of VeloDesk, Ayaka Mobile PWA, Sora Cloud Bot, osu! player and Arena of Valor archive.">
+  <meta property="og:title" content="gkiet.dev — VeloDesk &amp; Game Archive">
+  <meta property="og:description" content="Personal site of gkiet: VeloDesk v3.5.0, Ayaka PWA, Sora Cloud Bot 24/7, live osu! ranking &amp; Arena of Valor archive.">
   <meta property="og:type" content="website">
   <link rel="icon" type="image/jpeg" href="/images/sora-honda-favicon.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/portfolio.css">
-  <title>gkiet — VeloDesk &amp; Archive</title>
+  <title>gkiet.dev — VeloDesk &amp; About</title>
   <style>
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
@@ -18,343 +21,300 @@
   </style>
 </head>
 <body>
-  <div class="progress-track" aria-hidden="true"><div id="scroll-progress"></div></div>
+  <div class="r2-progress" aria-hidden="true"><div id="scroll-progress"></div></div>
 
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <a class="brand" href="#profile" aria-label="gkiet home">
-        <span class="brand-spark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-            <path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9 4.9 19.1"/>
-          </svg>
-        </span>
-        <strong>gkiet</strong>
-      </a>
+  <!-- Atmospheric osu!-inspired backdrop -->
+  <div class="r2-backdrop" aria-hidden="true">
+    <canvas id="bg-shapes" class="r2-shapes"></canvas>
+    <div class="r2-dots"></div>
+    <div id="bg-watermark" class="r2-watermark">GKIET</div>
+  </div>
 
-      <nav class="nav-links" aria-label="Primary navigation">
-        <a href="#profile" class="active"><span class="nav-idx">01</span> <span data-i18n="navProfile">Profile</span></a>
-        <a href="#projects"><span class="nav-idx">02</span> <span data-i18n="navProjects">Projects</span></a>
-        <a href="#games"><span class="nav-idx">03</span> <span data-i18n="navGames">Games</span></a>
-        <a href="/app" class="nav-ext"><span>Ayaka PWA</span> <span aria-hidden="true">↗</span></a>
+  <!-- Centered Auto-Hiding Header -->
+  <header id="site-header" class="r2-header">
+    <div class="r2-header-inner">
+      <nav class="r2-nav" aria-label="Primary navigation">
+        <a href="#profile" class="active" data-i18n="navIntro">Intro</a>
+        <a href="#projects">VeloDesk</a>
+        <a href="#games" data-i18n="navAbout">About</a>
+        <a href="/app">Ayaka PWA</a>
       </nav>
-
-      <div class="topbar-actions">
-        <button type="button" id="btn-lang-toggle" class="lang-btn" aria-label="Toggle language">EN</button>
-        <span class="live-dot-wrap" title="Sora Cloud Worker">
-          <span id="nav-live-dot" class="live-dot"></span>
-        </span>
-        <button type="button" id="btn-owner-toggle" class="owner-btn" aria-label="Owner mode">
-          <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="4" y="11" width="16" height="10" rx="2"/>
-            <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
-          </svg>
-          <span id="owner-btn-label" data-i18n="ownerBtn">Owner</span>
+      <div class="r2-header-actions">
+        <button type="button" id="btn-lang-toggle" class="r2-btn r2-btn-sm r2-btn-ghost" aria-label="Toggle language">EN</button>
+        <button type="button" id="btn-owner-toggle" class="r2-btn r2-btn-sm r2-btn-ghost" aria-label="Owner mode">
+          <span id="owner-btn-label" data-i18n="ownerBtn">Sign in</span>
         </button>
-        <a id="nav-github-link" class="gh-nav-link" href="https://github.com/Sora-techOS" target="_blank" rel="noopener noreferrer">
-          <span>GitHub</span> <span aria-hidden="true">↗</span>
-        </a>
       </div>
     </div>
   </header>
 
-  <main class="container main-wrap">
-    <!-- ==================== 01 / PROFILE ==================== -->
-    <section id="profile" class="section-block profile-section">
-      <div class="section-kicker" data-reveal>
-        <span>01 / <span data-i18n="kickerProfile">PROFILE</span></span>
-        <span class="kicker-meta" data-i18n="profileMeta">PERSONAL BENCH · 2027</span>
+  <main class="r2-wrap">
+    <!-- ==================== 1. INTRO MASTHEAD ==================== -->
+    <section id="profile" class="r2-mast">
+      <div class="r2-avatar-chip r2-in" style="--d:40ms">
+        <img id="profile-avatar" src="https://a.ppy.sh/30514999" alt="gkiet avatar" loading="eager">
       </div>
 
-      <div class="profile-grid" data-reveal>
-        <!-- Left Identity Card -->
-        <article class="surface-card profile-card">
-          <div class="profile-head">
-            <div class="profile-avatar-ring">
-              <img id="profile-avatar" src="https://a.ppy.sh/30514999" alt="gkiet avatar" loading="eager">
-            </div>
-            <div class="profile-identity">
-              <div class="profile-name-row">
-                <h1 id="profile-name">gkiet</h1>
-                <span id="profile-age" class="meta-pill" hidden></span>
-                <button type="button" id="btn-age-hint" class="meta-pill meta-pill-dashed owner-only" hidden data-i18n="addAge">+ Add age</button>
-              </div>
-              <p id="profile-school" class="profile-school">University of Information Technology (UIT — VNU-HCM)</p>
-            </div>
-            <button type="button" id="btn-edit-profile" class="btn-ghost btn-xs owner-only" hidden data-i18n="editProfile">Edit profile</button>
-          </div>
+      <h1 class="r2-word r2-in" style="--d:110ms">
+        <span id="profile-name">gkiet</span><span class="r2-tld">.dev</span>
+      </h1>
 
-          <p id="profile-bio" class="profile-bio">CS student at UIT building lightweight desktop &amp; cloud tools with Rust, Tauri, and Workers AI. Off hours on osu! and Arena of Valor.</p>
+      <div class="r2-lead r2-in" style="--d:210ms">
+        <p class="r2-lead-main">
+          <span id="profile-school">University of Information Technology (UIT — VNU-HCM)</span>
+          <span id="profile-age" class="r2-inline-pill" hidden></span>
+          <button type="button" id="btn-age-hint" class="r2-inline-pill is-dashed owner-only" hidden data-i18n="addAge">+ Add age</button>
+        </p>
+        <p id="profile-bio" class="r2-lead-sub">CS student building lightweight desktop &amp; cloud tools with Rust, Tauri, and Workers AI. Off hours on osu! and Arena of Valor.</p>
+      </div>
 
-          <div class="profile-links">
-            <a id="link-github" class="chip-link" href="https://github.com/Sora-techOS" target="_blank" rel="noopener noreferrer">
-              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg>
-              <span>GitHub</span> <span aria-hidden="true">↗</span>
-            </a>
-            <a id="link-telegram" class="chip-link" href="https://t.me/" target="_blank" rel="noopener noreferrer" hidden>
-              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
-              <span>Telegram</span> <span aria-hidden="true">↗</span>
-            </a>
-            <button type="button" id="btn-telegram-hint" class="chip-link chip-link-dashed owner-only" hidden data-i18n="addTelegram">+ Add Telegram</button>
-            <a id="link-osu" class="chip-link" href="https://osu.ppy.sh/users/30514999" target="_blank" rel="noopener noreferrer">
-              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
-              <span>osu!</span> <span aria-hidden="true">↗</span>
-            </a>
-          </div>
-        </article>
+      <div class="r2-social-row r2-in" style="--d:290ms">
+        <a id="link-osu" class="r2-social-pill is-osu" href="https://osu.ppy.sh/users/30514999" target="_blank" rel="noopener noreferrer">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.4"/></svg>
+          <span>osu!</span>
+        </a>
 
-        <!-- Right Telemetry & Stack Card -->
-        <aside class="surface-card telemetry-card">
-          <div class="telemetry-top">
-            <div>
-              <small class="mono-label" data-i18n="stackLabel">STACK &amp; RUNTIME</small>
-              <h2 class="telemetry-title" data-i18n="telemetryTitle">Sora Cloud 24/7</h2>
-            </div>
-            <span class="status-badge">
-              <span class="live-dot pulse"></span>
-              <span data-i18n="workerOnline">Online</span>
-            </span>
-          </div>
+        <a id="link-discord" class="r2-social-pill is-discord" href="#" target="_blank" rel="noopener noreferrer" hidden>
+          <svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
+          <span id="discord-label">Discord</span>
+        </a>
+        <button type="button" id="btn-discord-hint" class="r2-social-pill is-dashed owner-only" hidden data-i18n="addDiscord">+ Discord</button>
 
-          <div class="stack-pills">
-            <span>Rust · Tauri v2</span>
-            <span>Cloudflare Workers + D1</span>
-            <span>Workers AI Vision</span>
-            <span>Web Crypto AES-GCM</span>
-          </div>
+        <a id="link-telegram" class="r2-social-pill is-telegram" href="https://t.me/" target="_blank" rel="noopener noreferrer" hidden>
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+          <span>Telegram</span>
+        </a>
+        <button type="button" id="btn-telegram-hint" class="r2-social-pill is-dashed owner-only" hidden data-i18n="addTelegram">+ Telegram</button>
 
-          <div class="telemetry-actions">
-            <button type="button" id="health-check-btn" class="btn-ghost btn-xs">
-              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-              <span data-i18n="pingBtn">Ping Worker</span>
-            </button>
-            <span id="health-check-status" class="mono-status">/health · ready</span>
-            <a href="/app" class="telemetry-pwa-link">
-              <span data-i18n="openPwa">Open /app</span> <span aria-hidden="true">↗</span>
-            </a>
-          </div>
-        </aside>
+        <a id="link-github" class="r2-social-pill" href="https://github.com/Sora-techOS" target="_blank" rel="noopener noreferrer">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg>
+          <span>GitHub</span>
+        </a>
+
+        <button type="button" id="btn-edit-profile" class="r2-social-pill is-edit owner-only" hidden data-i18n="editProfile">Edit intro</button>
       </div>
     </section>
 
-    <!-- ==================== 02 / PROJECTS ==================== -->
-    <section id="projects" class="section-block">
-      <div class="section-kicker" data-reveal>
-        <span>02 / <span data-i18n="kickerProjects">PROJECTS</span></span>
-        <span class="kicker-meta" data-i18n="projectsMeta">FLAGSHIP · V3.5.0</span>
-      </div>
-
-      <!-- Featured Hero VeloDesk Card (Dark-Olive Showcase) -->
-      <article class="velodesk-hero" data-reveal>
-        <div class="hero-copy">
-          <div class="hero-pill">
-            <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-            <span data-i18n="heroBadge">DESKTOP &amp; CLOUD · v3.5.0</span>
-          </div>
-
-          <h2 class="hero-title">
-            VeloDesk<br>
-            <span class="hero-title-sub" data-i18n="heroSub">Personalized Study &amp; Schedule App</span>
-          </h2>
-
-          <p class="hero-desc" data-i18n="heroDesc">Plan UIT classes, sync 24/7 with Sora &amp; Ayaka, solve KaTeX exercises offline, and watch live 3-line lyrics over your own animated backdrop — all inside a 4.5 MB Rust desktop app.</p>
-
-          <div class="hero-actions">
-            <a class="btn-lime" href="https://github.com/Sora-techOS/velodesk/releases/latest">
-              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              <span data-i18n="downloadBtn">Download Now</span>
-            </a>
-            <a class="btn-ghost" href="/app">
-              <span data-i18n="openMobileBtn">Open Mobile PWA</span> <span aria-hidden="true">↗</span>
-            </a>
-            <a class="btn-ghost" href="https://github.com/Sora-techOS/velodesk" target="_blank" rel="noopener noreferrer">
-              <span>GitHub</span> <span aria-hidden="true">↗</span>
-            </a>
+    <!-- ==================== 2. VELODESK FRAME ==================== -->
+    <section id="projects" class="r2-sec">
+      <article class="r2-tile r2-tile-velodesk" data-reveal>
+        <div class="r2-tile-bg" aria-hidden="true">
+          <div class="bg-ui">
+            <div class="bg-ui-head"><span>January 2027</span><span>Week · Synced</span></div>
+            <div class="bg-ui-row"><i class="on"></i><strong>IT001 · Exam Radar</strong><em>09:30</em></div>
+            <div class="bg-ui-row"><i></i><strong>KaTeX 3-Tier Bank</strong><em>Offline</em></div>
+            <div class="bg-ui-row"><i class="on"></i><strong>3-Line Synced Lyrics</strong><em>Live</em></div>
+            <div class="bg-ui-row"><i></i><strong>Sora Cloud Bot 24/7</strong><em>AES-GCM</em></div>
           </div>
         </div>
 
-        <!-- Crisp Vector VeloDesk Window Preview -->
-        <div class="window-mock" aria-hidden="true">
-          <div class="wm-chrome">
-            <span class="wm-dots"><i></i><i></i><i></i></span>
-            <span class="wm-title">VeloDesk · v3.5.0</span>
-            <span class="wm-tag">SYNCED</span>
+        <div class="r2-tile-top">
+          <span class="r2-tile-kind" data-i18n="veloKind">Desktop &amp; Cloud Ecosystem · Tauri v2 + Rust</span>
+          <span class="r2-tile-logo is-velo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/></svg>
+          </span>
+        </div>
+
+        <div class="r2-tile-title-wrap">
+          <h2 class="r2-tile-name">VeloDesk</h2>
+          <span class="r2-tile-name is-hot" aria-hidden="true">VeloDesk</span>
+        </div>
+
+        <p id="velodesk-desc" class="r2-tile-desc" data-i18n="veloDesc">Personalized study planner, native Spotify lyrics stage, offline KaTeX exercise bank, and 24/7 cloud assistant synced between Windows and Android.</p>
+
+        <ul class="r2-pills">
+          <li>UIT .ics Timetable</li>
+          <li>Exam Countdown Radar</li>
+          <li>Offline KaTeX 3-Tier</li>
+          <li>3-Line Synced Lyrics</li>
+          <li>Ayaka Mobile PWA</li>
+          <li>Cloud HD Upscaler</li>
+          <li>AES-GCM Sync</li>
+        </ul>
+
+        <div class="r2-tile-foot">
+          <div class="r2-tile-meta">
+            <b>Free</b>
+            <span class="r2-tile-sep" aria-hidden="true"></span>
+            <span class="r2-tile-trial">v3.5.0 · Windows x64 (4.5 MB)</span>
+            <button type="button" id="health-check-btn" class="r2-ping-pill">
+              <span id="nav-live-dot" class="live-dot"></span>
+              <span id="health-check-status">/health</span>
+            </button>
           </div>
-          <div class="wm-body">
-            <div class="wm-side">
-              <div class="wm-add">+ New event</div>
-              <div class="wm-mini-head">Jan 2027</div>
-              <div class="wm-mini-grid">
-                <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span>
-                <span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span><span class="is-today">14</span>
-                <span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span><span>21</span>
-                <span>22</span><span>23</span><span>24</span><span>25</span><span>26</span><span>27</span><span>28</span>
-              </div>
-              <div class="wm-cals">
-                <div><i class="c-lime"></i> UIT Classes</div>
-                <div><i class="c-rose"></i> Exam Radar</div>
-                <div><i class="c-mint"></i> KaTeX Bank</div>
-              </div>
-            </div>
-            <div class="wm-main">
-              <div class="wm-main-head">
-                <strong>January 2027</strong>
-                <span class="wm-seg"><i>Today</i><i class="act">Week</i><i>Month</i></span>
-              </div>
-              <div class="wm-dows">
-                <span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span>
-              </div>
-              <div class="wm-grid">
-                <div class="wm-cell"><span>4</span><em class="ev-rose">IT001 Exam</em></div>
-                <div class="wm-cell"><span>5</span></div>
-                <div class="wm-cell"><span>6</span><em class="ev-slate">CTDL · E2</em></div>
-                <div class="wm-cell"><span>7</span><em class="ev-rose">PLDC · B1</em></div>
-                <div class="wm-cell"><span>8</span></div>
-                <div class="wm-cell"><span>9</span><em class="ev-mint">KaTeX Set</em></div>
-                <div class="wm-cell"><span>10</span></div>
-                <div class="wm-cell"><span>11</span></div>
-                <div class="wm-cell"><span>12</span><em class="ev-slate">Lab 04</em></div>
-                <div class="wm-cell"><span>13</span><em class="ev-amber">Course Reg</em></div>
-                <div class="wm-cell is-active"><span class="day-hi">14</span><em class="ev-lime">Deep work</em><em class="ev-slate">Lyrics Stage</em></div>
-                <div class="wm-cell"><span>15</span></div>
-                <div class="wm-cell"><span>16</span><em class="ev-mint">Upscaler</em></div>
-                <div class="wm-cell"><span>17</span><em class="ev-purple">osu! grind</em></div>
-              </div>
-            </div>
+          <div class="r2-tile-btns">
+            <a class="r2-btn r2-btn-primary" href="https://github.com/Sora-techOS/velodesk/releases/latest">
+              <span data-i18n="downloadBtn">Download .exe</span>
+            </a>
+            <a class="r2-btn r2-btn-ghost" href="/app">
+              <span data-i18n="mobilePwaBtn">Mobile PWA</span>
+            </a>
+            <a class="r2-btn r2-btn-ghost" href="https://github.com/Sora-techOS/velodesk" target="_blank" rel="noopener noreferrer">
+              GitHub
+            </a>
           </div>
         </div>
       </article>
 
-      <div class="sub-kicker-row" data-reveal>
-        <span>02.1 / <span data-i18n="kickerSystems">CO-BUILT SYSTEMS</span></span>
-        <span class="kicker-meta" data-i18n="systemsMeta">DESKTOP · MOBILE · CLOUD</span>
-      </div>
-      <h3 class="section-heading" data-reveal data-i18n="systemsHeading">Built to stay fast and out of the way</h3>
-
-      <div class="features-grid">
-        <article class="feature-card" data-reveal style="--d:0ms">
-          <div class="feature-top">
-            <span class="feature-ico" aria-hidden="true">
-              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-            </span>
-            <span class="feature-idx">01</span>
-          </div>
-          <h4 data-i18n="feat1Title">Tauri v2 Desktop &amp; Lyrics Stage</h4>
-          <p data-i18n="feat1Desc">Rust core, UIT .ics timetable, 3-tier offline KaTeX exercise bank, native WinRT Spotify volume &amp; 3-line C-pop/V-pop synced lyrics.</p>
-        </article>
-
-        <article class="feature-card" data-reveal style="--d:60ms">
-          <div class="feature-top">
-            <span class="feature-ico" aria-hidden="true">
-              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/></svg>
-            </span>
-            <span class="feature-idx">02</span>
-          </div>
-          <h4 data-i18n="feat2Title">Ayaka Mobile PWA &amp; HD Upscaler</h4>
-          <p data-i18n="feat2Desc">Installable Obsidian Tech Android PWA with Cloud 24/7 UltraMix &amp; Nature 2x/4x upscaler, live 60 FPS blend &amp; VAPID Web Push.</p>
-        </article>
-
-        <article class="feature-card" data-reveal style="--d:120ms">
-          <div class="feature-top">
-            <span class="feature-ico" aria-hidden="true">
-              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-            </span>
-            <span class="feature-idx">03</span>
-          </div>
-          <h4 data-i18n="feat3Title">Sora Cloud Bot &amp; Vision OCR</h4>
-          <p data-i18n="feat3Desc">End-to-end AES-GCM D1 sync, multi-item camera OCR for exam schedules &amp; homework, plus isolated 7-day AI persona memories.</p>
-        </article>
-      </div>
+      <h2 class="r2-h" data-reveal data-i18n="specHeading">In every build</h2>
+      <dl class="r2-spec" data-reveal>
+        <div class="r2-spec-row">
+          <dt data-i18n="spec1Title">4.5 MB Rust Core</dt>
+          <dd data-i18n="spec1Desc">Native Tauri v2 installer, tray mode, signed auto-updater, and zero bloat.</dd>
+        </div>
+        <div class="r2-spec-row">
+          <dt data-i18n="spec2Title">Sora Cloud 24/7</dt>
+          <dd data-i18n="spec2Desc">Encrypted AES-GCM D1 sync, exam OCR, and 30-min reminders while PC is off.</dd>
+        </div>
+        <div class="r2-spec-row">
+          <dt data-i18n="spec3Title">Ayaka Mobile PWA</dt>
+          <dd data-i18n="spec3Desc">Obsidian Tech Android web app with VAPID Web Push and separate 7-day memory.</dd>
+        </div>
+        <div class="r2-spec-row">
+          <dt data-i18n="spec4Title">ZeroGPU Upscaler</dt>
+          <dd data-i18n="spec4Desc">Cloud 2x/4x UltraMix &amp; Nature enhancement with live 60 FPS before/after blend.</dd>
+        </div>
+      </dl>
     </section>
 
-    <!-- ==================== 03 / GAME ARCHIVE ==================== -->
-    <section id="games" class="section-block">
-      <div class="section-kicker" data-reveal>
-        <span>03 / <span data-i18n="kickerGames">GAME ARCHIVE</span></span>
-        <span class="kicker-meta" data-i18n="gamesMeta">LIVE RANKING &amp; MEMORIES</span>
-      </div>
-
-      <div class="games-header" data-reveal>
+    <!-- ==================== 3. ABOUT ME · GAMES ==================== -->
+    <section id="games" class="r2-sec">
+      <div class="r2-sec-head" data-reveal>
         <div>
-          <h2 class="section-heading" data-i18n="gamesHeading">Beyond the calendar</h2>
-          <p class="section-sub" data-i18n="gamesSub">Auto-synced osu! stats &amp; top PP plays alongside AI-sorted game memories and profile screenshots.</p>
+          <h2 class="r2-h" data-i18n="gamesHeading">About me · Games</h2>
+          <p class="r2-sec-sub" data-i18n="gamesSub">Live osu! ranking alongside Arena of Valor profiles and AI-sorted screenshots.</p>
         </div>
-        <button type="button" id="btn-add-memory" class="btn-lime btn-xs owner-only" hidden>
-          <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-          <span data-i18n="postMemoryBtn">Post memory</span>
+        <button type="button" id="btn-add-memory" class="r2-btn r2-btn-sm r2-btn-primary owner-only" hidden>
+          <span data-i18n="postMemoryBtn">+ Post memory</span>
         </button>
       </div>
 
-      <div id="game-filter-tabs" class="filter-bar" role="tablist" aria-label="Filter by game" data-reveal></div>
+      <!-- 2-Column Signature osurise Game Tiles -->
+      <div class="r2-tiles" data-reveal>
+        <!-- Left: osu! (#ff66ab) -->
+        <article id="tile-osu" class="r2-tile r2-tile-osu">
+          <div class="r2-tile-bg" aria-hidden="true">
+            <div class="bg-osu-ring"></div>
+            <div class="bg-osu-ring r2"></div>
+          </div>
 
-      <!-- osu! Live Ranking Panel -->
-      <article id="osu-panel" class="surface-card osu-panel" data-reveal>
-        <div class="osu-banner">
-          <div class="osu-identity">
-            <img id="osu-avatar" class="osu-avatar" src="https://a.ppy.sh/30514999" alt="osu! avatar" loading="lazy">
-            <div>
-              <div class="osu-title-row">
-                <span class="game-tag game-tag-osu">osu!standard</span>
-                <strong id="osu-username">elainababe</strong>
-              </div>
-              <small id="osu-updated" class="mono-status">Auto-synced · 15m cache</small>
+          <div class="r2-tile-top">
+            <span class="r2-tile-kind">Rhythm · osu!standard</span>
+            <span class="r2-tile-logo is-osu" aria-hidden="true">osu!</span>
+          </div>
+
+          <div class="r2-tile-title-wrap">
+            <h3 class="r2-tile-name">osu!</h3>
+            <span class="r2-tile-name is-hot" aria-hidden="true">osu!</span>
+          </div>
+
+          <ul class="r2-pills">
+            <li id="osu-stat-rank">#137,586</li>
+            <li id="osu-stat-pp">4,658pp</li>
+            <li id="osu-stat-acc">97.81%</li>
+            <li id="osu-stat-plays">1,214 plays</li>
+            <li id="osu-stat-level">Lv 70.17</li>
+            <li id="osu-stat-grades">29 SS · 49 S · 250 A</li>
+          </ul>
+
+          <div class="r2-tile-foot">
+            <div class="r2-tile-meta">
+              <b id="osu-username">elainababe</b>
+              <span class="r2-tile-sep" aria-hidden="true"></span>
+              <span id="osu-updated" class="r2-tile-trial">Auto-synced</span>
+            </div>
+            <div class="r2-tile-btns">
+              <button type="button" id="btn-refresh-osu" class="r2-btn r2-btn-sm r2-btn-ghost owner-only" hidden data-i18n="refreshBtn">Refresh</button>
+              <a id="osu-profile-link" class="r2-btn r2-btn-sm r2-btn-ghost" href="https://osu.ppy.sh/users/30514999" target="_blank" rel="noopener noreferrer">osu.ppy.sh ↗</a>
             </div>
           </div>
+        </article>
 
-          <div class="osu-banner-actions">
-            <button type="button" id="btn-refresh-osu" class="btn-ghost btn-xs owner-only" hidden data-i18n="refreshBtn">Refresh</button>
-            <a id="osu-profile-link" class="btn-ghost btn-xs" href="https://osu.ppy.sh/users/30514999" target="_blank" rel="noopener noreferrer">
-              <span>osu.ppy.sh</span> <span aria-hidden="true">↗</span>
-            </a>
+        <!-- Right: Liên Quân (#f2a23a) -->
+        <article id="tile-aov" class="r2-tile r2-tile-aov">
+          <div class="r2-tile-bg" aria-hidden="true">
+            <div class="bg-aov-diamond"></div>
+            <div class="bg-aov-diamond d2"></div>
           </div>
-        </div>
 
-        <div id="osu-stats-grid" class="osu-stats-grid">
-          <div class="stat-box"><small data-i18n="statRank">GLOBAL RANK</small><strong id="osu-stat-rank">#137,586</strong></div>
-          <div class="stat-box"><small data-i18n="statPp">PERFORMANCE</small><strong id="osu-stat-pp" class="text-lime">4,658pp</strong></div>
-          <div class="stat-box"><small data-i18n="statAcc">ACCURACY</small><strong id="osu-stat-acc">97.81%</strong></div>
-          <div class="stat-box"><small data-i18n="statPlays">PLAY COUNT</small><strong id="osu-stat-plays">1,214</strong></div>
-          <div class="stat-box"><small data-i18n="statLevel">LEVEL</small><strong id="osu-stat-level">70.17</strong></div>
-          <div class="stat-box"><small>SS / S / A</small><strong id="osu-stat-grades">29 / 49 / 250</strong></div>
-        </div>
+          <div class="r2-tile-top">
+            <span class="r2-tile-kind">MOBA · Arena of Valor</span>
+            <span class="r2-tile-logo is-aov" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </span>
+          </div>
 
-        <div class="osu-plays-head">
-          <small class="mono-label" data-i18n="topPlaysLabel">TOP PP PLAYS</small>
+          <div class="r2-tile-title-wrap">
+            <h3 class="r2-tile-name">Liên Quân</h3>
+            <span class="r2-tile-name is-hot" aria-hidden="true">Liên Quân</span>
+          </div>
+
+          <ul class="r2-pills">
+            <li id="aov-ign-chip">IGN · tuilaKiet.</li>
+            <li>Aoi</li>
+            <li data-i18n="aovTag2">Profiles &amp; Highlights</li>
+            <li id="aov-mem-count-pill">0 screenshots</li>
+          </ul>
+
+          <div class="r2-tile-foot">
+            <div class="r2-tile-meta">
+              <b>Arena of Valor</b>
+              <span class="r2-tile-sep" aria-hidden="true"></span>
+              <span class="r2-tile-trial" data-i18n="aovSub">AI-sorted memories</span>
+            </div>
+            <div class="r2-tile-btns">
+              <button type="button" id="btn-filter-aov" class="r2-btn r2-btn-sm r2-btn-ghost" data-i18n="viewGalleryBtn">View gallery</button>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <!-- Dynamic Per-Game Filter Tabs -->
+      <div id="game-filter-tabs" class="r2-filters" role="tablist" aria-label="Filter by game" data-reveal></div>
+
+      <!-- osu! Top 6 PP Plays -->
+      <div id="osu-panel" class="r2-sub-block" data-reveal>
+        <div class="r2-sub-head">
+          <span class="r2-mono" data-i18n="topPlaysLabel">TOP PP PLAYS</span>
+          <span id="osu-plays-count" class="r2-mono muted">6 scores</span>
         </div>
         <div id="osu-top-plays" class="osu-plays-grid"></div>
-      </article>
+      </div>
 
-      <!-- Per-Game Memories Gallery -->
-      <div id="memories-panel" class="memories-panel" data-reveal>
-        <div class="memories-head">
-          <div class="memories-head-left">
-            <h3 id="memories-heading" data-i18n="memoriesHeading">Game memories &amp; profiles</h3>
-            <span id="aov-ign-chip" class="meta-pill">Liên Quân · tuilaKiet.</span>
-          </div>
-          <span id="memories-count" class="mono-status">0 items</span>
+      <!-- Game Memories & Profiles Gallery -->
+      <div id="memories-panel" class="r2-sub-block" data-reveal>
+        <div class="r2-sub-head">
+          <span id="memories-heading" class="r2-mono" data-i18n="memoriesHeading">GAME MEMORIES &amp; PROFILES</span>
+          <span id="memories-count" class="r2-mono muted">0 items</span>
         </div>
         <div id="memories-grid" class="memories-grid"></div>
       </div>
     </section>
 
-    <footer class="footer">
-      <div class="footer-left">
-        <span class="brand-spark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-            <path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9 4.9 19.1"/>
-          </svg>
-        </span>
-        <strong>gkiet</strong>
-        <span class="footer-sep">·</span>
-        <span class="muted">VeloDesk Cloud v3.5.0</span>
+    <footer class="r2-footer">
+      <div class="r2-footer-brand">
+        <strong class="r2-logo">gkiet<span class="r2-tld">.dev</span></strong>
+        <p data-i18n="footerTag">Built with Rust, Tauri v2 &amp; Cloudflare Workers. Hosting VeloDesk, Ayaka PWA, and Sora 24/7.</p>
+        <small>© 2027 gkiet</small>
       </div>
-      <div class="footer-links">
-        <a href="#profile" data-i18n="navProfile">Profile</a>
-        <a href="#projects" data-i18n="navProjects">Projects</a>
-        <a href="#games" data-i18n="navGames">Games</a>
+      <div class="r2-footer-col">
+        <h4 data-i18n="footerCol1">Site</h4>
+        <a href="#profile" data-i18n="navIntro">Intro</a>
+        <a href="#projects">VeloDesk</a>
+        <a href="#games" data-i18n="navAbout">About</a>
+      </div>
+      <div class="r2-footer-col">
+        <h4 data-i18n="footerCol2">Apps</h4>
+        <a href="https://github.com/Sora-techOS/velodesk/releases/latest">Windows .exe</a>
         <a href="/app">Ayaka PWA</a>
         <a href="/health?format=json">/health</a>
       </div>
-      <span class="footer-copy">© 2027 gkiet</span>
+      <div class="r2-footer-col">
+        <h4 data-i18n="footerCol3">Social</h4>
+        <a id="footer-osu" href="https://osu.ppy.sh/users/30514999" target="_blank" rel="noopener noreferrer">osu!</a>
+        <a id="footer-github" href="https://github.com/Sora-techOS" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a id="footer-telegram" href="https://t.me/" target="_blank" rel="noopener noreferrer" hidden>Telegram</a>
+      </div>
     </footer>
   </main>
 
@@ -366,19 +326,19 @@
         <button type="button" class="icon-btn modal-close" data-close="owner-modal" aria-label="Close">✕</button>
       </div>
       <div id="owner-locked-view" class="modal-body">
-        <p class="modal-note" data-i18n="ownerModalNote">Enter your VeloDesk Cloud Sync Key to edit your profile, refresh live osu! stats, and upload game memories with AI auto-detection.</p>
+        <p class="modal-note" data-i18n="ownerModalNote">Enter your VeloDesk Cloud Sync Key to edit your profile, add Discord/Telegram, refresh live osu! stats, and upload game memories with AI auto-detection.</p>
         <form id="owner-form" class="form-stack" autocomplete="off">
           <label class="field-label" for="owner-key-input">Cloud Sync Key</label>
-          <input id="owner-key-input" type="password" placeholder="Paste your sync key..." required>
+          <input id="owner-key-input" type="password" placeholder="Paste your sync key (Ctrl+V)..." required>
           <div id="owner-error" class="form-error" hidden></div>
-          <button type="submit" id="owner-submit-btn" class="btn-lime btn-full" data-i18n="unlockBtn">Unlock Owner Mode</button>
+          <button type="submit" id="owner-submit-btn" class="r2-btn r2-btn-primary btn-full" data-i18n="unlockBtn">Unlock Owner Mode</button>
         </form>
       </div>
       <div id="owner-unlocked-view" class="modal-body" hidden>
-        <p class="modal-note" data-i18n="ownerActiveNote">Owner Mode is active on this browser. You can edit profile fields, upload screenshots, and delete memories right here.</p>
+        <p class="modal-note" data-i18n="ownerActiveNote">Owner Mode is active on this browser. Edit your intro, upload screenshots, or lock when done.</p>
         <div class="form-stack">
-          <button type="button" id="owner-open-profile-btn" class="btn-ghost btn-full" data-i18n="editProfile">Edit profile</button>
-          <button type="button" id="owner-open-memory-btn" class="btn-lime btn-full" data-i18n="postMemoryBtn">Post memory</button>
+          <button type="button" id="owner-open-profile-btn" class="r2-btn r2-btn-ghost btn-full" data-i18n="editProfile">Edit intro</button>
+          <button type="button" id="owner-open-memory-btn" class="r2-btn r2-btn-primary btn-full" data-i18n="postMemoryBtn">+ Post memory</button>
           <button type="button" id="owner-lock-btn" class="btn-danger btn-full" data-i18n="lockBtn">Lock Owner Mode</button>
         </div>
       </div>
@@ -389,7 +349,7 @@
   <div id="profile-modal" class="modal-overlay" hidden>
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
       <div class="modal-head">
-        <h3 id="profile-modal-title" data-i18n="editProfile">Edit profile</h3>
+        <h3 id="profile-modal-title" data-i18n="editProfile">Edit intro</h3>
         <button type="button" class="icon-btn modal-close" data-close="profile-modal" aria-label="Close">✕</button>
       </div>
       <form id="profile-form" class="modal-body form-stack" autocomplete="off">
@@ -415,8 +375,8 @@
         </div>
         <div class="two-col">
           <div>
-            <label class="field-label" for="pf-github">GitHub URL</label>
-            <input id="pf-github" type="url" maxlength="200" placeholder="https://github.com/...">
+            <label class="field-label" for="pf-discord">Discord (username or invite URL)</label>
+            <input id="pf-discord" type="text" maxlength="120" placeholder="gkiet or https://discord.gg/...">
           </div>
           <div>
             <label class="field-label" for="pf-telegram">Telegram (@handle or URL)</label>
@@ -425,13 +385,17 @@
         </div>
         <div class="two-col">
           <div>
+            <label class="field-label" for="pf-github">GitHub URL</label>
+            <input id="pf-github" type="url" maxlength="200" placeholder="https://github.com/...">
+          </div>
+          <div>
             <label class="field-label" for="pf-osu">osu! User ID</label>
             <input id="pf-osu" type="text" maxlength="20" placeholder="30514999">
           </div>
-          <div>
-            <label class="field-label" for="pf-aov">Liên Quân IGN</label>
-            <input id="pf-aov" type="text" maxlength="60" placeholder="tuilaKiet.">
-          </div>
+        </div>
+        <div>
+          <label class="field-label" for="pf-aov">Liên Quân IGN</label>
+          <input id="pf-aov" type="text" maxlength="60" placeholder="tuilaKiet.">
         </div>
         <div>
           <label class="field-label" for="pf-bio-en">Bio (EN)</label>
@@ -443,8 +407,8 @@
         </div>
         <div id="profile-error" class="form-error" hidden></div>
         <div class="modal-footer">
-          <button type="button" class="btn-ghost btn-xs modal-close" data-close="profile-modal">Cancel</button>
-          <button type="submit" id="profile-save-btn" class="btn-lime btn-xs">Save profile</button>
+          <button type="button" class="r2-btn r2-btn-sm r2-btn-ghost modal-close" data-close="profile-modal">Cancel</button>
+          <button type="submit" id="profile-save-btn" class="r2-btn r2-btn-sm r2-btn-primary">Save</button>
         </div>
       </form>
     </div>
@@ -454,7 +418,7 @@
   <div id="memory-modal" class="modal-overlay" hidden>
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="memory-modal-title">
       <div class="modal-head">
-        <h3 id="memory-modal-title" data-i18n="postMemoryBtn">Post memory</h3>
+        <h3 id="memory-modal-title" data-i18n="postMemoryBtn">+ Post memory</h3>
         <button type="button" class="icon-btn modal-close" data-close="memory-modal" aria-label="Close">✕</button>
       </div>
       <form id="memory-form" class="modal-body form-stack" autocomplete="off">
@@ -463,7 +427,6 @@
           <input id="mem-file-input" type="file" accept="image/*" hidden>
           <img id="mem-preview-img" alt="Screenshot preview" hidden>
           <div id="mem-upload-copy" class="upload-copy">
-            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             <strong data-i18n="pickShotLabel">Choose a game screenshot</strong>
             <small data-i18n="pickShotHint">AI detects the game automatically &amp; compresses to crisp WebP</small>
           </div>
@@ -505,8 +468,8 @@
 
         <div id="memory-error" class="form-error" hidden></div>
         <div class="modal-footer">
-          <button type="button" class="btn-ghost btn-xs modal-close" data-close="memory-modal">Cancel</button>
-          <button type="submit" id="memory-save-btn" class="btn-lime btn-xs">Publish memory</button>
+          <button type="button" class="r2-btn r2-btn-sm r2-btn-ghost modal-close" data-close="memory-modal">Cancel</button>
+          <button type="submit" id="memory-save-btn" class="r2-btn r2-btn-sm r2-btn-primary">Publish</button>
         </div>
       </form>
     </div>
@@ -527,14 +490,14 @@
       </div>
       <div class="modal-body lb-meta">
         <div class="lb-badges">
-          <span id="lb-badge" class="meta-pill" hidden></span>
-          <span id="lb-date" class="mono-status"></span>
+          <span id="lb-badge" class="r2-inline-pill" hidden></span>
+          <span id="lb-date" class="r2-mono muted"></span>
         </div>
         <p id="lb-caption" class="lb-caption" hidden></p>
         <div class="lb-actions">
-          <a id="lb-link" class="btn-ghost btn-xs" href="#" target="_blank" rel="noopener noreferrer" hidden>Open link ↗</a>
-          <button type="button" id="lb-edit-btn" class="btn-ghost btn-xs owner-only" hidden>Edit</button>
-          <button type="button" id="lb-delete-btn" class="btn-danger btn-xs owner-only" hidden>Delete</button>
+          <a id="lb-link" class="r2-btn r2-btn-sm r2-btn-ghost" href="#" target="_blank" rel="noopener noreferrer" hidden>Open link ↗</a>
+          <button type="button" id="lb-edit-btn" class="r2-btn r2-btn-sm r2-btn-ghost owner-only" hidden>Edit</button>
+          <button type="button" id="lb-delete-btn" class="btn-danger owner-only" hidden>Delete</button>
         </div>
       </div>
     </div>

@@ -6,55 +6,41 @@
 
   const I18N = {
     en: {
-      navProfile: 'Profile',
-      navProjects: 'Projects',
-      navGames: 'Games',
-      ownerBtn: 'Owner',
-      ownerActive: 'Owner On',
-      kickerProfile: 'PROFILE',
-      profileMeta: 'PERSONAL BENCH · 2027',
+      navIntro: 'Intro',
+      navAbout: 'About',
+      ownerBtn: 'Sign in',
+      ownerActive: 'Owner',
       addAge: '+ Add age',
-      editProfile: 'Edit profile',
-      addTelegram: '+ Add Telegram',
-      stackLabel: 'STACK & RUNTIME',
-      telemetryTitle: 'Sora Cloud 24/7',
-      workerOnline: 'Online',
-      pingBtn: 'Ping Worker',
-      openPwa: 'Open /app',
-      kickerProjects: 'PROJECTS',
-      projectsMeta: 'FLAGSHIP · V3.5.0',
-      heroBadge: 'DESKTOP & CLOUD · v3.5.0',
-      heroSub: 'Personalized Study & Schedule App',
-      heroDesc: 'Plan UIT classes, sync 24/7 with Sora & Ayaka, solve KaTeX exercises offline, and watch live 3-line lyrics over your own animated backdrop — all inside a 4.5 MB Rust desktop app.',
-      downloadBtn: 'Download Now',
-      openMobileBtn: 'Open Mobile PWA',
-      kickerSystems: 'CO-BUILT SYSTEMS',
-      systemsMeta: 'DESKTOP · MOBILE · CLOUD',
-      systemsHeading: 'Built to stay fast and out of the way',
-      feat1Title: 'Tauri v2 Desktop & Lyrics Stage',
-      feat1Desc: 'Rust core, UIT .ics timetable, 3-tier offline KaTeX exercise bank, native WinRT Spotify volume & 3-line C-pop/V-pop synced lyrics.',
-      feat2Title: 'Ayaka Mobile PWA & HD Upscaler',
-      feat2Desc: 'Installable Obsidian Tech Android PWA with Cloud 24/7 UltraMix & Nature 2x/4x upscaler, live 60 FPS blend & VAPID Web Push.',
-      feat3Title: 'Sora Cloud Bot & Vision OCR',
-      feat3Desc: 'End-to-end AES-GCM D1 sync, multi-item camera OCR for exam schedules & homework, plus isolated 7-day AI persona memories.',
-      kickerGames: 'GAME ARCHIVE',
-      gamesMeta: 'LIVE RANKING & MEMORIES',
-      gamesHeading: 'Beyond the calendar',
-      gamesSub: 'Auto-synced osu! stats & top PP plays alongside AI-sorted game memories and profile screenshots.',
-      postMemoryBtn: 'Post memory',
+      addDiscord: '+ Discord',
+      addTelegram: '+ Telegram',
+      editProfile: 'Edit intro',
+      veloKind: 'Desktop & Cloud Ecosystem · Tauri v2 + Rust',
+      veloDesc: 'Personalized study planner, native Spotify lyrics stage, offline KaTeX exercise bank, and 24/7 cloud assistant synced between Windows and Android.',
+      downloadBtn: 'Download .exe',
+      mobilePwaBtn: 'Mobile PWA',
+      specHeading: 'In every build',
+      spec1Title: '4.5 MB Rust Core',
+      spec1Desc: 'Native Tauri v2 installer, tray mode, signed auto-updater, and zero bloat.',
+      spec2Title: 'Sora Cloud 24/7',
+      spec2Desc: 'Encrypted AES-GCM D1 sync, exam OCR, and 30-min reminders while PC is off.',
+      spec3Title: 'Ayaka Mobile PWA',
+      spec3Desc: 'Obsidian Tech Android web app with VAPID Web Push and separate 7-day memory.',
+      spec4Title: 'ZeroGPU Upscaler',
+      spec4Desc: 'Cloud 2x/4x UltraMix & Nature enhancement with live 60 FPS before/after blend.',
+      gamesHeading: 'About me · Games',
+      gamesSub: 'Live osu! ranking alongside Arena of Valor profiles and AI-sorted screenshots.',
+      postMemoryBtn: '+ Post memory',
       refreshBtn: 'Refresh',
-      statRank: 'GLOBAL RANK',
-      statPp: 'PERFORMANCE',
-      statAcc: 'ACCURACY',
-      statPlays: 'PLAY COUNT',
-      statLevel: 'LEVEL',
+      aovTag2: 'Profiles & Highlights',
+      aovSub: 'AI-sorted memories',
+      viewGalleryBtn: 'View gallery',
       topPlaysLabel: 'TOP PP PLAYS',
-      memoriesHeading: 'Game memories & profiles',
+      memoriesHeading: 'GAME MEMORIES & PROFILES',
       allGames: 'All',
       ownerModalTitle: 'Owner Mode',
-      ownerModalNote: 'Enter your VeloDesk Cloud Sync Key to edit your profile, refresh live osu! stats, and upload game memories with AI auto-detection.',
+      ownerModalNote: 'Enter your VeloDesk Cloud Sync Key to edit your profile, add Discord/Telegram, refresh live osu! stats, and upload game memories with AI auto-detection.',
       unlockBtn: 'Unlock Owner Mode',
-      ownerActiveNote: 'Owner Mode is active on this browser. You can edit profile fields, upload screenshots, and delete memories right here.',
+      ownerActiveNote: 'Owner Mode is active on this browser. Edit your intro, upload screenshots, or lock when done.',
       lockBtn: 'Lock Owner Mode',
       pickShotLabel: 'Choose a game screenshot',
       pickShotHint: 'AI detects the game automatically & compresses to crisp WebP',
@@ -63,57 +49,48 @@
       emptyOwner: 'Upload your first screenshot — AI will detect the game automatically.',
       detecting: 'AI is detecting the game...',
       detectedPrefix: 'Detected:',
+      copiedDiscord: 'Copied Discord:',
+      footerTag: 'Built with Rust, Tauri v2 & Cloudflare Workers. Hosting VeloDesk, Ayaka PWA, and Sora 24/7.',
+      footerCol1: 'Site',
+      footerCol2: 'Apps',
+      footerCol3: 'Social',
     },
     vi: {
-      navProfile: 'Hồ sơ',
-      navProjects: 'Dự án',
-      navGames: 'Game',
+      navIntro: 'Giới thiệu',
+      navAbout: 'About me',
       ownerBtn: 'Chủ nhà',
       ownerActive: 'Chủ nhà ✓',
-      kickerProfile: 'HỒ SƠ',
-      profileMeta: 'TRANG CÁ NHÂN · 2027',
       addAge: '+ Thêm tuổi',
-      editProfile: 'Sửa hồ sơ',
-      addTelegram: '+ Thêm Telegram',
-      stackLabel: 'CÔNG NGHỆ & HẠ TẦNG',
-      telemetryTitle: 'Sora Cloud 24/7',
-      workerOnline: 'Hoạt động',
-      pingBtn: 'Kiểm tra kết nối',
-      openPwa: 'Mở /app',
-      kickerProjects: 'DỰ ÁN',
-      projectsMeta: 'NỔI BẬT · V3.5.0',
-      heroBadge: 'DESKTOP & CLOUD · v3.5.0',
-      heroSub: 'Ứng dụng lịch học & không gian cá nhân',
-      heroDesc: 'Quản lý lịch UIT, đồng bộ 24/7 cùng Sora & Ayaka, kho bài tập KaTeX offline và màn hình lời bài hát 3 dòng trên nền động tự chọn — gọn nhẹ 4.5 MB bằng Rust.',
-      downloadBtn: 'Tải về ngay',
-      openMobileBtn: 'Mở bản Mobile PWA',
-      kickerSystems: 'HỆ SINH THÁI ĐÃ XÂY',
-      systemsMeta: 'DESKTOP · MOBILE · CLOUD',
-      systemsHeading: 'Thiết kế gọn, nhanh và không gây vướng mắt',
-      feat1Title: 'VeloDesk Desktop & Lyrics Stage',
-      feat1Desc: 'Lõi Rust Tauri v2, nhập lịch UIT .ics, kho bài tập KaTeX 3 tầng offline, chỉnh âm lượng Spotify gốc & đồng bộ lyrics tiếng Trung/Việt.',
-      feat2Title: 'Ayaka Mobile PWA & Làm nét HD',
-      feat2Desc: 'App Android cài màn hình chính tông Obsidian Tech, làm nét ảnh Cloud GPU UltraMix & Nature 2x/4x và thông báo nền Web Push.',
-      feat3Title: 'Sora Cloud Bot & Quét ảnh OCR',
-      feat3Desc: 'Đồng bộ mã hóa AES-GCM trên D1, quét ảnh lịch thi/bài tập sửa từng mục và mạch nhớ AI 7 ngày tách riêng cho PC và điện thoại.',
-      kickerGames: 'KỆ GAME & KỶ NIỆM',
-      gamesMeta: 'RANK LIVE & ẢNH PROFILE',
-      gamesHeading: 'Ngoài giờ học & code',
-      gamesSub: 'Tự động kéo rank & top play osu!, đồng thời lưu ảnh profile & khoảnh khắc game do AI tự nhận diện.',
-      postMemoryBtn: 'Đăng kỷ niệm',
+      addDiscord: '+ Discord',
+      addTelegram: '+ Telegram',
+      editProfile: 'Sửa giới thiệu',
+      veloKind: 'Hệ sinh thái Desktop & Cloud · Tauri v2 + Rust',
+      veloDesc: 'Ứng dụng lịch học cá nhân, màn hình lyrics Spotify nền động, kho bài tập KaTeX offline và trợ lý 24/7 đồng bộ giữa Windows & Android.',
+      downloadBtn: 'Tải về .exe',
+      mobilePwaBtn: 'Bản Mobile PWA',
+      specHeading: 'Có sẵn trong từng bản dựng',
+      spec1Title: 'Lõi Rust 4.5 MB',
+      spec1Desc: 'Bộ cài Tauri v2 gốc, khay hệ thống, tự cập nhật ký số và cực kỳ nhẹ RAM.',
+      spec2Title: 'Sora Cloud 24/7',
+      spec2Desc: 'Đồng bộ mã hóa AES-GCM trên D1, quét ảnh lịch thi & nhắc lịch khi tắt PC.',
+      spec3Title: 'Ayaka Mobile PWA',
+      spec3Desc: 'Web app Android tông Obsidian Tech kèm thông báo nền Web Push và mạch nhớ riêng.',
+      spec4Title: 'ZeroGPU Upscaler',
+      spec4Desc: 'Làm nét ảnh Cloud 2x/4x UltraMix & Nature, kéo so sánh trực tiếp 60 FPS.',
+      gamesHeading: 'About me · Game',
+      gamesSub: 'Tự động cập nhật rank osu!, lưu ảnh profile Liên Quân và kỷ niệm game do AI tự phân loại.',
+      postMemoryBtn: '+ Đăng kỷ niệm',
       refreshBtn: 'Làm mới',
-      statRank: 'HẠNG TOÀN CẦU',
-      statPp: 'ĐIỂM PP',
-      statAcc: 'ĐỘ CHÍNH XÁC',
-      statPlays: 'LƯỢT CHƠI',
-      statLevel: 'CẤP ĐỘ',
+      aovTag2: 'Ảnh profile & Highlight',
+      aovSub: 'AI tự phân loại',
+      viewGalleryBtn: 'Xem ảnh',
       topPlaysLabel: 'TOP PP PLAYS',
-      memoriesHeading: 'Kỷ niệm & ảnh profile game',
+      memoriesHeading: 'KỶ NIỆM & ẢNH PROFILE GAME',
       allGames: 'Tất cả',
       ownerModalTitle: 'Chế độ Chủ nhà',
-      ownerModalNote: 'Nhập Cloud Sync Key của VeloDesk để sửa hồ sơ, làm mới rank osu! và đăng ảnh kỷ niệm game (AI tự nhận diện tên game).',
+      ownerModalNote: 'Nhập Cloud Sync Key của VeloDesk để sửa giới thiệu, thêm Discord/Telegram, làm mới osu! và đăng ảnh kỷ niệm game.',
       unlockBtn: 'Mở khóa Chủ nhà',
-      ownerActiveNote: 'Đang bật chế độ Chủ nhà trên trình duyệt này. Bạn có thể sửa hồ sơ, đăng ảnh và xóa kỷ niệm ngay tại đây.',
+      ownerActiveNote: 'Đang bật chế độ Chủ nhà trên trình duyệt này. Bạn có thể sửa hồ sơ, đăng ảnh và xóa kỷ niệm ngay.',
       lockBtn: 'Khóa lại',
       pickShotLabel: 'Chọn ảnh chụp màn hình game',
       pickShotHint: 'AI tự nhận diện game & nén gọn chuẩn WebP sắc nét',
@@ -122,6 +99,11 @@
       emptyOwner: 'Tải lên tấm ảnh đầu tiên — AI sẽ tự nhận diện tên game cho bạn.',
       detecting: 'AI đang nhận diện game...',
       detectedPrefix: 'Đã nhận diện:',
+      copiedDiscord: 'Đã sao chép Discord:',
+      footerTag: 'Xây bằng Rust, Tauri v2 & Cloudflare Workers. Vận hành VeloDesk, Ayaka PWA và Sora 24/7.',
+      footerCol1: 'Trang',
+      footerCol2: 'Ứng dụng',
+      footerCol3: 'Liên hệ',
     },
   };
 
@@ -135,9 +117,10 @@
       schoolEn: 'University of Information Technology (UIT — VNU-HCM)',
       schoolVi: 'ĐH Công nghệ Thông tin (UIT — ĐHQG-HCM)',
       age: '',
-      bioEn: 'CS student at UIT building lightweight desktop & cloud tools with Rust, Tauri, and Workers AI. Off hours on osu! and Arena of Valor.',
-      bioVi: 'Sinh viên UIT thích tự dựng ứng dụng desktop & hệ thống cloud gọn nhẹ bằng Rust, Tauri và Workers AI. Rảnh tay là cày osu! với Liên Quân.',
+      bioEn: 'CS student building lightweight desktop & cloud tools with Rust, Tauri, and Workers AI. Off hours on osu! and Arena of Valor.',
+      bioVi: 'Sinh viên UIT thích tự dựng ứng dụng desktop & cloud gọn nhẹ bằng Rust, Tauri và Workers AI. Rảnh tay là cày osu! với Liên Quân.',
       githubUrl: 'https://github.com/Sora-techOS',
+      discord: '',
       telegramUrl: '',
       osuUserId: '30514999',
       aovIgn: 'tuilaKiet.',
@@ -157,7 +140,7 @@
     return (I18N[State.lang] && I18N[State.lang][key]) || I18N.en[key] || key;
   }
 
-  function showToast(msg, ms = 2800) {
+  function showToast(msg, ms = 2600) {
     const el = $('toast');
     if (!el || !msg) return;
     el.textContent = msg;
@@ -182,11 +165,8 @@
     if (btn) btn.textContent = State.lang.toUpperCase();
     document.querySelectorAll('[data-i18n]').forEach((el) => {
       const key = el.getAttribute('data-i18n');
-      if (key === 'ownerBtn') {
-        el.textContent = State.isOwner ? t('ownerActive') : t('ownerBtn');
-      } else {
-        el.textContent = t(key);
-      }
+      if (key === 'ownerBtn') el.textContent = State.isOwner ? t('ownerActive') : t('ownerBtn');
+      else el.textContent = t(key);
     });
     renderProfile();
     renderGameTabs();
@@ -197,10 +177,8 @@
     document.querySelectorAll('.owner-only').forEach((el) => {
       el.hidden = !State.isOwner;
     });
-    const ownerBtn = $('btn-owner-toggle');
-    const ownerLabel = $('owner-btn-label');
-    if (ownerBtn) ownerBtn.classList.toggle('is-owner', State.isOwner);
-    if (ownerLabel) ownerLabel.textContent = State.isOwner ? t('ownerActive') : t('ownerBtn');
+    const label = $('owner-btn-label');
+    if (label) label.textContent = State.isOwner ? t('ownerActive') : t('ownerBtn');
     const locked = $('owner-locked-view');
     const unlocked = $('owner-unlocked-view');
     if (locked) locked.hidden = State.isOwner;
@@ -231,63 +209,84 @@
       if (ageHint) ageHint.hidden = !State.isOwner;
     }
 
-    const gh = $('link-github');
-    const navGh = $('nav-github-link');
-    if (p.githubUrl) {
-      gh.href = p.githubUrl;
-      gh.hidden = false;
-      if (navGh) navGh.href = p.githubUrl;
+    // Discord (URL or copyable handle)
+    const dc = $('link-discord');
+    const dcLbl = $('discord-label');
+    const dcHint = $('btn-discord-hint');
+    if (p.discord) {
+      const isUrl = /^https:\/\//i.test(p.discord);
+      dc.href = isUrl ? p.discord : '#discord';
+      dc.dataset.mode = isUrl ? 'url' : 'copy';
+      dc.dataset.val = p.discord;
+      if (isUrl) dc.setAttribute('target', '_blank');
+      else dc.removeAttribute('target');
+      if (dcLbl) dcLbl.textContent = isUrl ? 'Discord' : p.discord;
+      dc.hidden = false;
+      if (dcHint) dcHint.hidden = true;
     } else {
-      gh.hidden = true;
+      dc.hidden = true;
+      if (dcHint) dcHint.hidden = !State.isOwner;
     }
 
+    // Telegram
     const tg = $('link-telegram');
+    const fTg = $('footer-telegram');
     const tgHint = $('btn-telegram-hint');
     if (p.telegramUrl) {
       tg.href = p.telegramUrl;
       tg.hidden = false;
+      if (fTg) { fTg.href = p.telegramUrl; fTg.hidden = false; }
       if (tgHint) tgHint.hidden = true;
     } else {
       tg.hidden = true;
+      if (fTg) fTg.hidden = true;
       if (tgHint) tgHint.hidden = !State.isOwner;
     }
 
+    // GitHub & osu!
+    const gh = $('link-github');
+    const fGh = $('footer-github');
+    if (p.githubUrl) {
+      gh.href = p.githubUrl;
+      gh.hidden = false;
+      if (fGh) fGh.href = p.githubUrl;
+    } else {
+      gh.hidden = true;
+    }
+
     const osuId = p.osuUserId || '30514999';
-    $('link-osu').href = `https://osu.ppy.sh/users/${encodeURIComponent(osuId)}`;
-    $('osu-profile-link').href = `https://osu.ppy.sh/users/${encodeURIComponent(osuId)}`;
+    const osuUrl = `https://osu.ppy.sh/users/${encodeURIComponent(osuId)}`;
+    $('link-osu').href = osuUrl;
+    $('osu-profile-link').href = osuUrl;
+    const fOsu = $('footer-osu');
+    if (fOsu) fOsu.href = osuUrl;
 
     const aovChip = $('aov-ign-chip');
-    if (aovChip) {
-      if (p.aovIgn) {
-        aovChip.textContent = `Liên Quân · ${p.aovIgn}`;
-        aovChip.hidden = false;
-      } else {
-        aovChip.hidden = true;
-      }
-    }
+    if (aovChip) aovChip.textContent = p.aovIgn ? `IGN · ${p.aovIgn}` : 'Arena of Valor';
   }
 
   function renderOsu() {
     const o = State.osu;
     if (!o) return;
     $('osu-username').textContent = o.username || 'elainababe';
-    if (o.avatarUrl) $('osu-avatar').src = o.avatarUrl;
     if (o.profileUrl) $('osu-profile-link').href = o.profileUrl;
     $('osu-stat-rank').textContent = o.globalRank ? `#${fmtNum(o.globalRank)}` : '—';
     $('osu-stat-pp').textContent = o.pp ? `${fmtNum(o.pp)}pp` : '—';
     $('osu-stat-acc').textContent = o.accuracy ? `${Number(o.accuracy).toFixed(2)}%` : '—';
-    $('osu-stat-plays').textContent = o.playcount ? fmtNum(o.playcount) : '—';
-    $('osu-stat-level').textContent = o.level ? Number(o.level).toFixed(2) : '—';
-    $('osu-stat-grades').textContent = `${Number(o.countSS) || 0} / ${Number(o.countS) || 0} / ${Number(o.countA) || 0}`;
-
+    $('osu-stat-plays').textContent = o.playcount ? `${fmtNum(o.playcount)} plays` : '—';
+    $('osu-stat-level').textContent = o.level ? `Lv ${Number(o.level).toFixed(2)}` : '—';
+    $('osu-stat-grades').textContent = `${Number(o.countSS) || 0} SS · ${Number(o.countS) || 0} S · ${Number(o.countA) || 0} A`;
     if (o.fetchedAt) {
-      const prefix = State.lang === 'vi' ? 'Đồng bộ' : 'Synced';
-      $('osu-updated').textContent = `${prefix} · ${fmtDateShort(o.fetchedAt)}`;
+      const prefix = State.lang === 'vi' ? 'Cập nhật' : 'Synced';
+      $('osu-updated').textContent = `${prefix} ${fmtDateShort(o.fetchedAt)}`;
     }
 
     const grid = $('osu-top-plays');
     grid.textContent = '';
     const plays = Array.isArray(o.topPlays) ? o.topPlays : [];
+    const cnt = $('osu-plays-count');
+    if (cnt) cnt.textContent = `${Math.min(6, plays.length)} scores`;
+
     for (const play of plays.slice(0, 6)) {
       const card = document.createElement('a');
       card.className = 'play-card';
@@ -360,10 +359,7 @@
     }
     const base = ['osu!', 'Liên Quân Mobile'];
     const extras = [...counts.keys()].filter((k) => !base.includes(k)).sort();
-    return [...base, ...extras].map((name) => ({
-      name,
-      count: counts.get(name) || 0,
-    }));
+    return [...base, ...extras].map((name) => ({ name, count: counts.get(name) || 0 }));
   }
 
   function renderGameTabs() {
@@ -371,6 +367,9 @@
     if (!bar) return;
     bar.textContent = '';
     const buckets = getGameBuckets();
+    const aovCount = State.memories.filter((m) => String(m.game || '').trim() === 'Liên Quân Mobile').length;
+    const aovPill = $('aov-mem-count-pill');
+    if (aovPill) aovPill.textContent = `${aovCount} screenshots`;
 
     const makeTab = (id, label, count) => {
       const btn = document.createElement('button');
@@ -378,12 +377,10 @@
       btn.className = `filter-tab${State.activeGameFilter === id ? ' active' : ''}`;
       btn.setAttribute('role', 'tab');
       btn.textContent = label;
-      if (typeof count === 'number') {
-        const sp = document.createElement('span');
-        sp.className = 'f-count';
-        sp.textContent = String(count);
-        btn.appendChild(sp);
-      }
+      const sp = document.createElement('span');
+      sp.className = 'f-count';
+      sp.textContent = String(count);
+      btn.appendChild(sp);
       btn.addEventListener('click', () => {
         State.activeGameFilter = id;
         renderGameTabs();
@@ -410,18 +407,9 @@
       : State.memories.filter((m) => String(m.game || '').trim() === filter);
 
     const heading = $('memories-heading');
-    if (heading) {
-      heading.textContent = filter === '__all__' ? t('memoriesHeading') : `${filter}`;
-    }
+    if (heading) heading.textContent = filter === '__all__' ? t('memoriesHeading') : filter.toUpperCase();
     const countEl = $('memories-count');
-    if (countEl) {
-      countEl.textContent = State.lang === 'vi' ? `${items.length} mục` : `${items.length} items`;
-    }
-
-    const aovChip = $('aov-ign-chip');
-    if (aovChip && State.profile.aovIgn) {
-      aovChip.hidden = !(filter === '__all__' || filter === 'Liên Quân Mobile');
-    }
+    if (countEl) countEl.textContent = State.lang === 'vi' ? `${items.length} mục` : `${items.length} items`;
 
     const grid = $('memories-grid');
     if (!grid) return;
@@ -441,8 +429,8 @@
       if (State.isOwner) {
         const addBtn = document.createElement('button');
         addBtn.type = 'button';
-        addBtn.className = 'btn-lime btn-xs';
-        addBtn.textContent = `+ ${t('postMemoryBtn')}`;
+        addBtn.className = 'r2-btn r2-btn-sm r2-btn-primary';
+        addBtn.textContent = t('postMemoryBtn');
         addBtn.addEventListener('click', () => openMemoryModal(null, filter !== '__all__' ? filter : 'Liên Quân Mobile'));
         empty.appendChild(addBtn);
       }
@@ -493,15 +481,8 @@
     }
   }
 
-  function openModal(id) {
-    const el = $(id);
-    if (el) el.hidden = false;
-  }
-
-  function closeModal(id) {
-    const el = $(id);
-    if (el) el.hidden = true;
-  }
+  function openModal(id) { const el = $(id); if (el) el.hidden = false; }
+  function closeModal(id) { const el = $(id); if (el) el.hidden = true; }
 
   function openLightbox(item) {
     State.activeLightboxItem = item;
@@ -510,27 +491,12 @@
     $('lb-img').src = item.imageData;
     $('lb-img').alt = item.title || '';
     const bd = $('lb-badge');
-    if (item.badge) {
-      bd.textContent = item.badge;
-      bd.hidden = false;
-    } else {
-      bd.hidden = true;
-    }
+    if (item.badge) { bd.textContent = item.badge; bd.hidden = false; } else bd.hidden = true;
     $('lb-date').textContent = fmtDateShort(item.createdAt);
     const cap = $('lb-caption');
-    if (item.caption) {
-      cap.textContent = item.caption;
-      cap.hidden = false;
-    } else {
-      cap.hidden = true;
-    }
+    if (item.caption) { cap.textContent = item.caption; cap.hidden = false; } else cap.hidden = true;
     const lnk = $('lb-link');
-    if (item.linkUrl) {
-      lnk.href = item.linkUrl;
-      lnk.hidden = false;
-    } else {
-      lnk.hidden = true;
-    }
+    if (item.linkUrl) { lnk.href = item.linkUrl; lnk.hidden = false; } else lnk.hidden = true;
     $('lb-edit-btn').hidden = !State.isOwner;
     $('lb-delete-btn').hidden = !State.isOwner;
     openModal('lightbox-modal');
@@ -542,8 +508,9 @@
     $('pf-age').value = p.age || '';
     $('pf-school-en').value = p.schoolEn || '';
     $('pf-school-vi').value = p.schoolVi || '';
-    $('pf-github').value = p.githubUrl || '';
+    $('pf-discord').value = p.discord || '';
     $('pf-telegram').value = p.telegramUrl || '';
+    $('pf-github').value = p.githubUrl || '';
     $('pf-osu').value = p.osuUserId || '30514999';
     $('pf-aov').value = p.aovIgn || '';
     $('pf-bio-en').value = p.bioEn || '';
@@ -599,15 +566,10 @@
           const canvas = document.createElement('canvas');
           canvas.width = w;
           canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, h);
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
           let out = canvas.toDataURL('image/webp', 0.85);
-          if (!out.startsWith('data:image/webp')) {
-            out = canvas.toDataURL('image/jpeg', 0.85);
-          }
-          if (out.length > 1250000) {
-            out = canvas.toDataURL('image/jpeg', 0.72);
-          }
+          if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', 0.85);
+          if (out.length > 1250000) out = canvas.toDataURL('image/jpeg', 0.72);
           resolve(out);
         };
         img.src = reader.result;
@@ -663,8 +625,7 @@
 
   async function loadOsu(forceRefresh = false) {
     try {
-      const url = forceRefresh ? '/api/public/osu?refresh=1' : '/api/public/osu';
-      const data = await apiJson(url);
+      const data = await apiJson(forceRefresh ? '/api/public/osu?refresh=1' : '/api/public/osu');
       if (data.osu) {
         State.osu = data.osu;
         renderOsu();
@@ -673,11 +634,98 @@
     } catch (_e) {}
   }
 
+  /* Ambient osu!-inspired geometric canvas (circles, triangles, diamonds, crosses) */
+  function startBackdropShapes() {
+    const canvas = $('bg-shapes');
+    if (!canvas || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let w = 0;
+    let h = 0;
+    const resize = () => {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener('resize', resize, { passive: true });
+
+    const palette = ['rgba(164,141,255,', 'rgba(255,102,171,', 'rgba(242,162,58,', 'rgba(255,255,255,'];
+    const kinds = ['circle', 'triangle', 'diamond', 'cross'];
+    const shapes = Array.from({ length: 18 }, (_, i) => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      vx: (Math.random() - 0.5) * 0.22,
+      vy: (Math.random() - 0.5) * 0.18 - 0.04,
+      r: 10 + Math.random() * 24,
+      rot: Math.random() * Math.PI * 2,
+      vr: (Math.random() - 0.5) * 0.004,
+      alpha: 0.05 + Math.random() * 0.06,
+      color: palette[i % palette.length],
+      kind: kinds[i % kinds.length],
+    }));
+
+    let rafId = 0;
+    const frame = () => {
+      ctx.clearRect(0, 0, w, h);
+      for (const s of shapes) {
+        s.x += s.vx;
+        s.y += s.vy;
+        s.rot += s.vr;
+        if (s.x < -60) s.x = w + 60;
+        if (s.x > w + 60) s.x = -60;
+        if (s.y < -60) s.y = h + 60;
+        if (s.y > h + 60) s.y = -60;
+
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(s.rot);
+        ctx.strokeStyle = `${s.color}${s.alpha.toFixed(3)})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        if (s.kind === 'circle') {
+          ctx.arc(0, 0, s.r, 0, Math.PI * 2);
+        } else if (s.kind === 'triangle') {
+          for (let k = 0; k < 3; k += 1) {
+            const a = (k * Math.PI * 2) / 3 - Math.PI / 2;
+            const px = Math.cos(a) * s.r;
+            const py = Math.sin(a) * s.r;
+            if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+        } else if (s.kind === 'diamond') {
+          ctx.moveTo(0, -s.r);
+          ctx.lineTo(s.r * 0.85, 0);
+          ctx.lineTo(0, s.r);
+          ctx.lineTo(-s.r * 0.85, 0);
+          ctx.closePath();
+        } else {
+          ctx.moveTo(-s.r * 0.5, 0); ctx.lineTo(s.r * 0.5, 0);
+          ctx.moveTo(0, -s.r * 0.5); ctx.lineTo(0, s.r * 0.5);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (!document.hidden) rafId = requestAnimationFrame(frame);
+    };
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { cancelAnimationFrame(rafId); rafId = 0; }
+      else if (!rafId) rafId = requestAnimationFrame(frame);
+    });
+    rafId = requestAnimationFrame(frame);
+  }
+
   function setupScrollEffects() {
     const root = document.documentElement;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const bar = $('scroll-progress');
-    const links = [...document.querySelectorAll('.nav-links a[href^="#"]')];
+    const header = $('site-header');
+    const links = [...document.querySelectorAll('.r2-nav a[href^="#"]')];
     const secs = links.map((a) => document.querySelector(a.getAttribute('href'))).filter(Boolean);
 
     if (!reduced && 'IntersectionObserver' in window) {
@@ -692,19 +740,19 @@
       document.querySelectorAll('[data-reveal]').forEach((el) => obs.observe(el));
     }
 
+    let lastY = window.scrollY || 0;
     let rafPending = false;
     const tick = () => {
       rafPending = false;
-      const top = window.scrollY || document.documentElement.scrollTop || 0;
+      const y = window.scrollY || document.documentElement.scrollTop || 0;
       const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      if (bar) bar.style.transform = `scaleX(${Math.min(1, Math.max(0, top / max)).toFixed(4)})`;
-      if (!reduced) root.style.setProperty('--hero-shift', `${Math.min(44, top * 0.08).toFixed(1)}px`);
+      if (bar) bar.style.transform = `scaleX(${Math.min(1, Math.max(0, y / max)).toFixed(4)})`;
+      if (header) header.classList.toggle('is-hidden', y > 120 && y > lastY + 4);
+      lastY = y;
       if (secs.length) {
         let cur = secs[0].id;
         const cut = window.innerHeight * 0.35;
-        for (const s of secs) {
-          if (s.getBoundingClientRect().top <= cut) cur = s.id;
-        }
+        for (const s of secs) if (s.getBoundingClientRect().top <= cut) cur = s.id;
         links.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === `#${cur}`));
       }
     };
@@ -714,6 +762,15 @@
       requestAnimationFrame(tick);
     }, { passive: true });
     tick();
+
+    if (!reduced) {
+      window.addEventListener('pointermove', (e) => {
+        const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+        const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+        root.style.setProperty('--mx', `${(-nx * 18).toFixed(1)}px`);
+        root.style.setProperty('--my', `${(-ny * 12).toFixed(1)}px`);
+      }, { passive: true });
+    }
   }
 
   function bindEvents() {
@@ -723,17 +780,38 @@
       applyLanguage();
     });
 
+    $('link-discord').addEventListener('click', async (e) => {
+      const el = $('link-discord');
+      if (el.dataset.mode === 'copy' && el.dataset.val) {
+        e.preventDefault();
+        try {
+          await navigator.clipboard.writeText(el.dataset.val);
+          showToast(`${t('copiedDiscord')} ${el.dataset.val}`);
+        } catch {
+          showToast(el.dataset.val);
+        }
+      }
+    });
+
+    $('btn-filter-aov').addEventListener('click', () => {
+      const aovCount = State.memories.filter((m) => String(m.game || '').trim() === 'Liên Quân Mobile').length;
+      if (!aovCount && State.isOwner) {
+        openMemoryModal(null, 'Liên Quân Mobile');
+        return;
+      }
+      State.activeGameFilter = 'Liên Quân Mobile';
+      renderGameTabs();
+      renderMemories();
+      const target = $('memories-panel');
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+
     $('btn-owner-toggle').addEventListener('click', () => openModal('owner-modal'));
-    $('owner-open-profile-btn').addEventListener('click', () => {
-      closeModal('owner-modal');
-      openProfileModal();
-    });
-    $('owner-open-memory-btn').addEventListener('click', () => {
-      closeModal('owner-modal');
-      openMemoryModal();
-    });
+    $('owner-open-profile-btn').addEventListener('click', () => { closeModal('owner-modal'); openProfileModal(); });
+    $('owner-open-memory-btn').addEventListener('click', () => { closeModal('owner-modal'); openMemoryModal(); });
     $('btn-edit-profile').addEventListener('click', openProfileModal);
     $('btn-age-hint').addEventListener('click', openProfileModal);
+    $('btn-discord-hint').addEventListener('click', openProfileModal);
     $('btn-telegram-hint').addEventListener('click', openProfileModal);
     $('btn-add-memory').addEventListener('click', () => openMemoryModal(null, State.activeGameFilter !== '__all__' ? State.activeGameFilter : 'Liên Quân Mobile'));
 
@@ -777,8 +855,9 @@
             age: $('pf-age').value.trim(),
             schoolEn: $('pf-school-en').value.trim(),
             schoolVi: $('pf-school-vi').value.trim(),
-            githubUrl: $('pf-github').value.trim(),
+            discord: $('pf-discord').value.trim(),
             telegramUrl: $('pf-telegram').value.trim(),
+            githubUrl: $('pf-github').value.trim(),
             osuUserId: $('pf-osu').value.trim(),
             aovIgn: $('pf-aov').value.trim(),
             bioEn: $('pf-bio-en').value.trim(),
@@ -788,7 +867,7 @@
         if (res.profile) State.profile = res.profile;
         renderProfile();
         closeModal('profile-modal');
-        showToast(State.lang === 'vi' ? 'Đã cập nhật hồ sơ.' : 'Profile saved.');
+        showToast(State.lang === 'vi' ? 'Đã lưu giới thiệu.' : 'Intro saved.');
         loadOsu(true);
       } catch (err) {
         errEl.textContent = err.message || 'Could not save profile.';
@@ -823,13 +902,9 @@
             $('mem-game').value = det.game;
             st.textContent = `${t('detectedPrefix')} ${det.game}`;
           }
-          if (!$('mem-title').value.trim() && det.suggestedTitle) {
-            $('mem-title').value = det.suggestedTitle;
-          }
-          if (!$('mem-badge').value.trim() && det.suggestedBadge) {
-            $('mem-badge').value = det.suggestedBadge;
-          }
-        } catch (_detErr) {
+          if (!$('mem-title').value.trim() && det.suggestedTitle) $('mem-title').value = det.suggestedTitle;
+          if (!$('mem-badge').value.trim() && det.suggestedBadge) $('mem-badge').value = det.suggestedBadge;
+        } catch {
           st.hidden = true;
         }
       } catch (err) {
@@ -839,9 +914,7 @@
     });
 
     document.querySelectorAll('#mem-game-chips .mini-chip').forEach((chip) => {
-      chip.addEventListener('click', () => {
-        $('mem-game').value = chip.dataset.game || '';
-      });
+      chip.addEventListener('click', () => { $('mem-game').value = chip.dataset.game || ''; });
     });
 
     $('memory-form').addEventListener('submit', async (e) => {
@@ -933,14 +1006,10 @@
       btn.addEventListener('click', () => closeModal(btn.dataset.close));
     });
     document.querySelectorAll('.modal-overlay').forEach((overlay) => {
-      overlay.addEventListener('click', (e) => {
-        if (e.target === overlay) overlay.hidden = true;
-      });
+      overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.hidden = true; });
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        document.querySelectorAll('.modal-overlay').forEach((el) => { el.hidden = true; });
-      }
+      if (e.key === 'Escape') document.querySelectorAll('.modal-overlay').forEach((el) => { el.hidden = true; });
     });
   }
 
@@ -955,6 +1024,7 @@
     applyLanguage();
     applyOwnerUi();
     bindEvents();
+    startBackdropShapes();
     setupScrollEffects();
     loadPortfolio();
     loadOsu(false);

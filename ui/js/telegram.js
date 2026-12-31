@@ -148,6 +148,20 @@ const TelegramModule = {
     document.getElementById('telegram-modal-overlay').classList.remove('open');
   },
 
+  async copySavedCloudKey() {
+    try {
+      const secret = await this.cloudSyncSecret();
+      if (!secret) {
+        if (typeof showToast === 'function') showToast('⚠️', 'Chưa có khóa', 'Chưa tìm thấy Cloud Sync Key trong Windows Credential Manager.', 'warn');
+        return;
+      }
+      await navigator.clipboard.writeText(secret);
+      if (typeof showToast === 'function') showToast('📋', 'Đã sao chép khóa', 'Đã copy Cloud Sync Key vào Clipboard — bấm Ctrl+V trên web.', 'success');
+    } catch (error) {
+      if (typeof showToast === 'function') showToast('⚠️', 'Không copy được', error.message || 'Không đọc được kho khóa Windows.', 'warn');
+    }
+  },
+
   cloudSnapshot() {
     let tombstones = [];
     try {
