@@ -1,7 +1,7 @@
 
 # VeloDesk
 
-**VeloDesk v3.4.0 — Minimal Monochrome Glass, Coverless HUD, Native Volume & C-pop/V-pop Synced Lyrics** is an ultra-lightweight desktop study companion built with Tauri v2 & Rust featuring a native Windows WinRT SMTC Spotify & Core Audio volume stage, liquid 3-line LRCLIB synced lyrics (with Vietnamese/Chinese normalization, MV-duration rejection, and per-song offset memory), and custom IndexedDB `.mp4`/`.webm`/`.gif`/image backgrounds — paired with an installable Android Mobile PWA (`/app`) hosted on Cloudflare Workers sharing encrypted AES-GCM data (`events`, `tasks`, `subjects`, `notes`, and the **3-Tier Offline KaTeX Exercise Bank**).
+**VeloDesk v3.5.0 — Minimal Monochrome Glass, Coverless HUD, Native Volume, C-pop/V-pop Synced Lyrics & Mobile Obsidian PWA** is an ultra-lightweight desktop study companion built with Tauri v2 & Rust featuring a native Windows WinRT SMTC Spotify & Core Audio volume stage, liquid 3-line LRCLIB synced lyrics (with Vietnamese/Chinese normalization, MV-duration rejection, and per-song offset memory), and custom IndexedDB `.mp4`/`.webm`/`.gif`/image backgrounds — paired with an installable Android Mobile PWA (`/app`) hosted on Cloudflare Workers sharing encrypted AES-GCM data (`events`, `tasks`, `subjects`, `notes`, and the **3-Tier Offline KaTeX Exercise Bank**).
 
 ## Features
 
@@ -16,7 +16,7 @@
 - Organize courses, notes, and study links in the Subject Locker.
 - Manage a **3-Tier Offline KaTeX Exercise Bank** (`Subject → Chapter → Exercise`) with live split-pane LaTeX preview, quick LaTeX snippet toolbar, collapsible solutions, mastery status (`Chưa làm` / `Đang ôn` / `Đã nắm`), difficulty stars, search/filter, 1-click saving from Quick Notes, and JSON backup/restore.
 - Get Windows reminders before class and at the configured study-time limit.
-- Use Mini-Mode, ambient sounds, and media controls while studying.
+- Use ambient sounds, Zen HUD, and native Spotify volume/media controls while studying.
 - Suggest available study slots based on your calendar.
 - Back up and restore app data as JSON.
 - Capture quick notes from the left sidebar or Telegram.
