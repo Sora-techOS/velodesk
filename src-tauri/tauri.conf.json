@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "VeloDesk",
-  "version": "3.2.1",
+  "version": "3.2.2",
   "identifier": "com.velodesk.app",
   "build": {
     "frontendDist": "../ui"
@@ -12,10 +12,10 @@
       {
         "label": "main",
         "title": "VeloDesk",
-        "width": 1360,
-        "height": 840,
-        "minWidth": 800,
-        "minHeight": 560,
+        "width": 1180,
+        "height": 700,
+        "minWidth": 780,
+        "minHeight": 520,
         "resizable": true,
         "fullscreen": false,
         "center": true

@@ -26,6 +26,20 @@ const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 static IS_QUITTING: AtomicBool = AtomicBool::new(false);
 
+const DEFAULT_WINDOW_WIDTH: f64 = 1180.0;
+const DEFAULT_WINDOW_HEIGHT: f64 = 700.0;
+const MIN_WINDOW_WIDTH: f64 = 780.0;
+const MIN_WINDOW_HEIGHT: f64 = 520.0;
+
+fn clamp_initial_window_size(work_w: f64, work_h: f64) -> (f64, f64) {
+    let max_w = (work_w - 32.0).max(MIN_WINDOW_WIDTH);
+    let max_h = (work_h - 48.0).max(MIN_WINDOW_HEIGHT);
+    (
+        DEFAULT_WINDOW_WIDTH.min(max_w).round(),
+        DEFAULT_WINDOW_HEIGHT.min(max_h).round(),
+    )
+}
+
 #[derive(Default)]
 struct MiniState {
     active: bool,
@@ -569,14 +583,20 @@ fn set_mini_mode(
         let _ = win.show();
     } else {
         let _ = win.set_always_on_top(false);
-        let _ = win.set_min_size(Some(Size::Logical(LogicalSize::new(800.0, 560.0))));
+        let _ = win.set_min_size(Some(Size::Logical(LogicalSize::new(
+            MIN_WINDOW_WIDTH,
+            MIN_WINDOW_HEIGHT,
+        ))));
         if let Some(sz) = ms.saved_size {
             let _ = win.set_size(Size::Physical(PhysicalSize::new(
-                sz.width.max(800),
-                sz.height.max(560),
+                sz.width.max(MIN_WINDOW_WIDTH as u32),
+                sz.height.max(MIN_WINDOW_HEIGHT as u32),
             )));
         } else {
-            let _ = win.set_size(Size::Logical(LogicalSize::new(1360.0, 840.0)));
+            let _ = win.set_size(Size::Logical(LogicalSize::new(
+                DEFAULT_WINDOW_WIDTH,
+                DEFAULT_WINDOW_HEIGHT,
+            )));
         }
         if let Some(pos) = ms.saved_pos {
             let _ = win.set_position(Position::Physical(pos));
@@ -905,6 +925,15 @@ pub fn run() {
             spawn_telegram_poller(app.handle().clone(), telegram_config);
 
             if let Some(win) = app.get_webview_window("main") {
+                if let Ok(Some(monitor)) = win.primary_monitor() {
+                    let scale = monitor.scale_factor().max(1.0);
+                    let wa = monitor.work_area();
+                    let work_w = wa.size.width as f64 / scale;
+                    let work_h = wa.size.height as f64 / scale;
+                    let (target_w, target_h) = clamp_initial_window_size(work_w, work_h);
+                    let _ = win.set_size(Size::Logical(LogicalSize::new(target_w, target_h)));
+                    let _ = win.center();
+                }
                 let _ = win.show();
                 let _ = win.set_focus();
             }
@@ -927,8 +956,8 @@ pub fn run() {
 #[cfg(test)]
 mod telegram_tests {
     use super::{
-        is_authorized_telegram_chat, is_valid_telegram_token, parse_telegram_command,
-        read_telegram_cloud_settings, remove_telegram_cloud_settings_file,
+        clamp_initial_window_size, is_authorized_telegram_chat, is_valid_telegram_token,
+        parse_telegram_command, read_telegram_cloud_settings, remove_telegram_cloud_settings_file,
         write_telegram_cloud_settings, TelegramCloudSettings,
     };
     use std::path::PathBuf;
@@ -1026,5 +1055,12 @@ mod telegram_tests {
             Some(("message".into(), "Sora, ghi chú giúp mình mua sữa".into()))
         );
         assert_eq!(parse_telegram_command("  "), None);
+    }
+
+    #[test]
+    fn clamps_initial_window_size_to_work_area() {
+        assert_eq!(clamp_initial_window_size(1536.0, 816.0), (1180.0, 700.0));
+        assert_eq!(clamp_initial_window_size(1280.0, 672.0), (1180.0, 624.0));
+        assert_eq!(clamp_initial_window_size(1024.0, 600.0), (992.0, 552.0));
     }
 }
