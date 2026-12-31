@@ -14,7 +14,9 @@
   const LYRICS_CACHE_KEY = 'ls_lyrics_cache_v1';
   const LYRICS_CACHE_LIMIT = 60;
   const DEFAULT_BG_IMAGE = './images/sora-tanabata.jpg';
-  const TICK_INTERVAL_MS = 100;
+  const TICK_INTERVAL_MS = 40;
+  const DEFAULT_LYRIC_LEAD_MS = 220;
+  const LYRIC_OFFSET_STORAGE_KEY = 'ls_music_lyric_offset_ms';
 
   const SVG_PLAY = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.713a.7.7 0 0 1 1.05-.607l10.89 6.288a.7.7 0 0 1 0 1.212L4.05 14.894A.7.7 0 0 1 3 14.288V1.713z"/></svg>';
   const SVG_PAUSE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.7 1a.7.7 0 0 0-.7.7v12.6a.7.7 0 0 0 .7.7h2.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7H2.7zm8 0a.7.7 0 0 0-.7.7v12.6a.7.7 0 0 0 .7.7h2.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7h-2.6z"/></svg>';
@@ -98,7 +100,19 @@
     }
 
     entries.sort((a, b) => a.timeMs - b.timeMs);
-    return entries;
+    const cleaned = [];
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (entry.text) {
+        cleaned.push(entry);
+        continue;
+      }
+      const next = entries[i + 1];
+      if (next && (next.timeMs - entry.timeMs) >= 8000) {
+        cleaned.push({ timeMs: entry.timeMs, text: '♪' });
+      }
+    }
+    return cleaned;
   }
 
   function findActiveLineIndex(lines, posMs) {
@@ -190,11 +204,14 @@
     bgObjectUrl: '',
     bgMimeType: '',
     bgFitMode: 'auto',
+    lyricOffsetMs: DEFAULT_LYRIC_LEAD_MS,
     mediaWidth: 0,
     mediaHeight: 0,
     activeTrackKey: '',
     activeLineIndex: -1,
     renderedTrackKey: '',
+    _lastTimeText: '',
+    _lastPctKey: '',
     lyricsStatus: 'idle', // idle | loading | synced | plain | instrumental | empty
     lyricsLines: [],
     plainText: '',
@@ -213,6 +230,7 @@
     },
     _lastRenderedThumb: null,
 
+    DEFAULT_LYRIC_LEAD_MS,
     parseLrc,
     findActiveLineIndex,
     cleanTrackForSearch,
@@ -220,15 +238,58 @@
     formatTime,
     resolveEffectiveBgFit,
 
+    readSavedLyricOffset() {
+      try {
+        const raw = localStorage.getItem(LYRIC_OFFSET_STORAGE_KEY);
+        if (raw !== null && raw !== '') {
+          const val = Number(raw);
+          if (Number.isFinite(val)) {
+            return Math.max(-3000, Math.min(3000, Math.round(val)));
+          }
+        }
+      } catch (e) {}
+      return DEFAULT_LYRIC_LEAD_MS;
+    },
+
+    updateOffsetLabel() {
+      const el = document.getElementById('music-offset-label');
+      if (!el) return;
+      const sec = (this.lyricOffsetMs / 1000).toFixed(2);
+      el.textContent = this.lyricOffsetMs >= 0 ? `+${sec}s` : `${sec}s`;
+    },
+
+    adjustLyricOffset(deltaMs) {
+      this.lyricOffsetMs = Math.max(-3000, Math.min(3000, Math.round(this.lyricOffsetMs + (Number(deltaMs) || 0))));
+      try { localStorage.setItem(LYRIC_OFFSET_STORAGE_KEY, String(this.lyricOffsetMs)); } catch (e) {}
+      this.updateOffsetLabel();
+      this.updateProgressDom(true);
+      this.closeContextMenu();
+    },
+
+    resetLyricOffset() {
+      this.lyricOffsetMs = DEFAULT_LYRIC_LEAD_MS;
+      try { localStorage.removeItem(LYRIC_OFFSET_STORAGE_KEY); } catch (e) {}
+      this.updateOffsetLabel();
+      this.updateProgressDom(true);
+      this.closeContextMenu();
+    },
+
     init() {
       if (this.initialized) return;
       this.initialized = true;
       this.bgFitMode = this.readSavedBgFitMode();
+      this.lyricOffsetMs = this.readSavedLyricOffset();
       this.bindEvents();
       this.renderPlayer();
       this.renderLyrics();
+      this.updateOffsetLabel();
       this.updateEffectiveBgFit();
       this.restoreBackground();
+
+      if (typeof location !== 'undefined' && location.hostname === '127.0.0.1' && /[?&]demo=1\b/.test(location.search || '')) {
+        this.applyLocalDemoPreview();
+        return;
+      }
 
       if (window.electronAPI && typeof window.electronAPI.onSpotifyUpdate === 'function') {
         window.electronAPI.onSpotifyUpdate((payload) => this.applySpotifySnapshot(payload));
@@ -238,6 +299,30 @@
           .then((snap) => { if (snap) this.applySpotifySnapshot(snap); })
           .catch(() => {});
       }
+    },
+
+    applyLocalDemoPreview() {
+      this.state = {
+        found: true,
+        playing: false,
+        track: 'Old Friend',
+        artist: 'Nova Charisma',
+        album: '',
+        thumbnail: '',
+        basePositionMs: 136000,
+        durationMs: 243000,
+        anchorPerfNow: nowPerf(),
+        canSeek: true,
+      };
+      this.activeTrackKey = normalizeKey(this.state.track, this.state.artist);
+      this.lyricsLines = parseLrc(
+        '[02:10.00]We\'ve stolen from each other\n[02:15.50]Old friend\n[02:18.50]\n[02:20.00]Every time that I visited here'
+      );
+      this.lyricsStatus = 'synced';
+      this.activeLineIndex = findActiveLineIndex(this.lyricsLines, this.state.basePositionMs + this.lyricOffsetMs);
+      this.renderPlayer();
+      this.renderLyrics();
+      this.updateProgressDom(true);
     },
 
     bindEvents() {
@@ -405,14 +490,22 @@
       const playing = Boolean(payload.playing);
       const durationMs = Math.max(0, Number(payload.durationMs) || 0);
       const incomingPosMs = Math.max(0, Number(payload.positionMs) || 0);
+      const transitMs = payload.capturedAtMs
+        ? Math.max(0, Math.min(300, Date.now() - Number(payload.capturedAtMs)))
+        : 0;
+      const liveIncomingMs = durationMs > 0
+        ? Math.min(durationMs, incomingPosMs + (playing ? transitMs : 0))
+        : incomingPosMs + (playing ? transitMs : 0);
 
-      // Avoid backwards micro-jitter while keeping real seeks/track switches immediate.
+      // Snap forward promptly if clock lags Spotify; allow small backward tolerance to avoid jitter.
       const prevEst = this.getEstimatedPositionMs();
-      const posDrift = Math.abs(incomingPosMs - prevEst);
+      const forwardLag = liveIncomingMs - prevEst;
+      const backwardJump = prevEst - liveIncomingMs;
       const shouldSnapAnchor = trackChanged
         || playing !== this.state.playing
-        || posDrift > 1500
-        || !playing;
+        || !playing
+        || forwardLag > 90
+        || backwardJump > 420;
 
       this.state = {
         found: true,
@@ -421,7 +514,7 @@
         artist,
         album,
         thumbnail: String(payload.thumbnail || ''),
-        basePositionMs: shouldSnapAnchor ? incomingPosMs : prevEst,
+        basePositionMs: shouldSnapAnchor ? liveIncomingMs : prevEst,
         durationMs,
         anchorPerfNow: nowPerf(),
         canSeek: Boolean(payload.canSeek || durationMs > 0),
@@ -530,63 +623,85 @@
       }
     },
 
-    updateProgressDom(forceScroll) {
+    updateProgressDom(forceUpdate) {
       const curEl = document.getElementById('music-time-cur');
       const fillEl = document.getElementById('music-seek-fill');
       const posMs = this.getEstimatedPositionMs();
 
-      if (curEl) curEl.textContent = formatTime(posMs);
+      const timeText = formatTime(posMs);
+      if (curEl && (forceUpdate || timeText !== this._lastTimeText)) {
+        this._lastTimeText = timeText;
+        curEl.textContent = timeText;
+      }
       if (fillEl) {
         const pct = this.state.durationMs > 0
           ? Math.max(0, Math.min(100, (posMs / this.state.durationMs) * 100))
           : 0;
-        fillEl.style.width = `${pct.toFixed(2)}%`;
+        const pctKey = pct.toFixed(1);
+        if (forceUpdate || pctKey !== this._lastPctKey) {
+          this._lastPctKey = pctKey;
+          fillEl.style.width = `${pctKey}%`;
+        }
       }
 
       if (this.lyricsStatus === 'synced' && this.lyricsLines.length) {
-        const nextIdx = findActiveLineIndex(this.lyricsLines, posMs);
-        if (nextIdx !== this.activeLineIndex) {
+        const nextIdx = findActiveLineIndex(this.lyricsLines, posMs + this.lyricOffsetMs);
+        if (nextIdx !== this.activeLineIndex || forceUpdate) {
           this.activeLineIndex = nextIdx;
-          this.updateActiveLyricClasses();
-          this.scrollToActiveLine(true);
-        } else if (forceScroll) {
-          this.scrollToActiveLine(false);
+          this.renderSyncedTrio();
         }
       }
+    },
+
+    renderSyncedTrio() {
+      const listEl = document.getElementById('music-lyrics-list');
+      if (!listEl) return;
+      listEl.innerHTML = '';
+      if (listEl.classList && typeof listEl.classList.add === 'function') {
+        listEl.classList.add('trio-mode');
+        listEl.classList.remove('plain-mode');
+      }
+
+      const len = this.lyricsLines.length;
+      const idx = this.activeLineIndex;
+      const slots = idx < 0
+        ? [
+          { role: 'prev', item: null },
+          { role: 'active', item: { timeMs: 0, text: '♪' }, staticSlot: true },
+          { role: 'next', item: len > 0 ? this.lyricsLines[0] : null },
+        ]
+        : [
+          { role: 'prev', item: idx > 0 ? this.lyricsLines[idx - 1] : null },
+          { role: 'active', item: this.lyricsLines[idx] || null },
+          { role: 'next', item: idx + 1 < len ? this.lyricsLines[idx + 1] : null },
+        ];
+
+      slots.forEach(({ role, item, staticSlot }) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `music-lyric-line ${role}`;
+        if (!item) {
+          btn.classList.add('empty-slot');
+          btn.textContent = '\u00a0';
+          btn.disabled = true;
+        } else {
+          btn.textContent = item.text || '♪';
+          if (!staticSlot) {
+            btn.title = `Tua tới ${formatTime(item.timeMs)}`;
+            btn.addEventListener('click', () => this.seekToMs(item.timeMs));
+          } else {
+            btn.disabled = true;
+          }
+        }
+        listEl.appendChild(btn);
+      });
     },
 
     updateActiveLyricClasses() {
-      const listEl = document.getElementById('music-lyrics-list');
-      if (!listEl || !listEl.children) return;
-      const children = listEl.children;
-      for (let i = 0; i < children.length; i++) {
-        const el = children[i];
-        const dist = this.activeLineIndex >= 0 ? Math.abs(i - this.activeLineIndex) : 99;
-        el.classList.toggle('active', i === this.activeLineIndex);
-        el.classList.toggle('near', dist === 1);
-        el.classList.toggle('past', this.activeLineIndex >= 0 && i < this.activeLineIndex);
-      }
+      this.renderSyncedTrio();
     },
 
-    scrollToActiveLine(smooth) {
-      const listEl = document.getElementById('music-lyrics-list');
-      if (!listEl || this.activeLineIndex < 0) return;
-      const activeEl = listEl.children && listEl.children[this.activeLineIndex];
-      if (!activeEl) return;
-      if (typeof activeEl.scrollIntoView === 'function') {
-        try {
-          activeEl.scrollIntoView({
-            behavior: smooth ? 'smooth' : 'auto',
-            block: 'center',
-            inline: 'nearest',
-          });
-        } catch (e) {
-          if (typeof listEl.scrollTop === 'number' && typeof activeEl.offsetTop === 'number') {
-            listEl.scrollTop = Math.max(0, activeEl.offsetTop - (listEl.clientHeight || 240) / 2 + (activeEl.offsetHeight || 36) / 2);
-          }
-        }
-      }
-    },
+    scrollToActiveLine() {},
 
     readLyricsCache() {
       try {
@@ -640,9 +755,8 @@
         this.lyricsLines = parsed;
         this.plainText = '';
         this.lyricsStatus = 'synced';
-        this.activeLineIndex = findActiveLineIndex(parsed, this.getEstimatedPositionMs());
+        this.activeLineIndex = findActiveLineIndex(parsed, this.getEstimatedPositionMs() + this.lyricOffsetMs);
         this.renderLyrics();
-        this.scrollToActiveLine(false);
         return;
       }
 
@@ -788,6 +902,10 @@
         return;
       }
       if (this.lyricsStatus === 'plain') {
+        if (listEl.classList && typeof listEl.classList.add === 'function') {
+          listEl.classList.remove('trio-mode');
+          listEl.classList.add('plain-mode');
+        }
         const plainLines = this.plainText.split(/\r?\n/);
         plainLines.forEach((line) => {
           const row = document.createElement('div');
@@ -798,18 +916,7 @@
         return;
       }
 
-      this.lyricsLines.forEach((item, index) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'music-lyric-line';
-        btn.textContent = item.text || '♪';
-        btn.title = `Tua tới ${formatTime(item.timeMs)}`;
-        btn.addEventListener('click', () => this.seekToMs(item.timeMs));
-        if (index === this.activeLineIndex) btn.classList.add('active');
-        else if (this.activeLineIndex >= 0 && Math.abs(index - this.activeLineIndex) === 1) btn.classList.add('near');
-        else if (this.activeLineIndex >= 0 && index < this.activeLineIndex) btn.classList.add('past');
-        listEl.appendChild(btn);
-      });
+      this.renderSyncedTrio();
     },
 
     saveCustomLrc(track, artist, lrcText) {

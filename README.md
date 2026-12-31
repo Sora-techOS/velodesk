@@ -1,7 +1,7 @@
 
 # VeloDesk
 
-**VeloDesk v3.3.0 — Anime Live-Background & Synced Spotify Lyrics Edition** is an ultra-lightweight desktop study companion built with Tauri v2 & Rust (~5 MB installer) featuring a native Windows WinRT SMTC Spotify & LRCLIB synced lyrics stage (with custom IndexedDB `.mp4`/`.webm`/`.gif`/image backgrounds and click-to-seek) paired with an installable Android Mobile PWA (`/app`) hosted on Cloudflare Workers — sharing encrypted AES-GCM data (`events`, `tasks`, `subjects`, `notes`, and the **3-Tier Offline KaTeX Exercise Bank**).
+**VeloDesk v3.3.1 — Anime Live-Background & Synced Spotify Lyrics Edition** is an ultra-lightweight desktop study companion built with Tauri v2 & Rust (~5 MB installer) featuring a native Windows WinRT SMTC Spotify & LRCLIB synced lyrics stage (with custom IndexedDB `.mp4`/`.webm`/`.gif`/image backgrounds and click-to-seek) paired with an installable Android Mobile PWA (`/app`) hosted on Cloudflare Workers — sharing encrypted AES-GCM data (`events`, `tasks`, `subjects`, `notes`, and the **3-Tier Offline KaTeX Exercise Bank**).
 
 ## Features
 

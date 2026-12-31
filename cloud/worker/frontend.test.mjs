@@ -942,10 +942,15 @@ test('index.html calendar includes all-day modal checkbox, week/day all-day stri
 function makeMusicEl(tag = 'div') {
   const classes = new Set();
   const children = [];
+  let _innerHTML = '';
   return {
     tagName: tag.toUpperCase(),
     textContent: '',
-    innerHTML: '',
+    get innerHTML() { return _innerHTML; },
+    set innerHTML(v) {
+      _innerHTML = String(v || '');
+      if (_innerHTML === '') children.length = 0;
+    },
     title: '',
     hidden: false,
     disabled: false,
@@ -1022,17 +1027,22 @@ test('MusicStage parses LRC timestamps/offsets, syncs active lyric, seeks Spotif
   vm.runInContext('this.stage = MusicStage;', sandbox);
 
   const stage = sandbox.stage;
-  const parsed = stage.parseLrc('[offset:500]\n[ti:Demo]\n[00:10.00][00:30.25]Repeat line\n[00:18.500]Middle line');
-  assert.equal(parsed.length, 3);
+  const parsed = stage.parseLrc(
+    '[offset:500]\n[ti:Demo]\n[00:10.00][00:30.25]Repeat line\n[00:12.50]\n[00:18.500]Middle line\n[00:20.00]\n[00:29.50]After break'
+  );
+  assert.equal(parsed.length, 5);
   assert.equal(parsed[0].timeMs, 10500);
   assert.equal(parsed[1].timeMs, 19000);
   assert.equal(parsed[1].text, 'Middle line');
-  assert.equal(parsed[2].timeMs, 30750);
+  assert.equal(parsed[2].timeMs, 20500);
+  assert.equal(parsed[2].text, '♪', 'Instrumental gaps >=8s must be preserved');
+  assert.equal(parsed[3].timeMs, 30000);
+  assert.equal(parsed[4].timeMs, 30750);
 
   assert.equal(stage.findActiveLineIndex(parsed, 9000), -1);
   assert.equal(stage.findActiveLineIndex(parsed, 10500), 0);
-  assert.equal(stage.findActiveLineIndex(parsed, 22000), 1);
-  assert.equal(stage.findActiveLineIndex(parsed, 99999), 2);
+  assert.equal(stage.findActiveLineIndex(parsed, 22000), 2);
+  assert.equal(stage.findActiveLineIndex(parsed, 99999), 4);
 
   stage.state = {
     found: true,
@@ -1051,10 +1061,28 @@ test('MusicStage parses LRC timestamps/offsets, syncs active lyric, seeks Spotif
   stage.lyricsLines = parsed;
   stage.renderLyrics();
 
+  // Synced trio renders strictly 3 lyric slots (prev, active, next)
+  assert.equal(getEl('music-lyrics-list').classList.contains('trio-mode'), true);
+  assert.equal(getEl('music-lyrics-list').children.length, 3);
+
+  // Forward SMTC drift >90ms snaps immediately instead of lagging behind a 1500ms deadband
+  stage.applySpotifySnapshot({
+    found: true,
+    playing: true,
+    track: 'Anytime Anywhere',
+    artist: 'milet',
+    positionMs: 12350,
+    durationMs: 230000,
+  });
+  assert.equal(stage.state.basePositionMs, 12350);
+
   stage.seekToMs(19500);
   assert.equal(seekedTo, 19500);
   assert.equal(stage.activeLineIndex, 1);
   assert.equal(getEl('music-time-cur').textContent, '00:19');
+  assert.equal(getEl('music-lyrics-list').children[0].textContent, 'Repeat line');
+  assert.equal(getEl('music-lyrics-list').children[1].textContent, 'Middle line');
+  assert.equal(getEl('music-lyrics-list').children[2].textContent, '♪');
 
   stage.control('playpause');
   assert.equal(stage.state.playing, false);
@@ -1182,6 +1210,14 @@ test('MusicStage fetches/caches LRCLIB lyrics, imports custom .lrc, cleans track
   assert.equal(ok, true);
   assert.equal(stage.lyricsLines[0].text, 'Custom anime line');
 
+  // Verify offset persistence & default vocal lead-in
+  assert.equal(stage.DEFAULT_LYRIC_LEAD_MS, 220);
+  stage.adjustLyricOffset(200);
+  assert.equal(storage.get('ls_music_lyric_offset_ms'), '420');
+  stage.resetLyricOffset();
+  assert.equal(stage.lyricOffsetMs, 220);
+  assert.equal(storage.has('ls_music_lyric_offset_ms'), false);
+
   // Background fit resolution keeps non-16:9 images 100% uncropped & persists user selection
   assert.equal(stage.resolveEffectiveBgFit('auto', 736, 736), 'contain');
   assert.equal(stage.resolveEffectiveBgFit('auto', 1080, 1920), 'contain');
@@ -1213,6 +1249,10 @@ test('ui/index.html removes SoraLobby and old header Spotify widget, wires Music
   assert.match(html, /data-bg-fit-opt="fill"/);
   assert.match(html, /data-bg-fit-opt="cover"/);
   assert.match(html, /id="music-player-card"/);
+  assert.match(html, /id="music-seek-fill"[\s\S]{0,180}#fff5f8|background:\s*linear-gradient\(90deg,\s*rgba\(241,\s*245,\s*249,\s*0\.86\)\s*0%,\s*#fff5f8\s*100%\)/);
+  assert.doesNotMatch(html, /#music-seek-fill\s*\{[^}]*#34d399/);
+  assert.match(html, /\.music-time-row\s*\{[^}]*tabular-nums/);
+  assert.doesNotMatch(html, /\.music-time-row\s*\{[^}]*var\(--mono\)/);
   assert.match(html, /id="music-lyrics-col"/);
   assert.match(html, /id="music-context-menu"/);
   assert.match(html, /src="\.\/js\/music-stage\.js"/);
