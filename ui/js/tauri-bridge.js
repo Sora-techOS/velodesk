@@ -45,6 +45,9 @@
     sendMediaKey: (action) => {
       invoke('send_media_key', { action }).catch(() => {});
     },
+    setSpotifyVolume: (volume) =>
+      invoke('set_spotify_volume', { volume: Math.max(0, Math.min(1, Number(volume) || 0)) }),
+    toggleSpotifyMute: () => invoke('toggle_spotify_mute'),
     showNotification: (payload) => {
       const title = (payload && payload.title) || 'VeloDesk';
       const body = (payload && payload.body) || '';

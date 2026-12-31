@@ -41,7 +41,7 @@ struct MiniState {
 
 const WINDOWS_TO_UNIX_EPOCH_TICKS: i64 = 116_444_736_000_000_000;
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SpotifyPayload {
     found: bool,
@@ -54,6 +54,27 @@ struct SpotifyPayload {
     duration_ms: u64,
     captured_at_ms: u64,
     can_seek: bool,
+    volume: f32,
+    muted: bool,
+}
+
+impl Default for SpotifyPayload {
+    fn default() -> Self {
+        Self {
+            found: false,
+            playing: false,
+            track: String::new(),
+            artist: String::new(),
+            album: String::new(),
+            thumbnail: String::new(),
+            position_ms: 0,
+            duration_ms: 0,
+            captured_at_ms: 0,
+            can_seek: false,
+            volume: 1.0,
+            muted: false,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -191,32 +212,59 @@ fn strip_paren_suffixes(input: &str) -> String {
     let mut i = 0;
     while i < chars.len() {
         let ch = chars[i];
-        if ch == '(' || ch == '[' {
-            let close = if ch == '(' { ')' } else { ']' };
+        let close = match ch {
+            '(' => Some(')'),
+            '[' => Some(']'),
+            '（' => Some('）'),
+            '【' => Some('】'),
+            _ => None,
+        };
+        if let Some(close_ch) = close {
             let mut j = i + 1;
-            while j < chars.len() && chars[j] != close {
+            while j < chars.len() && chars[j] != close_ch {
                 j += 1;
             }
             if j < chars.len() {
                 let inner: String = chars[i + 1..j].iter().collect();
                 let lower = inner.to_ascii_lowercase();
-                let noisy = lower.contains("remaster")
-                    || lower.contains("feat.")
-                    || lower.contains("feat ")
-                    || lower.contains("ft.")
-                    || lower.contains("from \"")
-                    || lower.contains("from '")
-                    || lower.contains("version")
-                    || lower.contains("ver.")
-                    || lower.contains("edit")
-                    || lower.contains("mono")
-                    || lower.contains("stereo")
-                    || lower.contains("deluxe")
-                    || lower.contains("bonus")
-                    || lower.contains("anniversary")
-                    || lower.contains("live")
-                    || lower.contains("soundtrack")
-                    || lower.contains("ost");
+                let preserve = lower.contains("remix")
+                    || lower.contains("sped up")
+                    || lower.contains("slowed");
+                let noisy = !preserve
+                    && (lower.contains("remaster")
+                        || lower.contains("feat.")
+                        || lower.contains("feat ")
+                        || lower.contains("ft.")
+                        || lower.contains("from \"")
+                        || lower.contains("from '")
+                        || lower.contains("official")
+                        || lower.contains("visualizer")
+                        || lower.contains("audio")
+                        || lower.contains("lyric")
+                        || lower.contains("music video")
+                        || lower.contains(" mv")
+                        || lower == "mv"
+                        || lower.contains("version")
+                        || lower.contains("ver.")
+                        || lower.contains("edit")
+                        || lower.contains("mono")
+                        || lower.contains("stereo")
+                        || lower.contains("deluxe")
+                        || lower.contains("bonus")
+                        || lower.contains("anniversary")
+                        || lower.contains("live")
+                        || lower.contains("soundtrack")
+                        || lower.contains("ost")
+                        || inner.contains("主题曲")
+                        || inner.contains("主題曲")
+                        || inner.contains("片尾曲")
+                        || inner.contains("插曲")
+                        || inner.contains("推广曲")
+                        || inner.contains("推廣曲")
+                        || inner.contains("影视")
+                        || inner.contains("影視")
+                        || inner.contains("伴奏")
+                        || inner.contains("版"));
                 if noisy {
                     i = j + 1;
                     continue;
@@ -231,29 +279,39 @@ fn strip_paren_suffixes(input: &str) -> String {
 
 fn clean_spotify_track_and_artist(track: &str, artist: &str) -> (String, String) {
     let mut t = strip_paren_suffixes(track.trim());
-    for sep in [" - ", " — ", " – "] {
+    for sep in [" - ", " — ", " – ", " | "] {
         if let Some((head, tail)) = t.split_once(sep) {
             let tail_low = tail.to_ascii_lowercase();
-            if tail_low.contains("remaster")
-                || tail_low.contains("from \"")
-                || tail_low.contains("from '")
-                || tail_low.contains("radio edit")
-                || tail_low.contains("single")
-                || tail_low.contains("ver.")
-                || tail_low.contains("version")
-                || tail_low.contains("live")
-                || tail_low.contains("acoustic")
-                || tail_low.contains("mono")
-                || tail_low.contains("stereo")
-                || tail_low.contains("deluxe")
-                || tail_low.contains("anniversary")
-                || tail_low.contains("ost")
-                || tail_low.contains("soundtrack")
-                || tail_low.contains("mix")
-                || tail_low.contains("202")
-                || tail_low.contains("201")
-                || tail_low.contains("200")
-                || tail_low.contains("199")
+            let preserve = tail_low.contains("remix")
+                || tail_low.contains("sped up")
+                || tail_low.contains("slowed");
+            if !preserve
+                && (tail_low.contains("remaster")
+                    || tail_low.contains("from \"")
+                    || tail_low.contains("from '")
+                    || tail_low.contains("official")
+                    || tail_low.contains("visualizer")
+                    || tail_low.contains("audio")
+                    || tail_low.contains("lyric")
+                    || tail_low.contains("music video")
+                    || tail_low.trim() == "mv"
+                    || tail_low.contains("radio edit")
+                    || tail_low.contains("single")
+                    || tail_low.contains("ver.")
+                    || tail_low.contains("version")
+                    || tail_low.contains("live")
+                    || tail_low.contains("acoustic")
+                    || tail_low.contains("mono")
+                    || tail_low.contains("stereo")
+                    || tail_low.contains("deluxe")
+                    || tail_low.contains("anniversary")
+                    || tail_low.contains("ost")
+                    || tail_low.contains("soundtrack")
+                    || tail_low.contains("mix")
+                    || tail_low.contains("202")
+                    || tail_low.contains("201")
+                    || tail_low.contains("200")
+                    || tail_low.contains("199"))
             {
                 t = head.trim().to_string();
                 break;
@@ -265,7 +323,7 @@ fn clean_spotify_track_and_artist(track: &str, artist: &str) -> (String, String)
     }
 
     let primary_artist = artist
-        .split([',', ';'])
+        .split([',', ';', '、', '/'])
         .next()
         .unwrap_or(artist)
         .split(" feat. ")
@@ -287,11 +345,85 @@ fn clean_spotify_track_and_artist(track: &str, artist: &str) -> (String, String)
     (t, a)
 }
 
+fn fold_char(c: char) -> char {
+    match c {
+        'à' | 'á' | 'ạ' | 'ả' | 'ã' | 'â' | 'ầ' | 'ấ' | 'ậ' | 'ẩ' | 'ẫ' | 'ă' | 'ằ' | 'ắ' | 'ặ'
+        | 'ẳ' | 'ẵ' | 'À' | 'Á' | 'Ạ' | 'Ả' | 'Ã' | 'Â' | 'Ầ' | 'Ấ' | 'Ậ' | 'Ẩ' | 'Ẫ' | 'Ă'
+        | 'Ằ' | 'Ắ' | 'Ặ' | 'Ẳ' | 'Ẵ' => 'a',
+        'è' | 'é' | 'ẹ' | 'ẻ' | 'ẽ' | 'ê' | 'ề' | 'ế' | 'ệ' | 'ể' | 'ễ' | 'È' | 'É' | 'Ẹ' | 'Ẻ'
+        | 'Ẽ' | 'Ê' | 'Ề' | 'Ế' | 'Ệ' | 'Ể' | 'Ễ' => 'e',
+        'ì' | 'í' | 'ị' | 'ỉ' | 'ĩ' | 'Ì' | 'Í' | 'Ị' | 'Ỉ' | 'Ĩ' => 'i',
+        'ò' | 'ó' | 'ọ' | 'ỏ' | 'õ' | 'ô' | 'ồ' | 'ố' | 'ộ' | 'ổ' | 'ỗ' | 'ơ' | 'ờ' | 'ớ' | 'ợ'
+        | 'ở' | 'ỡ' | 'Ò' | 'Ó' | 'Ọ' | 'Ỏ' | 'Õ' | 'Ô' | 'Ồ' | 'Ố' | 'Ộ' | 'Ổ' | 'Ỗ' | 'Ơ'
+        | 'Ờ' | 'Ớ' | 'Ợ' | 'Ở' | 'Ỡ' => 'o',
+        'ù' | 'ú' | 'ụ' | 'ủ' | 'ũ' | 'ư' | 'ừ' | 'ứ' | 'ự' | 'ử' | 'ữ' | 'Ù' | 'Ú' | 'Ụ' | 'Ủ'
+        | 'Ũ' | 'Ư' | 'Ừ' | 'Ứ' | 'Ự' | 'Ử' | 'Ữ' => 'u',
+        'ỳ' | 'ý' | 'ỵ' | 'ỷ' | 'ỹ' | 'Ỳ' | 'Ý' | 'Ỵ' | 'Ỷ' | 'Ỹ' => 'y',
+        'đ' | 'Đ' => 'd',
+        // Common Traditional -> Simplified Chinese characters in C-pop titles & artists
+        '倫' => '伦', '陳' => '陈', '張' => '张', '鄧' => '邓', '傑' => '杰', '學' => '学',
+        '愛' => '爱', '聽' => '听', '說' => '说', '氣' => '气', '賓' => '宾', '員' => '员',
+        '語' => '语', '風' => '风', '雲' => '云', '夢' => '梦', '戀' => '恋', '淚' => '泪',
+        '傷' => '伤', '過' => '过', '時' => '时', '間' => '间', '還' => '还', '這' => '这',
+        '個' => '个', '們' => '们', '來' => '来', '會' => '会', '對' => '对', '開' => '开',
+        '關' => '关', '電' => '电', '話' => '话', '長' => '长', '東' => '东', '車' => '车',
+        '馬' => '马', '鳥' => '鸟', '魚' => '鱼', '龍' => '龙', '華' => '华', '國' => '国',
+        '體' => '体', '點' => '点', '裡' => '里', '後' => '后', '發' => '发', '樂' => '乐',
+        '詞' => '词', '聲' => '声', '響' => '响', '紅' => '红', '綠' => '绿', '藍' => '蓝',
+        '黃' => '黄', '銀' => '银', '門' => '门', '問' => '问', '聞' => '闻', '閃' => '闪',
+        '陽' => '阳', '陰' => '阴', '難' => '难', '霧' => '雾', '靜' => '静', '順' => '顺',
+        '願' => '愿', '顏' => '颜', '飛' => '飞', '驚' => '惊', '鮮' => '鲜', '齊' => '齐',
+        '誰' => '谁', '讓' => '让', '別' => '别', '為' => '为', '無' => '无', '與' => '与',
+        '給' => '给', '錯' => '错', '認' => '认', '見' => '见', '覺' => '觉', '親' => '亲',
+        '記' => '记', '畫' => '画', '遠' => '远', '離' => '离', '歲' => '岁', '邊' => '边',
+        '轉' => '转', '輕' => '轻', '總' => '总', '經' => '经', '線' => '线', '結' => '结',
+        '絕' => '绝', '終' => '终', '續' => '续', '約' => '约', '紙' => '纸', '擁' => '拥',
+        '歡' => '欢', '實' => '实', '寫' => '写', '寶' => '宝', '將' => '将', '應' => '应',
+        '戰' => '战', '戶' => '户', '舊' => '旧', '書' => '书', '當' => '当', '種' => '种',
+        '稱' => '称', '變' => '变', '請' => '请', '許' => '许', '讀' => '读', '謝' => '谢',
+        '講' => '讲', '證' => '证', '識' => '识', '態' => '态', '懷' => '怀', '雙' => '双',
+        '兩' => '两', '單' => '单', '幾' => '几', '廣' => '广', '慶' => '庆', '歸' => '归',
+        '殘' => '残', '熱' => '热', '燈' => '灯', '煙' => '烟', '獨' => '独', '現' => '现',
+        '環' => '环', '盡' => '尽', '眾' => '众', '葉' => '叶', '藥' => '药', '視' => '视',
+        '觸' => '触', '詩' => '诗', '試' => '试', '滿' => '满', '漁' => '渔', '溫' => '温',
+        '滅' => '灭', '濕' => '湿', '爛' => '烂', '燦' => '灿', '靈' => '灵', '萬' => '万',
+        '麗' => '丽', '義' => '义', '烏' => '乌', '習' => '习', '買' => '买', '亂' => '乱',
+        '亞' => '亚', '產' => '产', '僅' => '仅', '從' => '从', '優' => '优', '傳' => '传',
+        '傾' => '倾', '備' => '备', '偽' => '伪', '價' => '价', '兒' => '儿', '兌' => '兑',
+        '黨' => '党', '興' => '兴', '養' => '养', '軍' => '军', '農' => '农', '準' => '准',
+        '涼' => '凉', '蘇' => '苏', '蕭' => '萧', '鄭' => '郑', '劉' => '刘', '趙' => '赵',
+        '楊' => '杨', '孫' => '孙', '韓' => '韩', '羅' => '罗', '鐘' => '钟', '鍾' => '钟',
+        '韋' => '韦', '譚' => '谭', '盧' => '卢', '莊' => '庄', '鄒' => '邹', '龐' => '庞',
+        '顧' => '顾', '賴' => '赖',
+        _ => c,
+    }
+}
+
 fn normalize_cmp(s: &str) -> String {
     s.chars()
-        .filter(|c| !c.is_whitespace() && !c.is_ascii_punctuation())
+        .filter(|c| !c.is_whitespace() && !c.is_ascii_punctuation() && !"·・（）【】「」『』《》〈〉，。！？、；：".contains(*c))
+        .map(fold_char)
+        .flat_map(|c| c.to_lowercase())
         .collect::<String>()
-        .to_lowercase()
+}
+
+fn is_cjk_char(c: char) -> bool {
+    matches!(c as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0x3040..=0x30FF | 0xAC00..=0xD7AF)
+}
+
+fn cjk_overlap_ratio(a: &str, b: &str) -> f64 {
+    let ca: Vec<char> = a.chars().filter(|c| is_cjk_char(*c)).collect();
+    let cb: Vec<char> = b.chars().filter(|c| is_cjk_char(*c)).collect();
+    if ca.is_empty() || cb.is_empty() {
+        return 0.0;
+    }
+    let mut matched = 0usize;
+    for ch in &ca {
+        if cb.contains(ch) {
+            matched += 1;
+        }
+    }
+    matched as f64 / ca.len().max(cb.len()) as f64
 }
 
 fn pick_best_lrclib_candidate(
@@ -334,7 +466,9 @@ fn pick_best_lrclib_candidate(
             if rec_track == want_track {
                 score += 60;
             } else if rec_track.contains(&want_track) || want_track.contains(&rec_track) {
-                score += 30;
+                score += 34;
+            } else if cjk_overlap_ratio(&rec_track, &want_track) >= 0.66 {
+                score += 32;
             }
         }
 
@@ -343,7 +477,9 @@ fn pick_best_lrclib_candidate(
             if rec_artist == want_artist {
                 score += 50;
             } else if rec_artist.contains(&want_artist) || want_artist.contains(&rec_artist) {
-                score += 25;
+                score += 28;
+            } else if cjk_overlap_ratio(&rec_artist, &want_artist) >= 0.66 {
+                score += 28;
             }
         }
 
@@ -351,12 +487,16 @@ fn pick_best_lrclib_candidate(
             if let Some(rec_dur) = rec.duration {
                 if rec_dur > 0.0 {
                     let diff = (rec_dur - duration_sec as f64).abs();
-                    if diff <= 3.0 {
-                        score += 50;
-                    } else if diff <= 10.0 {
-                        score += 25;
-                    } else if diff > 30.0 {
-                        score -= 35;
+                    if diff <= 1.5 {
+                        score += 95;
+                    } else if diff <= 3.5 {
+                        score += 65;
+                    } else if diff <= 6.0 {
+                        score += 20;
+                    } else if diff <= 12.0 {
+                        score -= (diff * 7.0) as i64;
+                    } else {
+                        score -= 240;
                     }
                 }
             }
@@ -911,15 +1051,177 @@ fn get_spotify_snapshot(state: tauri::State<'_, SpotifyState>) -> Result<Spotify
 }
 
 #[cfg(target_os = "windows")]
+mod win_audio {
+    use windows::core::Interface;
+    use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+    use windows::Win32::Media::Audio::{
+        eConsole, eRender, IAudioSessionControl2, IAudioSessionManager2, IMMDevice,
+        IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator,
+    };
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED,
+    };
+
+    fn ensure_com() {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        }
+    }
+
+    fn default_render_device() -> Option<IMMDevice> {
+        ensure_com();
+        unsafe {
+            let enumerator: IMMDeviceEnumerator =
+                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+            enumerator.GetDefaultAudioEndpoint(eRender, eConsole).ok()
+        }
+    }
+
+    fn read_pwstr_and_free(ptr: windows::core::PWSTR) -> String {
+        if ptr.0.is_null() {
+            return String::new();
+        }
+        let mut len = 0usize;
+        unsafe {
+            while len < 1024 && *ptr.0.add(len) != 0 {
+                len += 1;
+            }
+            let slice = std::slice::from_raw_parts(ptr.0, len);
+            let s = String::from_utf16_lossy(slice);
+            CoTaskMemFree(Some(ptr.0 as *const _));
+            s
+        }
+    }
+
+    fn spotify_session_volumes(device: &IMMDevice) -> Vec<ISimpleAudioVolume> {
+        let mut out = Vec::new();
+        unsafe {
+            let Ok(mgr) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else {
+                return out;
+            };
+            let Ok(enumerator) = mgr.GetSessionEnumerator() else {
+                return out;
+            };
+            let Ok(count) = enumerator.GetCount() else {
+                return out;
+            };
+            for i in 0..count {
+                let Ok(ctrl) = enumerator.GetSession(i) else {
+                    continue;
+                };
+                let Ok(ctrl2) = ctrl.cast::<IAudioSessionControl2>() else {
+                    continue;
+                };
+                let Ok(id_pwstr) = ctrl2.GetSessionIdentifier() else {
+                    continue;
+                };
+                let id_str = read_pwstr_and_free(id_pwstr);
+                if id_str.to_ascii_lowercase().contains("spotify") {
+                    if let Ok(vol) = ctrl.cast::<ISimpleAudioVolume>() {
+                        out.push(vol);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    pub fn get_volume_and_mute() -> (f32, bool) {
+        let Some(device) = default_render_device() else {
+            return (1.0, false);
+        };
+        let sessions = spotify_session_volumes(&device);
+        if let Some(first) = sessions.first() {
+            unsafe {
+                let vol = first.GetMasterVolume().unwrap_or(1.0).clamp(0.0, 1.0);
+                let muted = first.GetMute().map(|b| b.as_bool()).unwrap_or(false);
+                return (vol, muted);
+            }
+        }
+        unsafe {
+            if let Ok(ep) = device.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None) {
+                let vol = ep.GetMasterVolumeLevelScalar().unwrap_or(1.0).clamp(0.0, 1.0);
+                let muted = ep.GetMute().map(|b| b.as_bool()).unwrap_or(false);
+                return (vol, muted);
+            }
+        }
+        (1.0, false)
+    }
+
+    pub fn set_volume(level: f32) -> Result<f32, String> {
+        let clamped = if level.is_finite() {
+            level.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let device = default_render_device()
+            .ok_or_else(|| "Không truy cập được thiết bị âm thanh Windows.".to_string())?;
+        let sessions = spotify_session_volumes(&device);
+        if !sessions.is_empty() {
+            for vol in &sessions {
+                unsafe {
+                    vol.SetMasterVolume(clamped, std::ptr::null())
+                        .map_err(|e| e.to_string())?;
+                    if clamped > 0.001 {
+                        if vol.GetMute().map(|b| b.as_bool()).unwrap_or(false) {
+                            let _ = vol.SetMute(false, std::ptr::null());
+                        }
+                    }
+                }
+            }
+            return Ok(clamped);
+        }
+        unsafe {
+            let ep = device
+                .Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None)
+                .map_err(|e| e.to_string())?;
+            ep.SetMasterVolumeLevelScalar(clamped, std::ptr::null())
+                .map_err(|e| e.to_string())?;
+            if clamped > 0.001 {
+                if ep.GetMute().map(|b| b.as_bool()).unwrap_or(false) {
+                    let _ = ep.SetMute(false, std::ptr::null());
+                }
+            }
+        }
+        Ok(clamped)
+    }
+
+    pub fn toggle_mute() -> Result<bool, String> {
+        let device = default_render_device()
+            .ok_or_else(|| "Không truy cập được thiết bị âm thanh Windows.".to_string())?;
+        let sessions = spotify_session_volumes(&device);
+        if let Some(first) = sessions.first() {
+            unsafe {
+                let current = first.GetMute().map(|b| b.as_bool()).unwrap_or(false);
+                let next = !current;
+                for vol in &sessions {
+                    vol.SetMute(next, std::ptr::null())
+                        .map_err(|e| e.to_string())?;
+                }
+                return Ok(next);
+            }
+        }
+        unsafe {
+            let ep = device
+                .Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None)
+                .map_err(|e| e.to_string())?;
+            let current = ep.GetMute().map(|b| b.as_bool()).unwrap_or(false);
+            let next = !current;
+            ep.SetMute(next, std::ptr::null())
+                .map_err(|e| e.to_string())?;
+            Ok(next)
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
 mod winrt_spotify {
-    use super::{unix_now_ms, SpotifyPayload, TimelineTracker};
-    use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+    use super::{unix_now_ms, win_audio, SpotifyPayload, TimelineTracker};
     use windows::Media::Control::{
         GlobalSystemMediaTransportControlsSession,
         GlobalSystemMediaTransportControlsSessionManager,
         GlobalSystemMediaTransportControlsSessionPlaybackStatus,
     };
-    use windows::Storage::Streams::{DataReader, IRandomAccessStreamReference};
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY,
     };
@@ -948,37 +1250,8 @@ mod winrt_spotify {
         None
     }
 
-    fn read_thumbnail_data_url(thumb_ref: &IRandomAccessStreamReference) -> Option<String> {
-        let stream = thumb_ref.OpenReadAsync().ok()?.join().ok()?;
-        let size = stream.Size().ok()?;
-        if size == 0 || size > 8 * 1024 * 1024 {
-            return None;
-        }
-        let len = size as u32;
-        let reader = DataReader::CreateDataReader(&stream).ok()?;
-        let loaded = reader.LoadAsync(len).ok()?.join().ok()?;
-        if loaded == 0 {
-            return None;
-        }
-        let mut bytes = vec![0u8; loaded as usize];
-        reader.ReadBytes(&mut bytes).ok()?;
-        if bytes.is_empty() {
-            return None;
-        }
-        let mime = if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-            "image/jpeg"
-        } else if bytes.starts_with(b"RIFF") && bytes.len() > 12 && &bytes[8..12] == b"WEBP" {
-            "image/webp"
-        } else {
-            "image/png"
-        };
-        Some(format!("data:{mime};base64,{}", BASE64.encode(bytes)))
-    }
-
     pub fn poll_once(
         cached_mgr: &mut Option<GlobalSystemMediaTransportControlsSessionManager>,
-        cached_thumb_key: &mut String,
-        cached_thumb_url: &mut String,
         timeline: &mut TimelineTracker,
     ) -> SpotifyPayload {
         if cached_mgr.is_none() {
@@ -1026,21 +1299,6 @@ mod winrt_spotify {
         let album = props.AlbumTitle().map(|s| s.to_string()).unwrap_or_default();
         let track_key = format!("{track}\n{artist}");
 
-        if *cached_thumb_key != track_key || cached_thumb_url.is_empty() {
-            if let Ok(thumb_ref) = props.Thumbnail() {
-                if let Some(url) = read_thumbnail_data_url(&thumb_ref) {
-                    *cached_thumb_url = url;
-                    *cached_thumb_key = track_key.clone();
-                } else if *cached_thumb_key != track_key {
-                    cached_thumb_url.clear();
-                    *cached_thumb_key = track_key.clone();
-                }
-            } else if *cached_thumb_key != track_key {
-                cached_thumb_url.clear();
-                *cached_thumb_key = track_key.clone();
-            }
-        }
-
         let now_ms = unix_now_ms();
         let (pos_ticks, end_ticks, last_updated_ticks) = match session.GetTimelineProperties() {
             Ok(tp) => {
@@ -1060,6 +1318,7 @@ mod winrt_spotify {
             now_ms,
             playing,
         );
+        let (volume, muted) = win_audio::get_volume_and_mute();
 
         SpotifyPayload {
             found: true,
@@ -1067,11 +1326,13 @@ mod winrt_spotify {
             track,
             artist,
             album,
-            thumbnail: cached_thumb_url.clone(),
+            thumbnail: String::new(),
             position_ms,
             duration_ms,
             captured_at_ms: now_ms,
             can_seek: duration_ms > 0,
+            volume,
+            muted,
         }
     }
 
@@ -1126,6 +1387,56 @@ mod winrt_spotify {
 }
 
 #[tauri::command]
+async fn set_spotify_volume(
+    app: AppHandle,
+    state: tauri::State<'_, SpotifyState>,
+    volume: f32,
+) -> Result<f32, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let applied = tauri::async_runtime::spawn_blocking(move || win_audio::set_volume(volume))
+            .await
+            .map_err(|e| e.to_string())??;
+        if let Ok(mut guard) = state.0.lock() {
+            guard.volume = applied;
+            if applied > 0.001 {
+                guard.muted = false;
+            }
+            let _ = app.emit("spotify-update", guard.clone());
+        }
+        Ok(applied)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app, state);
+        Ok(volume.clamp(0.0, 1.0))
+    }
+}
+
+#[tauri::command]
+async fn toggle_spotify_mute(
+    app: AppHandle,
+    state: tauri::State<'_, SpotifyState>,
+) -> Result<bool, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let muted = tauri::async_runtime::spawn_blocking(win_audio::toggle_mute)
+            .await
+            .map_err(|e| e.to_string())??;
+        if let Ok(mut guard) = state.0.lock() {
+            guard.muted = muted;
+            let _ = app.emit("spotify-update", guard.clone());
+        }
+        Ok(muted)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app, state);
+        Ok(false)
+    }
+}
+
+#[tauri::command]
 fn send_media_key(action: String) {
     #[cfg(target_os = "windows")]
     {
@@ -1170,13 +1481,13 @@ async fn fetch_synced_lyrics(
 
     tauri::async_runtime::spawn_blocking(move || {
         let client = Client::builder()
-            .user_agent("VeloDesk/3.3.1 (https://github.com/Sora-techOS/velodesk)")
+            .user_agent("VeloDesk/3.4.0 (https://github.com/Sora-techOS/velodesk)")
             .connect_timeout(Duration::from_secs(6))
             .timeout(Duration::from_secs(12))
             .build()
             .map_err(|e| e.to_string())?;
 
-        // 1. Exact match via /api/get
+        // 1. Exact match via /api/get (verify duration proximity to avoid MV intro mismatches)
         let mut get_params: Vec<(&str, String)> = vec![("track_name", track.clone())];
         if !artist.is_empty() {
             get_params.push(("artist_name", artist.clone()));
@@ -1200,36 +1511,63 @@ async fn fetch_synced_lyrics(
                         .as_deref()
                         .map(|s| !s.trim().is_empty())
                         .unwrap_or(false);
-                    if has_synced || rec.instrumental.unwrap_or(false) {
+                    let dur_ok = duration_sec == 0
+                        || rec
+                            .duration
+                            .map(|d| d > 0.0 && (d - duration_sec as f64).abs() <= 3.5)
+                            .unwrap_or(true);
+                    if dur_ok && (has_synced || rec.instrumental.unwrap_or(false)) {
                         return Ok(lrclib_record_to_result(rec, "lrclib-get"));
                     }
                 }
             }
         }
 
-        // 2. Cleaned search query via /api/search?q=<clean_track> <primary_artist>
+        // 2. Merged search across track_name+artist_name AND q=<clean_track> <primary_artist>
         let (clean_track, primary_artist) = clean_spotify_track_and_artist(&track, &artist);
+        let mut merged: Vec<LrcLibRecord> = Vec::new();
+        if !clean_track.is_empty() && !primary_artist.is_empty() {
+            if let Ok(resp) = client
+                .get("https://lrclib.net/api/search")
+                .query(&[
+                    ("track_name", clean_track.as_str()),
+                    ("artist_name", primary_artist.as_str()),
+                ])
+                .send()
+            {
+                if resp.status().is_success() {
+                    if let Ok(list) = resp.json::<Vec<LrcLibRecord>>() {
+                        merged.extend(list);
+                    }
+                }
+            }
+        }
         let q = if primary_artist.is_empty() {
             clean_track.clone()
         } else {
             format!("{clean_track} {primary_artist}")
         };
-        if let Ok(resp) = client
-            .get("https://lrclib.net/api/search")
-            .query(&[("q", q)])
-            .send()
-        {
-            if resp.status().is_success() {
-                if let Ok(list) = resp.json::<Vec<LrcLibRecord>>() {
-                    if let Some(best) = pick_best_lrclib_candidate(
-                        &list,
-                        &clean_track,
-                        &primary_artist,
-                        duration_sec,
-                    ) {
-                        return Ok(lrclib_record_to_result(best, "lrclib-search"));
+        if !q.is_empty() {
+            if let Ok(resp) = client
+                .get("https://lrclib.net/api/search")
+                .query(&[("q", q)])
+                .send()
+            {
+                if resp.status().is_success() {
+                    if let Ok(list) = resp.json::<Vec<LrcLibRecord>>() {
+                        merged.extend(list);
                     }
                 }
+            }
+        }
+        if !merged.is_empty() {
+            if let Some(best) = pick_best_lrclib_candidate(
+                &merged,
+                &clean_track,
+                &primary_artist,
+                duration_sec,
+            ) {
+                return Ok(lrclib_record_to_result(best, "lrclib-search"));
             }
         }
 
@@ -1266,22 +1604,20 @@ fn spawn_spotify_poller(app: AppHandle, shared_state: Arc<Mutex<SpotifyPayload>>
     {
         thread::spawn(move || {
             let mut cached_mgr = None;
-            let mut cached_thumb_key = String::new();
-            let mut cached_thumb_url = String::new();
             let mut timeline = TimelineTracker::default();
+            let mut was_found = false;
 
             loop {
-                let payload = winrt_spotify::poll_once(
-                    &mut cached_mgr,
-                    &mut cached_thumb_key,
-                    &mut cached_thumb_url,
-                    &mut timeline,
-                );
+                let payload = winrt_spotify::poll_once(&mut cached_mgr, &mut timeline);
+                let is_found = payload.found;
                 if let Ok(mut guard) = shared_state.lock() {
                     *guard = payload.clone();
                 }
-                let _ = app.emit("spotify-update", payload);
-                thread::sleep(Duration::from_secs(1));
+                if is_found || was_found {
+                    let _ = app.emit("spotify-update", payload);
+                }
+                was_found = is_found;
+                thread::sleep(Duration::from_millis(if is_found { 1000 } else { 2500 }));
             }
         });
     }
@@ -1416,6 +1752,8 @@ pub fn run() {
             set_mini_mode,
             get_spotify_snapshot,
             send_media_key,
+            set_spotify_volume,
+            toggle_spotify_mute,
             seek_spotify,
             fetch_synced_lyrics,
             configure_telegram,
@@ -1693,5 +2031,53 @@ mod telegram_tests {
         let best = pick_best_lrclib_candidate(&candidates, "Anytime Anywhere", "milet", 230)
             .expect("should select best synced candidate");
         assert_eq!(best.synced_lyrics.as_deref(), Some("[00:10.00] exact match"));
+    }
+
+    #[test]
+    fn folds_vietnamese_and_traditional_chinese_and_rejects_mv_duration() {
+        use super::{
+            clean_spotify_track_and_artist, normalize_cmp, pick_best_lrclib_candidate, LrcLibRecord,
+        };
+        assert_eq!(normalize_cmp("Sơn Tùng M-TP"), normalize_cmp("Son Tung M-TP"));
+        assert_eq!(
+            normalize_cmp("Chúng Ta Của Hiện Tại"),
+            normalize_cmp("Chung Ta Cua Hien Tai")
+        );
+        assert_eq!(normalize_cmp("周杰倫"), normalize_cmp("周杰伦"));
+        assert_eq!(normalize_cmp("嘉賓"), normalize_cmp("嘉宾"));
+
+        let (t1, _) = clean_spotify_track_and_artist(
+            "Chúng Ta Của Hiện Tại (Official Music Video)",
+            "Sơn Tùng M-TP",
+        );
+        assert_eq!(t1, "Chúng Ta Của Hiện Tại");
+
+        let (t2, _) = clean_spotify_track_and_artist("晴天（影视版）", "周杰倫");
+        assert_eq!(t2, "晴天");
+
+        let (t3, _) = clean_spotify_track_and_artist("Track Name (Remix)", "Artist");
+        assert_eq!(t3, "Track Name (Remix)");
+
+        let mv_vs_studio = vec![
+            LrcLibRecord {
+                track_name: Some("嘉宾".into()),
+                artist_name: Some("张远".into()),
+                duration: Some(334.0),
+                instrumental: Some(false),
+                synced_lyrics: Some("[00:45.00] mv intro late".into()),
+                plain_lyrics: None,
+            },
+            LrcLibRecord {
+                track_name: Some("嘉賓".into()),
+                artist_name: Some("張遠".into()),
+                duration: Some(275.0),
+                instrumental: Some(false),
+                synced_lyrics: Some("[00:18.00] studio accurate".into()),
+                plain_lyrics: None,
+            },
+        ];
+        let best = pick_best_lrclib_candidate(&mv_vs_studio, "嘉宾", "张远", 274)
+            .expect("should prefer studio duration over MV");
+        assert_eq!(best.synced_lyrics.as_deref(), Some("[00:18.00] studio accurate"));
     }
 }

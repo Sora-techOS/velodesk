@@ -970,7 +970,18 @@ function makeMusicEl(tag = 'div') {
       contains(c) { return classes.has(c); },
     },
     addEventListener() {},
-    appendChild(child) { children.push(child); return child; },
+    appendChild(child) {
+      child._parentChildren = children;
+      children.push(child);
+      return child;
+    },
+    remove() {
+      const parentList = this._parentChildren;
+      if (parentList) {
+        const i = parentList.indexOf(this);
+        if (i >= 0) parentList.splice(i, 1);
+      }
+    },
     setAttribute(k, v) { this[k] = v; },
     getAttribute(k) { return this[k]; },
     removeAttribute(k) { delete this[k]; },
@@ -1005,6 +1016,8 @@ test('MusicStage parses LRC timestamps/offsets, syncs active lyric, seeks Spotif
     localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
     setInterval: () => 1,
     clearInterval: () => {},
+    setTimeout,
+    clearTimeout,
     document: {
       hidden: false,
       getElementById: (id) => getEl(id),
@@ -1027,20 +1040,22 @@ test('MusicStage parses LRC timestamps/offsets, syncs active lyric, seeks Spotif
   vm.runInContext('this.stage = MusicStage;', sandbox);
 
   const stage = sandbox.stage;
+  // Per LRC spec, positive [offset:+500] shifts timestamps 500ms EARLIER (baseMs - offsetMs),
+  // and NetEase/ZingMP3 credit header lines are filtered out.
   const parsed = stage.parseLrc(
-    '[offset:500]\n[ti:Demo]\n[00:10.00][00:30.25]Repeat line\n[00:12.50]\n[00:18.500]Middle line\n[00:20.00]\n[00:29.50]After break'
+    '[offset:500]\n[ti:Demo]\n[00:00.50]作词 : Demo Writer\n[00:01.00]Sáng tác: Ca sĩ Demo\n[00:10.00][00:30.25]Repeat line\n[00:12.50]\n[00:18.500]Middle line\n[00:20.00]\n[00:29.50]After break'
   );
   assert.equal(parsed.length, 5);
-  assert.equal(parsed[0].timeMs, 10500);
-  assert.equal(parsed[1].timeMs, 19000);
+  assert.equal(parsed[0].timeMs, 9500);
+  assert.equal(parsed[1].timeMs, 18000);
   assert.equal(parsed[1].text, 'Middle line');
-  assert.equal(parsed[2].timeMs, 20500);
+  assert.equal(parsed[2].timeMs, 19500);
   assert.equal(parsed[2].text, '♪', 'Instrumental gaps >=8s must be preserved');
-  assert.equal(parsed[3].timeMs, 30000);
-  assert.equal(parsed[4].timeMs, 30750);
+  assert.equal(parsed[3].timeMs, 29000);
+  assert.equal(parsed[4].timeMs, 29750);
 
   assert.equal(stage.findActiveLineIndex(parsed, 9000), -1);
-  assert.equal(stage.findActiveLineIndex(parsed, 10500), 0);
+  assert.equal(stage.findActiveLineIndex(parsed, 9500), 0);
   assert.equal(stage.findActiveLineIndex(parsed, 22000), 2);
   assert.equal(stage.findActiveLineIndex(parsed, 99999), 4);
 
@@ -1055,6 +1070,8 @@ test('MusicStage parses LRC timestamps/offsets, syncs active lyric, seeks Spotif
     durationMs: 230000,
     anchorPerfNow: 1000,
     canSeek: true,
+    volume: 1,
+    muted: false,
   };
   stage.activeTrackKey = stage.normalizeKey('Anytime Anywhere', 'milet');
   stage.lyricsStatus = 'synced';
@@ -1073,16 +1090,29 @@ test('MusicStage parses LRC timestamps/offsets, syncs active lyric, seeks Spotif
     artist: 'milet',
     positionMs: 12350,
     durationMs: 230000,
+    volume: 0.65,
+    muted: false,
   });
   assert.equal(stage.state.basePositionMs, 12350);
+  assert.equal(stage.state.volume, 0.65);
 
-  stage.seekToMs(19500);
-  assert.equal(seekedTo, 19500);
+  stage.seekToMs(18500);
+  assert.equal(seekedTo, 18500);
   assert.equal(stage.activeLineIndex, 1);
-  assert.equal(getEl('music-time-cur').textContent, '00:19');
-  assert.equal(getEl('music-lyrics-list').children[0].textContent, 'Repeat line');
-  assert.equal(getEl('music-lyrics-list').children[1].textContent, 'Middle line');
-  assert.equal(getEl('music-lyrics-list').children[2].textContent, '♪');
+  assert.equal(getEl('music-time-cur').textContent, '00:18');
+  const trioChildren = getEl('music-lyrics-list').children;
+  const prevNode = trioChildren.find((n) => n.classList.contains('prev'));
+  const activeNodeBefore = trioChildren.find((n) => n.classList.contains('active'));
+  const nextNodeBefore = trioChildren.find((n) => n.classList.contains('next'));
+  assert.equal(prevNode.textContent, 'Repeat line');
+  assert.equal(activeNodeBefore.textContent, 'Middle line');
+  assert.equal(nextNodeBefore.textContent, '♪');
+
+  // Advancing +1 line reuses the exact same DOM node references for smooth CSS conveyor gliding
+  stage.activeLineIndex = 2;
+  stage.renderSyncedTrio();
+  assert.equal(activeNodeBefore.classList.contains('prev'), true);
+  assert.equal(nextNodeBefore.classList.contains('active'), true);
 
   stage.control('playpause');
   assert.equal(stage.state.playing, false);
@@ -1108,6 +1138,8 @@ test('MusicStage fetches/caches LRCLIB lyrics, imports custom .lrc, cleans track
 
   let fetchCalls = 0;
   let clearedTimers = 0;
+  const volCalls = [];
+  let muteToggles = 0;
   const sandbox = {
     URL,
     Date,
@@ -1129,6 +1161,8 @@ test('MusicStage fetches/caches LRCLIB lyrics, imports custom .lrc, cleans track
     },
     setInterval: () => 42,
     clearInterval: () => { clearedTimers += 1; },
+    setTimeout,
+    clearTimeout,
     document: {
       hidden: false,
       getElementById: (id) => getEl(id),
@@ -1153,6 +1187,8 @@ test('MusicStage fetches/caches LRCLIB lyrics, imports custom .lrc, cleans track
           };
         },
         sendMediaKey: () => {},
+        setSpotifyVolume: async (v) => { volCalls.push(v); return v; },
+        toggleSpotifyMute: async () => { muteToggles += 1; return muteToggles % 2 === 1; },
         onSpotifyUpdate: () => {},
       },
     },
@@ -1210,13 +1246,28 @@ test('MusicStage fetches/caches LRCLIB lyrics, imports custom .lrc, cleans track
   assert.equal(ok, true);
   assert.equal(stage.lyricsLines[0].text, 'Custom anime line');
 
-  // Verify offset persistence & default vocal lead-in
-  assert.equal(stage.DEFAULT_LYRIC_LEAD_MS, 220);
-  stage.adjustLyricOffset(200);
-  assert.equal(storage.get('ls_music_lyric_offset_ms'), '420');
+  // Verify per-song offset persistence & default vocal lead-in
+  assert.equal(stage.DEFAULT_LYRIC_LEAD_MS, 280);
+  stage.adjustLyricOffset(150);
+  assert.equal(storage.get('ls_music_lyric_offset_ms'), '430');
+  const songOffsets = JSON.parse(storage.get('ls_song_lyric_offsets_v1'));
+  assert.equal(songOffsets['anytime anywhere::milet'], 430);
   stage.resetLyricOffset();
-  assert.equal(stage.lyricOffsetMs, 220);
+  assert.equal(stage.lyricOffsetMs, 280);
   assert.equal(storage.has('ls_music_lyric_offset_ms'), false);
+
+  // Verify native Spotify volume control & Zen HUD toggle
+  stage.setVolumePercent(64);
+  assert.equal(stage.state.volume, 0.64);
+  assert.equal(volCalls.at(-1), 0.64);
+  stage.toggleMute();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(muteToggles, 1);
+  assert.equal(stage.state.muted, true);
+  stage.toggleZenHud(true);
+  assert.equal(getEl('music-lyrics-view').classList.contains('zen-hud'), true);
+  stage.toggleZenHud(false);
+  assert.equal(getEl('music-lyrics-view').classList.contains('zen-hud'), false);
 
   // Background fit resolution keeps non-16:9 images 100% uncropped & persists user selection
   assert.equal(stage.resolveEffectiveBgFit('auto', 736, 736), 'contain');
@@ -1249,6 +1300,12 @@ test('ui/index.html removes SoraLobby and old header Spotify widget, wires Music
   assert.match(html, /data-bg-fit-opt="fill"/);
   assert.match(html, /data-bg-fit-opt="cover"/);
   assert.match(html, /id="music-player-card"/);
+  assert.doesNotMatch(html, /id="music-album-art"/, 'Cover art must be removed for coverless HUD');
+  assert.match(html, /id="music-vol-slider"/);
+  assert.match(html, /id="music-mute-btn"/);
+  assert.match(html, /id="music-zen-btn"/);
+  assert.match(html, /id="music-zen-restore"/);
+  assert.doesNotMatch(html, /#2563eb|#6366f1|#db2777/, 'Purple/pink-blue candy chrome gradient must be removed');
   assert.match(html, /id="music-seek-fill"[\s\S]{0,180}#fff5f8|background:\s*linear-gradient\(90deg,\s*rgba\(241,\s*245,\s*249,\s*0\.86\)\s*0%,\s*#fff5f8\s*100%\)/);
   assert.doesNotMatch(html, /#music-seek-fill\s*\{[^}]*#34d399/);
   assert.match(html, /\.music-time-row\s*\{[^}]*tabular-nums/);
