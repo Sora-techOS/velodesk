@@ -45,440 +45,25 @@ function jsonResponse(body, status = 200, headers = {}) {
   });
 }
 
+const PORTFOLIO_CSP = "default-src 'self'; img-src 'self' data: blob: https://a.ppy.sh https://assets.ppy.sh; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
 function statusPageResponse() {
   const html = `<!doctype html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#faf7fb">
-  <link rel="icon" type="image/jpeg" href="/images/sora-honda-favicon.jpg">
-  <meta name="description" content="VeloDesk — Ứng dụng lập lịch học tập siêu nhẹ viết bằng Tauri Rust, kết hợp trợ lý Telegram Sora Honda trực tuyến 24/7.">
-  <meta property="og:title" content="VeloDesk — Sora Honda · Cloud 24/7">
-  <meta property="og:description" content="Lịch học UIT, Tủ Môn Học và trợ lý Telegram Sora Honda chạy 24/7.">
+  <meta name="theme-color" content="#0b0d0b">
+  <meta name="description" content="gkiet — UIT student, indie builder of VeloDesk, Ayaka Mobile PWA, Sora Cloud Bot, osu! player and Arena of Valor archive.">
+  <meta property="og:title" content="gkiet — Projects &amp; Game Archive">
+  <meta property="og:description" content="Personal site of gkiet: VeloDesk v3.5.0, Ayaka PWA, Sora Cloud Bot 24/7, live osu! ranking &amp; game memories.">
   <meta property="og:type" content="website">
-  <title>VeloDesk — Sora Honda</title>
+  <link rel="icon" type="image/jpeg" href="/images/sora-honda-favicon.jpg">
+  <link rel="stylesheet" href="/assets/portfolio.css">
+  <title>gkiet — VeloDesk &amp; Archive</title>
   <style>
-    :root{
-      color-scheme:light;
-      --bg:#faf7fb;
-      --surface:#ffffff;
-      --surface-soft:#fff9fc;
-      --ink:#241e33;
-      --muted:#675f78;
-      --line:#ece3f3;
-      --accent:#8b5cd6;
-      --accent-soft:#f3ebff;
-      --sky:#67b2e0;
-      --peach:#f3a89b;
-      --mint:#39a86b;
-      --hero-shift:0px;
-      font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
-    }
-    *{box-sizing:border-box}
-    html{scroll-behavior:smooth;background:var(--bg);color:var(--ink)}
-    body{
-      margin:0;
-      min-height:100vh;
-      overflow-x:hidden;
-      background:
-        radial-gradient(ellipse 60% 40% at 8% 0%,#e4f3fc 0,transparent 65%),
-        radial-gradient(ellipse 55% 42% at 95% 18%,#fceae6 0,transparent 62%),
-        radial-gradient(ellipse 65% 45% at 50% 62%,#f1e7fb 0,transparent 70%),
-        var(--bg);
-      color:var(--ink);
-      line-height:1.55;
-    }
-    a{color:inherit;text-decoration:none}
-    img{display:block;max-width:100%}
-
-    /* Top scroll progress + sticky glass nav */
-    .progress-track{position:fixed;top:0;left:0;right:0;z-index:60;height:3px;background:transparent;pointer-events:none}
-    #scroll-progress{height:100%;width:100%;transform:scaleX(0);transform-origin:left center;background:linear-gradient(90deg,var(--sky),var(--accent),var(--peach));transition:transform .08s linear}
-    .topbar{
-      position:sticky;top:0;z-index:50;
-      backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
-      background:rgba(250,247,251,.78);
-      border-bottom:1px solid rgba(236,227,243,.85);
-    }
-    .topbar-inner{
-      width:min(1120px,calc(100% - 32px));
-      margin:0 auto;
-      height:64px;
-      display:flex;align-items:center;justify-content:space-between;gap:16px;
-    }
-    .brand{display:inline-flex;align-items:center;gap:10px;font-size:15px;letter-spacing:-.01em}
-    .mark{
-      display:grid;place-items:center;width:34px;height:34px;
-      border:1px solid #e5d8f2;border-radius:11px;
-      background:linear-gradient(145deg,#ffffff,#f7f0ff);
-      color:var(--accent);font-size:17px;font-weight:850;
-      box-shadow:0 4px 12px rgba(113,81,142,.12);
-    }
-    .brand span{color:var(--muted);font-weight:500}
-    .nav-links{display:flex;align-items:center;gap:6px}
-    .nav-links a{
-      padding:7px 13px;border-radius:999px;
-      color:var(--muted);font-size:13px;font-weight:600;
-      transition:color .2s ease,background .2s ease;
-    }
-    .nav-links a:hover,.nav-links a.active{color:var(--ink);background:rgba(139,92,214,.1)}
-    .nav-cta{display:flex;align-items:center;gap:10px}
-    .live-chip{
-      display:inline-flex;align-items:center;gap:7px;
-      padding:6px 12px;border:1px solid #d5ecdf;border-radius:999px;
-      background:#f1fbf5;color:#2f6848;font-size:12px;font-weight:650;
-    }
-    .dot{width:8px;height:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 10px rgba(57,168,107,.5);flex:0 0 auto}
-    .dot.pulse{animation:pulse 2.4s ease-in-out infinite}
-    @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(57,168,107,.45);opacity:1}50%{box-shadow:0 0 0 6px rgba(57,168,107,0);opacity:.75}}
-    .nav-download{
-      display:inline-flex;align-items:center;gap:6px;
-      padding:8px 15px;border-radius:11px;
-      background:var(--ink);color:#fff;font-size:13px;font-weight:700;
-      box-shadow:0 6px 16px rgba(36,30,51,.18);
-      transition:transform .25s ease,box-shadow .25s ease;
-    }
-    .nav-download:hover{transform:translateY(-2px);box-shadow:0 10px 22px rgba(36,30,51,.25)}
-
-    /* Layout & Scroll Reveal */
-    .container{width:min(1120px,calc(100% - 32px));margin:0 auto}
-    section{scroll-margin-top:78px}
-    .js-reveal [data-reveal]{
-      opacity:0;
-      transform:translateY(34px) scale(.985);
-      filter:blur(4px);
-      transition:opacity .75s cubic-bezier(.22,1,.36,1) var(--d,0ms),
-                 transform .75s cubic-bezier(.22,1,.36,1) var(--d,0ms),
-                 filter .7s ease var(--d,0ms);
-      will-change:opacity,transform;
-    }
-    .js-reveal [data-reveal].in-view{
-      opacity:1;
-      transform:none;
-      filter:none;
-    }
-
-    /* Section 1: Hero */
-    .hero-section{
-      padding:clamp(34px,6vh,68px) 0 clamp(44px,7vh,76px);
-      min-height:calc(100vh - 64px);
-      display:flex;flex-direction:column;justify-content:center;
-    }
-    .hero-card{
-      position:relative;
-      display:grid;
-      grid-template-columns:minmax(0,1.08fr) minmax(300px,.92fr);
-      align-items:center;
-      gap:clamp(24px,4vw,52px);
-      padding:clamp(28px,5vw,56px);
-      border:1px solid #ede4f4;
-      border-radius:32px;
-      background:linear-gradient(135deg,rgba(255,255,255,.92),rgba(255,248,252,.88));
-      box-shadow:0 28px 80px rgba(79,59,106,.12);
-      overflow:hidden;
-    }
-    .hero-card::before{
-      content:"";position:absolute;inset:auto -120px -140px auto;width:420px;height:420px;
-      border-radius:50%;
-      background:radial-gradient(circle,rgba(103,178,224,.18),rgba(243,168,155,.12) 48%,transparent 72%);
-      pointer-events:none;
-    }
-    .eyebrow{
-      display:inline-flex;align-items:center;gap:8px;
-      padding:6px 12px;border-radius:999px;
-      background:var(--accent-soft);color:#7547bd;
-      font-size:11px;font-weight:750;letter-spacing:.14em;text-transform:uppercase;
-    }
-    h1{
-      margin:18px 0 16px;
-      font-size:clamp(36px,5.4vw,62px);
-      line-height:1.06;
-      letter-spacing:-.045em;
-      font-weight:850;
-    }
-    h1 span{
-      background:linear-gradient(110deg,#7c4fd0,#4a97cf 65%,#d87686);
-      -webkit-background-clip:text;background-clip:text;color:transparent;
-    }
-    .hero-intro{
-      max-width:540px;margin:0;
-      color:var(--muted);font-size:16px;line-height:1.72;
-    }
-    .status{
-      display:inline-flex;align-items:center;gap:11px;
-      margin-top:24px;padding:7px 15px 7px 8px;
-      border:1px solid #d7ecdf;border-radius:999px;
-      background:#f2fbf5;color:#2f6848;font-size:13px;font-weight:650;
-    }
-    .status-avatar{
-      position:relative;display:block;width:38px;height:38px;flex:0 0 auto;
-      overflow:hidden;border:2px solid #fff;border-radius:50%;
-      box-shadow:0 3px 10px rgba(47,104,72,.18);
-    }
-    .status-avatar img{width:100%;height:100%;object-fit:cover;object-position:center 24%}
-    .status-avatar .dot{position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border:2px solid #fff}
-    .status-copy{display:grid;gap:1px}
-    .status-copy small{color:#5e876d;font-size:11px;font-weight:550}
-    .actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:26px}
-    .button{
-      display:inline-flex;align-items:center;gap:11px;
-      min-height:58px;padding:7px 16px 7px 8px;
-      border:1px solid var(--ink);border-radius:16px;
-      background:var(--ink);color:#fff;font-size:14px;font-weight:750;
-      box-shadow:0 12px 26px rgba(36,30,51,.22);
-      transition:transform .3s ease,box-shadow .3s ease;
-    }
-    .button:hover{transform:translateY(-4px);box-shadow:0 16px 32px rgba(36,30,51,.28)}
-    .button-avatar{width:42px;height:42px;flex:0 0 auto;overflow:hidden;border:2px solid rgba(255,255,255,.92);border-radius:12px}
-    .button-avatar img{width:100%;height:100%;object-fit:cover;object-position:center 22%}
-    .button-label{display:grid;gap:2px;text-align:left}
-    .button-label small{color:#cbd5e1;font-size:11px;font-weight:550}
-    .button-arrow{margin-left:2px;color:#e9d5ff;font-size:18px}
-    .button.secondary{
-      min-height:54px;padding:0 18px;
-      border-color:#e5dceb;background:#fff;color:#4f4660;
-      box-shadow:0 6px 16px rgba(88,71,107,.08);
-    }
-    .button.secondary:hover{transform:translateY(-2px);box-shadow:0 10px 22px rgba(88,71,107,.14)}
-
-    /* Layered Manga Hero Stage */
-    .visual{position:relative;display:grid;place-items:center;min-height:410px}
-    .visual::before{
-      content:"";position:absolute;width:86%;aspect-ratio:1;border-radius:50%;
-      background:radial-gradient(circle,rgba(181,226,250,.55),rgba(247,210,224,.36) 50%,transparent 74%);
-    }
-    .photo-stage{position:relative;width:min(100%,410px);height:390px}
-    .photo{
-      position:relative;margin:0;overflow:hidden;
-      border:6px solid #fff;border-radius:28px;
-      background:#f4eef8;
-      box-shadow:0 0 0 1px rgba(36,30,51,.05),0 26px 52px rgba(72,53,94,.18);
-    }
-    .photo img{width:100%;height:100%;object-fit:cover}
-    .photo-main{
-      position:absolute;inset:14px 26px 34px 10px;z-index:2;
-      isolation:isolate;
-      border:1px solid rgba(36,30,51,.06);
-      background:linear-gradient(145deg,#fff3eb,#ffe6ef);
-      animation:slow-float 6.5s ease-in-out infinite;
-    }
-    .photo-main img{width:100%;height:100%;object-fit:cover;object-position:center 22%;mix-blend-mode:multiply}
-    .photo-accent{
-      position:absolute;right:0;top:0;z-index:3;
-      width:128px;height:156px;
-      border-width:4px;border-radius:20px;
-      background:#dcf4fa;
-      transform:rotate(6deg) translateY(calc(var(--hero-shift) * -0.45));
-      transition:transform .35s ease;
-    }
-    .photo-accent img{object-position:center top}
-    .photo-mini{
-      position:absolute;left:-6px;bottom:28px;z-index:3;
-      width:96px;height:96px;
-      border-width:4px;border-radius:18px;
-      transform:rotate(-7deg) translateY(calc(var(--hero-shift) * 0.35));
-      transition:transform .35s ease;
-    }
-    .photo-stage:hover .photo-accent{transform:rotate(9deg) translateY(-6px)}
-    .photo-stage:hover .photo-mini{transform:rotate(-10deg) translateY(4px)}
-    @keyframes slow-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
-    .visual-note{
-      position:absolute;z-index:4;left:50%;bottom:8px;transform:translateX(-50%);
-      display:inline-flex;align-items:center;gap:8px;
-      padding:9px 15px;border:1px solid rgba(255,255,255,.92);border-radius:999px;
-      background:rgba(255,253,250,.84);backdrop-filter:blur(12px);
-      color:#4c415c;font-size:12px;font-weight:650;white-space:nowrap;
-      box-shadow:0 12px 24px rgba(68,52,88,.14);
-    }
-    .scroll-cue{
-      margin:24px auto 0;
-      display:inline-flex;align-items:center;gap:8px;
-      color:var(--muted);font-size:13px;font-weight:600;
-      opacity:.82;transition:opacity .2s ease,transform .2s ease;
-    }
-    .scroll-cue:hover{opacity:1;transform:translateY(3px)}
-
-    /* Section Headings */
-    .section-block{padding:clamp(56px,8vw,104px) 0}
-    .section-head{max-width:660px;margin-bottom:clamp(28px,4vw,44px)}
-    .section-kicker{
-      color:var(--accent);font-size:12px;font-weight:750;
-      letter-spacing:.16em;text-transform:uppercase;
-    }
-    .section-head h2{
-      margin:10px 0 12px;
-      font-size:clamp(28px,4vw,42px);
-      line-height:1.12;letter-spacing:-.035em;font-weight:820;
-    }
-    .section-head p{margin:0;color:var(--muted);font-size:16px;line-height:1.68}
-
-    /* Section 2: Features Bento Grid */
-    .bento-grid{
-      display:grid;
-      grid-template-columns:repeat(3,minmax(0,1fr));
-      gap:16px;
-    }
-    .feature-card{
-      position:relative;
-      min-height:190px;
-      padding:24px;
-      border:1px solid var(--line);
-      border-radius:22px;
-      background:rgba(255,255,255,.88);
-      box-shadow:0 10px 30px rgba(72,53,94,.06);
-      display:flex;flex-direction:column;justify-content:space-between;
-      transition:transform .32s cubic-bezier(.22,1,.36,1),box-shadow .32s ease,border-color .32s ease;
-    }
-    .feature-card:hover{
-      transform:translateY(-6px);
-      border-color:#d8c6ec;
-      box-shadow:0 20px 44px rgba(72,53,94,.13);
-    }
-    .card-copy{max-width:calc(100% - 58px)}
-    .feature-card small{color:#8a68b3;font-size:11px;font-weight:750;letter-spacing:.12em;text-transform:uppercase}
-    .feature-card h3{margin:12px 0 8px;font-size:18px;letter-spacing:-.02em;color:var(--ink)}
-    .feature-card p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.65}
-    .feature-tag{
-      margin-top:16px;display:inline-flex;align-items:center;gap:6px;width:fit-content;
-      padding:5px 10px;border-radius:999px;
-      background:#f6f1fc;color:#6c4ca6;font-size:11.5px;font-weight:650;
-    }
-    .sticker{
-      position:absolute;z-index:2;right:14px;top:14px;
-      width:54px;height:54px;margin:0;padding:3px;overflow:hidden;
-      border:1px solid #fff;border-radius:16px;background:#fff;
-      box-shadow:0 8px 20px rgba(62,53,69,.16);
-      transform:rotate(var(--sticker-angle,6deg));
-      transition:transform .35s ease,opacity .35s ease;
-      opacity:.88;
-    }
-    .sticker img{width:100%;height:100%;border-radius:12px;object-fit:cover}
-    .sticker-cloud{--sticker-angle:7deg}
-    .sticker-sync{--sticker-angle:-6deg}
-    .sticker-privacy{--sticker-angle:6deg}
-    .sticker-cal{--sticker-angle:-5deg}
-    .feature-card:hover .sticker{opacity:1;animation:sticker-wiggle .7s ease-in-out}
-    @keyframes sticker-wiggle{
-      0%,100%{transform:rotate(var(--sticker-angle))}
-      25%{transform:translateY(-3px) rotate(calc(var(--sticker-angle) + 4deg))}
-      50%{transform:rotate(calc(var(--sticker-angle) - 3deg))}
-      75%{transform:translateY(-1px) rotate(calc(var(--sticker-angle) + 2deg))}
-    }
-
-    /* Section 3: Download Section */
-    .download-band{
-      position:relative;
-      overflow:hidden;
-      padding:clamp(32px,5.5vw,58px);
-      border-radius:32px;
-      background:
-        radial-gradient(ellipse 65% 80% at 88% 20%,rgba(124,186,232,.28),transparent 62%),
-        radial-gradient(ellipse 55% 70% at 14% 92%,rgba(167,114,226,.32),transparent 60%),
-        linear-gradient(140deg,#1c1729,#28203c 55%,#1f263c);
-      color:#f8f6fc;
-      box-shadow:0 30px 80px rgba(28,23,41,.28);
-    }
-    .download-grid{
-      position:relative;z-index:2;
-      display:grid;
-      grid-template-columns:minmax(0,1.2fr) minmax(240px,.8fr);
-      gap:32px;align-items:center;
-    }
-    .download-band .eyebrow{background:rgba(255,255,255,.12);color:#e4d2ff}
-    .download-band h2{
-      margin:16px 0 12px;
-      font-size:clamp(28px,4.2vw,44px);
-      line-height:1.1;letter-spacing:-.035em;color:#fff;
-    }
-    .download-band p{margin:0;color:#cec6dc;font-size:15.5px;line-height:1.68;max-width:540px}
-    .spec-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
-    .spec-pills span{
-      padding:6px 12px;border:1px solid rgba(255,255,255,.16);border-radius:999px;
-      background:rgba(255,255,255,.07);color:#ebe5f7;font-size:12px;font-weight:600;
-    }
-    .dl-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:26px}
-    .dl-primary{
-      display:inline-flex;align-items:center;gap:12px;
-      min-height:60px;padding:8px 20px 8px 10px;
-      border-radius:16px;background:#ffffff;color:#1d172b;
-      font-size:14.5px;font-weight:800;
-      box-shadow:0 14px 32px rgba(0,0,0,.28);
-      transition:transform .28s ease,box-shadow .28s ease;
-    }
-    .dl-primary:hover{transform:translateY(-4px);box-shadow:0 20px 40px rgba(0,0,0,.36)}
-    .dl-primary img{width:42px;height:42px;border-radius:11px;object-fit:cover;object-position:center top}
-    .dl-primary small{display:block;color:#5c5370;font-size:11.5px;font-weight:600}
-    .dl-secondary{
-      display:inline-flex;align-items:center;gap:8px;
-      min-height:54px;padding:0 18px;
-      border:1px solid rgba(255,255,255,.22);border-radius:15px;
-      background:rgba(255,255,255,.08);color:#fff;
-      font-size:13.5px;font-weight:650;
-      transition:background .25s ease,transform .25s ease;
-    }
-    .dl-secondary:hover{background:rgba(255,255,255,.15);transform:translateY(-2px)}
-    .steps-strip{
-      display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;
-      margin-top:28px;padding-top:22px;
-      border-top:1px solid rgba(255,255,255,.12);
-    }
-    .step-item strong{display:block;font-size:13px;color:#fff;margin-bottom:3px}
-    .step-item span{font-size:12px;color:#beb5d0}
-    .download-art{
-      position:relative;display:grid;place-items:center;
-    }
-    .download-frame{
-      width:min(100%,280px);aspect-ratio:4/5;margin:0;overflow:hidden;
-      border:4px solid rgba(255,255,255,.24);border-radius:26px;
-      background:rgba(255,255,255,.08);
-      box-shadow:0 24px 52px rgba(0,0,0,.36);
-      transform:rotate(2.5deg);
-      transition:transform .4s ease;
-    }
-    .download-band:hover .download-frame{transform:rotate(0deg) translateY(-6px)}
-    .download-frame img{width:100%;height:100%;object-fit:cover;object-position:center top}
-
-    /* Footer */
-    footer{
-      padding:30px 0 42px;
-      display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;
-      color:#7c748b;font-size:12.5px;
-    }
-    footer a{color:#7751b5;font-weight:600}
-    .health-controls{display:inline-flex;align-items:center;gap:10px}
-    .ping-btn{
-      padding:6px 12px;border:1px solid #dfd3ec;border-radius:10px;
-      background:#fff;color:#4f4366;font-size:12px;font-weight:650;cursor:pointer;
-      transition:background .2s ease,transform .2s ease;
-    }
-    .ping-btn:hover{background:#f7f1fd;transform:translateY(-1px)}
-    .ping-btn:disabled{opacity:.6;cursor:wait}
-
-    /* Responsive */
-    @media(max-width:960px){
-      .hero-card,.download-grid{grid-template-columns:1fr}
-      .visual{min-height:350px;order:-1}
-      .bento-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-      .nav-links{display:none}
-      .download-art{order:-1}
-      .download-frame{max-width:220px}
-    }
-    @media(max-width:640px){
-      .topbar-inner{height:58px}
-      .live-chip{display:none}
-      .hero-section{min-height:auto;padding-top:20px}
-      .bento-grid,.steps-strip{grid-template-columns:1fr}
-      .photo-stage{height:330px}
-      .photo-accent{width:102px;height:126px}
-      .photo-mini{width:78px;height:78px}
-      footer{flex-direction:column;align-items:flex-start}
-    }
-    @media(prefers-reduced-motion:reduce){
-      html{scroll-behavior:auto}
-      .js-reveal [data-reveal]{opacity:1;transform:none;filter:none;transition:none}
-      .button,.dl-primary,.feature-card,.photo-main,.sticker,.dot.pulse,.download-frame{animation:none;transition:none}
-      .button:hover,.feature-card:hover,.dl-primary:hover{transform:none}
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
     }
   </style>
 </head>
@@ -486,175 +71,536 @@ function statusPageResponse() {
   <div class="progress-track" aria-hidden="true"><div id="scroll-progress"></div></div>
 
   <header class="topbar">
-    <div class="topbar-inner">
-      <a class="brand" href="#intro"><span class="mark">V</span><strong>VeloDesk</strong><span>/ Cloud</span></a>
-      <nav class="nav-links" aria-label="Điều hướng chính">
-        <a href="#intro" class="active">Giới thiệu</a>
-        <a href="#features">Tính năng</a>
-        <a href="#download">Tải xuống</a>
+    <div class="container topbar-inner">
+      <a class="brand" href="#profile" aria-label="gkiet home">
+        <span class="brand-spark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9 4.9 19.1"/>
+          </svg>
+        </span>
+        <strong>gkiet</strong>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#profile" class="active"><span class="nav-idx">01</span> <span data-i18n="navProfile">Profile</span></a>
+        <a href="#projects"><span class="nav-idx">02</span> <span data-i18n="navProjects">Projects</span></a>
+        <a href="#games"><span class="nav-idx">03</span> <span data-i18n="navGames">Games</span></a>
+        <a href="/app" class="nav-ext"><span>Ayaka PWA</span> <span aria-hidden="true">↗</span></a>
       </nav>
-      <div class="nav-cta">
-        <span class="live-chip"><span class="dot pulse"></span>Sora 24/7</span>
-        <a class="nav-download" href="/app">Mở Mobile PWA</a>
+
+      <div class="topbar-actions">
+        <button type="button" id="btn-lang-toggle" class="lang-btn" aria-label="Toggle language">EN</button>
+        <span class="live-dot-wrap" title="Sora Cloud Worker">
+          <span id="nav-live-dot" class="live-dot"></span>
+        </span>
+        <button type="button" id="btn-owner-toggle" class="owner-btn" aria-label="Owner mode">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="4" y="11" width="16" height="10" rx="2"/>
+            <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+          </svg>
+          <span id="owner-btn-label" data-i18n="ownerBtn">Owner</span>
+        </button>
+        <a id="nav-github-link" class="gh-nav-link" href="https://github.com/Sora-techOS" target="_blank" rel="noopener noreferrer">
+          <span>GitHub</span> <span aria-hidden="true">↗</span>
+        </a>
       </div>
     </div>
   </header>
 
-  <main class="container">
-    <section id="intro" class="hero-section">
-      <div class="hero-card">
-        <div class="hero-copy" data-reveal>
-          <div class="eyebrow">VeloDesk v3.2.1 · PC Sora &amp; Mobile Ayaka PWA</div>
-          <h1>Lịch học của bạn,<br><span>luôn sẵn sàng.</span></h1>
-          <p class="hero-intro">Không gian sắp xếp thời khóa biểu UIT, Tủ Môn Học, Kho bài tập KaTeX và ghi chú trên Windows &amp; Android PWA — đồng bộ mã hóa AES-GCM 24/7.</p>
-          <div class="status">
-            <span class="status-avatar"><img src="/images/sora-honda-detail-01.jpg" alt=""><span class="dot pulse"></span></span>
-            <span class="status-copy"><strong>Sora đang hoạt động</strong><small>Cloud sync · PC &amp; Mobile PWA 24/7</small></span>
+  <main class="container main-wrap">
+    <!-- ==================== 01 / PROFILE ==================== -->
+    <section id="profile" class="section-block profile-section">
+      <div class="section-kicker" data-reveal>
+        <span>01 / <span data-i18n="kickerProfile">PROFILE</span></span>
+        <span class="kicker-meta" data-i18n="profileMeta">PERSONAL BENCH · 2027</span>
+      </div>
+
+      <div class="profile-grid" data-reveal>
+        <!-- Left Identity Card -->
+        <article class="surface-card profile-card">
+          <div class="profile-head">
+            <div class="profile-avatar-ring">
+              <img id="profile-avatar" src="https://a.ppy.sh/30514999" alt="gkiet avatar" loading="eager">
+            </div>
+            <div class="profile-identity">
+              <div class="profile-name-row">
+                <h1 id="profile-name">gkiet</h1>
+                <span id="profile-age" class="meta-pill" hidden></span>
+                <button type="button" id="btn-age-hint" class="meta-pill meta-pill-dashed owner-only" hidden data-i18n="addAge">+ Add age</button>
+              </div>
+              <p id="profile-school" class="profile-school">University of Information Technology (UIT — VNU-HCM)</p>
+            </div>
+            <button type="button" id="btn-edit-profile" class="btn-ghost btn-xs owner-only" hidden data-i18n="editProfile">Edit profile</button>
           </div>
-          <div class="actions">
-            <a class="button" href="/app">
-              <span class="button-avatar"><img src="/images/ayaka-icon-192.png" alt=""></span>
-              <span class="button-label"><strong>Mở Ayaka PWA (/app)</strong><small>Cài trực tiếp lên màn hình Android</small></span>
-              <span class="button-arrow" aria-hidden="true">→</span>
+
+          <p id="profile-bio" class="profile-bio">CS student at UIT building lightweight desktop &amp; cloud tools with Rust, Tauri, and Workers AI. Off hours on osu! and Arena of Valor.</p>
+
+          <div class="profile-links">
+            <a id="link-github" class="chip-link" href="https://github.com/Sora-techOS" target="_blank" rel="noopener noreferrer">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg>
+              <span>GitHub</span> <span aria-hidden="true">↗</span>
             </a>
-            <a class="button secondary" href="#download">Tải bản PC (.exe)</a>
+            <a id="link-telegram" class="chip-link" href="https://t.me/" target="_blank" rel="noopener noreferrer" hidden>
+              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+              <span>Telegram</span> <span aria-hidden="true">↗</span>
+            </a>
+            <button type="button" id="btn-telegram-hint" class="chip-link chip-link-dashed owner-only" hidden data-i18n="addTelegram">+ Add Telegram</button>
+            <a id="link-osu" class="chip-link" href="https://osu.ppy.sh/users/30514999" target="_blank" rel="noopener noreferrer">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
+              <span>osu!</span> <span aria-hidden="true">↗</span>
+            </a>
           </div>
-        </div>
-
-        <div class="visual" data-reveal style="--d:120ms">
-          <div class="photo-stage" role="group" aria-label="Bộ ảnh Sora Honda">
-            <figure class="photo photo-main"><img src="/images/sora-honda-main.jpg" alt="Chân dung màu Sora Honda" fetchpriority="high"></figure>
-            <figure class="photo photo-accent"><img src="/images/sora-honda-portrait.png" alt="Ảnh chân dung Sora Honda"></figure>
-            <figure class="photo photo-mini"><img src="/images/sora-honda-detail-04.jpg" alt="Khung truyện Sora Honda"></figure>
-            <div class="visual-note"><span class="dot"></span>Sora Honda · Cloud 24/7</div>
-          </div>
-        </div>
-      </div>
-
-      <a class="scroll-cue" href="#features">Cuộn xuống để xem tính năng &amp; tải ứng dụng ↓</a>
-    </section>
-
-    <section id="features" class="section-block">
-      <div class="section-head" data-reveal>
-        <div class="section-kicker">01 / Tính năng cốt lõi</div>
-        <h2>Gọn nhẹ trên máy tính,<br>luôn sẵn sàng trên điện thoại.</h2>
-        <p>Tất cả lịch học, deadline, tài liệu môn và lời nhắc đều gói gọn trong một ứng dụng Tauri Rust nhẹ tênh, đồng bộ mượt với Sora qua Telegram.</p>
-      </div>
-
-      <div class="bento-grid" aria-label="Tóm gọn tính năng VeloDesk">
-        <article class="feature-card cloud-card" data-reveal style="--d:0ms">
-          <div class="card-copy">
-            <small>01 / Cloud 24/7</small>
-            <h3>Sora trực tuyến cả ngày</h3>
-            <p>Bot chạy trên Cloudflare Worker kể cả lúc tắt máy tính; tự tổng kết &amp; báo lịch lúc 00:00 đêm và gửi việc + tài nguyên lúc 05:30 sáng.</p>
-          </div>
-          <span class="feature-tag">Cloudflare Worker · Cron</span>
-          <figure class="sticker sticker-cloud"><img src="/images/sora-honda-detail-02.jpg" alt=""></figure>
         </article>
 
-        <article class="feature-card" data-reveal style="--d:70ms">
-          <div class="card-copy">
-            <small>02 / Timetable</small>
-            <h3>Nhập lịch UIT (.ics) &amp; Tự học</h3>
-            <p>Đọc trực tiếp file lịch xuất từ cổng đào tạo UIT, hiển thị Tuần/Ngày/Tháng và tự quét khoảng trống để gợi ý khung giờ tự học.</p>
+        <!-- Right Telemetry & Stack Card -->
+        <aside class="surface-card telemetry-card">
+          <div class="telemetry-top">
+            <div>
+              <small class="mono-label" data-i18n="stackLabel">STACK &amp; RUNTIME</small>
+              <h2 class="telemetry-title" data-i18n="telemetryTitle">Sora Cloud 24/7</h2>
+            </div>
+            <span class="status-badge">
+              <span class="live-dot pulse"></span>
+              <span data-i18n="workerOnline">Online</span>
+            </span>
           </div>
-          <span class="feature-tag">Hỗ trợ lặp tuần &amp; phòng học</span>
-          <figure class="sticker sticker-cal"><img src="/images/sora-honda-detail-03.jpg" alt=""></figure>
-        </article>
 
-        <article class="feature-card" data-reveal style="--d:140ms">
-          <div class="card-copy">
-            <small>03 / Sync</small>
-            <h3>Đồng bộ lịch &amp; việc làm</h3>
-            <p>Lịch học, task cần làm, tên môn và liên kết tài liệu HTTPS được đồng bộ hai chiều mỗi 10 giây giữa VeloDesk và Telegram.</p>
+          <div class="stack-pills">
+            <span>Rust · Tauri v2</span>
+            <span>Cloudflare Workers + D1</span>
+            <span>Workers AI Vision</span>
+            <span>Web Crypto AES-GCM</span>
           </div>
-          <span class="feature-tag">Cập nhật tự động 10 giây</span>
-          <figure class="sticker sticker-sync"><img src="/images/sora-honda-detail-04.jpg" alt=""></figure>
-        </article>
 
-        <article class="feature-card" data-reveal style="--d:210ms">
-          <div class="card-copy">
-            <small>04 / Study Locker</small>
-            <h3>Tủ Môn Học &amp; Kho bài tập KaTeX</h3>
-            <p>Lưu sẵn link Courses UIT, NotebookLM, ghi chú giảng viên và Kho bài tập KaTeX 3 tầng (Môn → Chương → Bài tập) kèm thanh nổi Mini-Mode.</p>
+          <div class="telemetry-actions">
+            <button type="button" id="health-check-btn" class="btn-ghost btn-xs">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+              <span data-i18n="pingBtn">Ping Worker</span>
+            </button>
+            <span id="health-check-status" class="mono-status">/health · ready</span>
+            <a href="/app" class="telemetry-pwa-link">
+              <span data-i18n="openPwa">Open /app</span> <span aria-hidden="true">↗</span>
+            </a>
           </div>
-          <span class="feature-tag">Thanh nổi always-on-top</span>
-        </article>
-
-        <article class="feature-card" data-reveal style="--d:280ms">
-          <div class="card-copy">
-            <small>05 / Rust Engine</small>
-            <h3>Siêu nhẹ với Tauri v2</h3>
-            <p>Viết lõi hệ thống bằng Rust giúp mở app tức thì, tiết kiệm RAM, tự khởi động cùng Windows và ẩn gọn xuống System Tray.</p>
-          </div>
-          <span class="feature-tag">Thông báo Windows gốc</span>
-        </article>
-
-        <article class="feature-card" data-reveal style="--d:350ms">
-          <div class="card-copy">
-            <small>06 / Privacy</small>
-            <h3>Mã hóa &amp; Giữ riêng ghi chú</h3>
-            <p>Dữ liệu đồng bộ và mạch chat ngắn (tự xóa sau 7 ngày) được mã hóa AES-GCM trong D1. Ghi chú cá nhân trên máy không tải lên.</p>
-          </div>
-          <span class="feature-tag">AES-GCM · Nhớ mạch ngắn 7 ngày</span>
-          <figure class="sticker sticker-privacy"><img src="/images/sora-honda-detail-01.jpg" alt=""></figure>
-        </article>
+        </aside>
       </div>
     </section>
 
-    <section id="download" class="section-block">
-      <div class="download-band" data-reveal>
-        <div class="download-grid">
-          <div>
-            <div class="eyebrow">02 / Tải xuống</div>
-            <h2>Cài VeloDesk về máy,<br>gọn nhẹ và đồng bộ tức thì.</h2>
-            <p>Tải bản cài đặt mới nhất cho Windows x64 từ GitHub Releases. Cài trong vài giây, tự động đồng bộ lịch học và công việc với Telegram Bot bất cứ khi nào mở máy.</p>
-            <div class="spec-pills">
-              <span>Windows 10 / 11 (x64)</span>
-              <span>VeloDesk v3.2.1</span>
-              <span>Tauri v2 · Rust + Mobile PWA</span>
-            </div>
-            <div class="dl-actions">
-              <a class="dl-primary" href="https://github.com/Sora-techOS/velodesk/releases/latest">
-                <img src="/images/sora-honda-main.jpg" alt="">
-                <span>Tải VeloDesk (.exe)<small>Bản phát hành mới nhất · Miễn phí</small></span>
-                <span aria-hidden="true">↗</span>
-              </a>
-              <a class="dl-secondary" href="https://github.com/Sora-techOS/velodesk">Xem mã nguồn GitHub</a>
-            </div>
-            <div class="steps-strip">
-              <div class="step-item"><strong>1. Cài đặt .exe</strong><span>Mở bộ cài NSIS gọn nhẹ cho Windows.</span></div>
-              <div class="step-item"><strong>2. Nhập lịch .ics</strong><span>Đổ toàn bộ thời khóa biểu vào lịch &amp; Tủ Môn Học.</span></div>
-              <div class="step-item"><strong>3. Nối bot Sora</strong><span>Đồng bộ 24/7 để nhắn lịch từ điện thoại.</span></div>
-            </div>
+    <!-- ==================== 02 / PROJECTS ==================== -->
+    <section id="projects" class="section-block">
+      <div class="section-kicker" data-reveal>
+        <span>02 / <span data-i18n="kickerProjects">PROJECTS</span></span>
+        <span class="kicker-meta" data-i18n="projectsMeta">FLAGSHIP · V3.5.0</span>
+      </div>
+
+      <!-- Featured Hero VeloDesk Card (Dark-Olive Showcase) -->
+      <article class="velodesk-hero" data-reveal>
+        <div class="hero-copy">
+          <div class="hero-pill">
+            <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <span data-i18n="heroBadge">DESKTOP &amp; CLOUD · v3.5.0</span>
           </div>
 
-          <div class="download-art">
-            <figure class="download-frame">
-              <img src="/images/sora-honda-portrait.png" alt="Sora Honda" loading="lazy">
-            </figure>
+          <h2 class="hero-title">
+            VeloDesk<br>
+            <span class="hero-title-sub" data-i18n="heroSub">Personalized Study &amp; Schedule App</span>
+          </h2>
+
+          <p class="hero-desc" data-i18n="heroDesc">Plan UIT classes, sync 24/7 with Sora &amp; Ayaka, solve KaTeX exercises offline, and watch live 3-line lyrics over your own animated backdrop — all inside a 4.5 MB Rust desktop app.</p>
+
+          <div class="hero-actions">
+            <a class="btn-lime" href="https://github.com/Sora-techOS/velodesk/releases/latest">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span data-i18n="downloadBtn">Download Now</span>
+            </a>
+            <a class="btn-ghost" href="/app">
+              <span data-i18n="openMobileBtn">Open Mobile PWA</span> <span aria-hidden="true">↗</span>
+            </a>
+            <a class="btn-ghost" href="https://github.com/Sora-techOS/velodesk" target="_blank" rel="noopener noreferrer">
+              <span>GitHub</span> <span aria-hidden="true">↗</span>
+            </a>
           </div>
         </div>
+
+        <!-- Crisp Vector VeloDesk Window Preview -->
+        <div class="window-mock" aria-hidden="true">
+          <div class="wm-chrome">
+            <span class="wm-dots"><i></i><i></i><i></i></span>
+            <span class="wm-title">VeloDesk · v3.5.0</span>
+            <span class="wm-tag">SYNCED</span>
+          </div>
+          <div class="wm-body">
+            <div class="wm-side">
+              <div class="wm-add">+ New event</div>
+              <div class="wm-mini-head">Jan 2027</div>
+              <div class="wm-mini-grid">
+                <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span>
+                <span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span><span class="is-today">14</span>
+                <span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span><span>21</span>
+                <span>22</span><span>23</span><span>24</span><span>25</span><span>26</span><span>27</span><span>28</span>
+              </div>
+              <div class="wm-cals">
+                <div><i class="c-lime"></i> UIT Classes</div>
+                <div><i class="c-rose"></i> Exam Radar</div>
+                <div><i class="c-mint"></i> KaTeX Bank</div>
+              </div>
+            </div>
+            <div class="wm-main">
+              <div class="wm-main-head">
+                <strong>January 2027</strong>
+                <span class="wm-seg"><i>Today</i><i class="act">Week</i><i>Month</i></span>
+              </div>
+              <div class="wm-dows">
+                <span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span>
+              </div>
+              <div class="wm-grid">
+                <div class="wm-cell"><span>4</span><em class="ev-rose">IT001 Exam</em></div>
+                <div class="wm-cell"><span>5</span></div>
+                <div class="wm-cell"><span>6</span><em class="ev-slate">CTDL · E2</em></div>
+                <div class="wm-cell"><span>7</span><em class="ev-rose">PLDC · B1</em></div>
+                <div class="wm-cell"><span>8</span></div>
+                <div class="wm-cell"><span>9</span><em class="ev-mint">KaTeX Set</em></div>
+                <div class="wm-cell"><span>10</span></div>
+                <div class="wm-cell"><span>11</span></div>
+                <div class="wm-cell"><span>12</span><em class="ev-slate">Lab 04</em></div>
+                <div class="wm-cell"><span>13</span><em class="ev-amber">Course Reg</em></div>
+                <div class="wm-cell is-active"><span class="day-hi">14</span><em class="ev-lime">Deep work</em><em class="ev-slate">Lyrics Stage</em></div>
+                <div class="wm-cell"><span>15</span></div>
+                <div class="wm-cell"><span>16</span><em class="ev-mint">Upscaler</em></div>
+                <div class="wm-cell"><span>17</span><em class="ev-purple">osu! grind</em></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <div class="sub-kicker-row" data-reveal>
+        <span>02.1 / <span data-i18n="kickerSystems">CO-BUILT SYSTEMS</span></span>
+        <span class="kicker-meta" data-i18n="systemsMeta">DESKTOP · MOBILE · CLOUD</span>
+      </div>
+      <h3 class="section-heading" data-reveal data-i18n="systemsHeading">Built to stay fast and out of the way</h3>
+
+      <div class="features-grid">
+        <article class="feature-card" data-reveal style="--d:0ms">
+          <div class="feature-top">
+            <span class="feature-ico" aria-hidden="true">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            </span>
+            <span class="feature-idx">01</span>
+          </div>
+          <h4 data-i18n="feat1Title">Tauri v2 Desktop &amp; Lyrics Stage</h4>
+          <p data-i18n="feat1Desc">Rust core, UIT .ics timetable, 3-tier offline KaTeX exercise bank, native WinRT Spotify volume &amp; 3-line C-pop/V-pop synced lyrics.</p>
+        </article>
+
+        <article class="feature-card" data-reveal style="--d:60ms">
+          <div class="feature-top">
+            <span class="feature-ico" aria-hidden="true">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/></svg>
+            </span>
+            <span class="feature-idx">02</span>
+          </div>
+          <h4 data-i18n="feat2Title">Ayaka Mobile PWA &amp; HD Upscaler</h4>
+          <p data-i18n="feat2Desc">Installable Obsidian Tech Android PWA with Cloud 24/7 UltraMix &amp; Nature 2x/4x upscaler, live 60 FPS blend &amp; VAPID Web Push.</p>
+        </article>
+
+        <article class="feature-card" data-reveal style="--d:120ms">
+          <div class="feature-top">
+            <span class="feature-ico" aria-hidden="true">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </span>
+            <span class="feature-idx">03</span>
+          </div>
+          <h4 data-i18n="feat3Title">Sora Cloud Bot &amp; Vision OCR</h4>
+          <p data-i18n="feat3Desc">End-to-end AES-GCM D1 sync, multi-item camera OCR for exam schedules &amp; homework, plus isolated 7-day AI persona memories.</p>
+        </article>
       </div>
     </section>
 
-    <footer>
-      <span>VeloDesk Cloud · v3.2.1 · Powered by Cloudflare Workers</span>
-      <div class="health-controls">
-        <button id="health-check-btn" class="ping-btn" type="button">Kiểm tra kết nối</button>
-        <span id="health-check-status">API status: <a href="/health?format=json">/health</a></span>
+    <!-- ==================== 03 / GAME ARCHIVE ==================== -->
+    <section id="games" class="section-block">
+      <div class="section-kicker" data-reveal>
+        <span>03 / <span data-i18n="kickerGames">GAME ARCHIVE</span></span>
+        <span class="kicker-meta" data-i18n="gamesMeta">LIVE RANKING &amp; MEMORIES</span>
       </div>
+
+      <div class="games-header" data-reveal>
+        <div>
+          <h2 class="section-heading" data-i18n="gamesHeading">Beyond the calendar</h2>
+          <p class="section-sub" data-i18n="gamesSub">Auto-synced osu! stats &amp; top PP plays alongside AI-sorted game memories and profile screenshots.</p>
+        </div>
+        <button type="button" id="btn-add-memory" class="btn-lime btn-xs owner-only" hidden>
+          <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span data-i18n="postMemoryBtn">Post memory</span>
+        </button>
+      </div>
+
+      <div id="game-filter-tabs" class="filter-bar" role="tablist" aria-label="Filter by game" data-reveal></div>
+
+      <!-- osu! Live Ranking Panel -->
+      <article id="osu-panel" class="surface-card osu-panel" data-reveal>
+        <div class="osu-banner">
+          <div class="osu-identity">
+            <img id="osu-avatar" class="osu-avatar" src="https://a.ppy.sh/30514999" alt="osu! avatar" loading="lazy">
+            <div>
+              <div class="osu-title-row">
+                <span class="game-tag game-tag-osu">osu!standard</span>
+                <strong id="osu-username">elainababe</strong>
+              </div>
+              <small id="osu-updated" class="mono-status">Auto-synced · 15m cache</small>
+            </div>
+          </div>
+
+          <div class="osu-banner-actions">
+            <button type="button" id="btn-refresh-osu" class="btn-ghost btn-xs owner-only" hidden data-i18n="refreshBtn">Refresh</button>
+            <a id="osu-profile-link" class="btn-ghost btn-xs" href="https://osu.ppy.sh/users/30514999" target="_blank" rel="noopener noreferrer">
+              <span>osu.ppy.sh</span> <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </div>
+
+        <div id="osu-stats-grid" class="osu-stats-grid">
+          <div class="stat-box"><small data-i18n="statRank">GLOBAL RANK</small><strong id="osu-stat-rank">#137,586</strong></div>
+          <div class="stat-box"><small data-i18n="statPp">PERFORMANCE</small><strong id="osu-stat-pp" class="text-lime">4,658pp</strong></div>
+          <div class="stat-box"><small data-i18n="statAcc">ACCURACY</small><strong id="osu-stat-acc">97.81%</strong></div>
+          <div class="stat-box"><small data-i18n="statPlays">PLAY COUNT</small><strong id="osu-stat-plays">1,214</strong></div>
+          <div class="stat-box"><small data-i18n="statLevel">LEVEL</small><strong id="osu-stat-level">70.17</strong></div>
+          <div class="stat-box"><small>SS / S / A</small><strong id="osu-stat-grades">29 / 49 / 250</strong></div>
+        </div>
+
+        <div class="osu-plays-head">
+          <small class="mono-label" data-i18n="topPlaysLabel">TOP PP PLAYS</small>
+        </div>
+        <div id="osu-top-plays" class="osu-plays-grid"></div>
+      </article>
+
+      <!-- Per-Game Memories Gallery -->
+      <div id="memories-panel" class="memories-panel" data-reveal>
+        <div class="memories-head">
+          <div class="memories-head-left">
+            <h3 id="memories-heading" data-i18n="memoriesHeading">Game memories &amp; profiles</h3>
+            <span id="aov-ign-chip" class="meta-pill">Liên Quân · tuilaKiet.</span>
+          </div>
+          <span id="memories-count" class="mono-status">0 items</span>
+        </div>
+        <div id="memories-grid" class="memories-grid"></div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <div class="footer-left">
+        <span class="brand-spark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9 4.9 19.1"/>
+          </svg>
+        </span>
+        <strong>gkiet</strong>
+        <span class="footer-sep">·</span>
+        <span class="muted">VeloDesk Cloud v3.5.0</span>
+      </div>
+      <div class="footer-links">
+        <a href="#profile" data-i18n="navProfile">Profile</a>
+        <a href="#projects" data-i18n="navProjects">Projects</a>
+        <a href="#games" data-i18n="navGames">Games</a>
+        <a href="/app">Ayaka PWA</a>
+        <a href="/health?format=json">/health</a>
+      </div>
+      <span class="footer-copy">© 2027 gkiet</span>
     </footer>
   </main>
 
-  <script src="/assets/landing.js" defer></script>
+  <!-- ==================== OWNER UNLOCK MODAL ==================== -->
+  <div id="owner-modal" class="modal-overlay" hidden>
+    <div class="modal-card modal-sm" role="dialog" aria-modal="true" aria-labelledby="owner-modal-title">
+      <div class="modal-head">
+        <h3 id="owner-modal-title" data-i18n="ownerModalTitle">Owner Mode</h3>
+        <button type="button" class="icon-btn modal-close" data-close="owner-modal" aria-label="Close">✕</button>
+      </div>
+      <div id="owner-locked-view" class="modal-body">
+        <p class="modal-note" data-i18n="ownerModalNote">Enter your VeloDesk Cloud Sync Key to edit your profile, refresh live osu! stats, and upload game memories with AI auto-detection.</p>
+        <form id="owner-form" class="form-stack" autocomplete="off">
+          <label class="field-label" for="owner-key-input">Cloud Sync Key</label>
+          <input id="owner-key-input" type="password" placeholder="Paste your sync key..." required>
+          <div id="owner-error" class="form-error" hidden></div>
+          <button type="submit" id="owner-submit-btn" class="btn-lime btn-full" data-i18n="unlockBtn">Unlock Owner Mode</button>
+        </form>
+      </div>
+      <div id="owner-unlocked-view" class="modal-body" hidden>
+        <p class="modal-note" data-i18n="ownerActiveNote">Owner Mode is active on this browser. You can edit profile fields, upload screenshots, and delete memories right here.</p>
+        <div class="form-stack">
+          <button type="button" id="owner-open-profile-btn" class="btn-ghost btn-full" data-i18n="editProfile">Edit profile</button>
+          <button type="button" id="owner-open-memory-btn" class="btn-lime btn-full" data-i18n="postMemoryBtn">Post memory</button>
+          <button type="button" id="owner-lock-btn" class="btn-danger btn-full" data-i18n="lockBtn">Lock Owner Mode</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== EDIT PROFILE MODAL ==================== -->
+  <div id="profile-modal" class="modal-overlay" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+      <div class="modal-head">
+        <h3 id="profile-modal-title" data-i18n="editProfile">Edit profile</h3>
+        <button type="button" class="icon-btn modal-close" data-close="profile-modal" aria-label="Close">✕</button>
+      </div>
+      <form id="profile-form" class="modal-body form-stack" autocomplete="off">
+        <div class="two-col">
+          <div>
+            <label class="field-label" for="pf-name">Display name</label>
+            <input id="pf-name" type="text" maxlength="40" required>
+          </div>
+          <div>
+            <label class="field-label" for="pf-age">Age (optional)</label>
+            <input id="pf-age" type="text" maxlength="16" placeholder="e.g. 18">
+          </div>
+        </div>
+        <div class="two-col">
+          <div>
+            <label class="field-label" for="pf-school-en">School (EN)</label>
+            <input id="pf-school-en" type="text" maxlength="120">
+          </div>
+          <div>
+            <label class="field-label" for="pf-school-vi">Trường (VI)</label>
+            <input id="pf-school-vi" type="text" maxlength="120">
+          </div>
+        </div>
+        <div class="two-col">
+          <div>
+            <label class="field-label" for="pf-github">GitHub URL</label>
+            <input id="pf-github" type="url" maxlength="200" placeholder="https://github.com/...">
+          </div>
+          <div>
+            <label class="field-label" for="pf-telegram">Telegram (@handle or URL)</label>
+            <input id="pf-telegram" type="text" maxlength="200" placeholder="@username">
+          </div>
+        </div>
+        <div class="two-col">
+          <div>
+            <label class="field-label" for="pf-osu">osu! User ID</label>
+            <input id="pf-osu" type="text" maxlength="20" placeholder="30514999">
+          </div>
+          <div>
+            <label class="field-label" for="pf-aov">Liên Quân IGN</label>
+            <input id="pf-aov" type="text" maxlength="60" placeholder="tuilaKiet.">
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="pf-bio-en">Bio (EN)</label>
+          <textarea id="pf-bio-en" rows="2" maxlength="400"></textarea>
+        </div>
+        <div>
+          <label class="field-label" for="pf-bio-vi">Giới thiệu (VI)</label>
+          <textarea id="pf-bio-vi" rows="2" maxlength="400"></textarea>
+        </div>
+        <div id="profile-error" class="form-error" hidden></div>
+        <div class="modal-footer">
+          <button type="button" class="btn-ghost btn-xs modal-close" data-close="profile-modal">Cancel</button>
+          <button type="submit" id="profile-save-btn" class="btn-lime btn-xs">Save profile</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== POST / EDIT MEMORY MODAL ==================== -->
+  <div id="memory-modal" class="modal-overlay" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="memory-modal-title">
+      <div class="modal-head">
+        <h3 id="memory-modal-title" data-i18n="postMemoryBtn">Post memory</h3>
+        <button type="button" class="icon-btn modal-close" data-close="memory-modal" aria-label="Close">✕</button>
+      </div>
+      <form id="memory-form" class="modal-body form-stack" autocomplete="off">
+        <input type="hidden" id="mem-id">
+        <label class="upload-zone" id="mem-upload-zone">
+          <input id="mem-file-input" type="file" accept="image/*" hidden>
+          <img id="mem-preview-img" alt="Screenshot preview" hidden>
+          <div id="mem-upload-copy" class="upload-copy">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <strong data-i18n="pickShotLabel">Choose a game screenshot</strong>
+            <small data-i18n="pickShotHint">AI detects the game automatically &amp; compresses to crisp WebP</small>
+          </div>
+        </label>
+        <div id="mem-detect-status" class="detect-status" hidden></div>
+
+        <div>
+          <label class="field-label" for="mem-game">Game (auto-detected)</label>
+          <input id="mem-game" type="text" maxlength="60" placeholder="Liên Quân Mobile" required>
+          <div class="quick-game-chips" id="mem-game-chips">
+            <button type="button" class="mini-chip" data-game="Liên Quân Mobile">Liên Quân Mobile</button>
+            <button type="button" class="mini-chip" data-game="osu!">osu!</button>
+            <button type="button" class="mini-chip" data-game="Valorant">Valorant</button>
+            <button type="button" class="mini-chip" data-game="Hollow Knight">Hollow Knight</button>
+            <button type="button" class="mini-chip" data-game="Hades">Hades</button>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div>
+            <label class="field-label" for="mem-title">Title / Moment</label>
+            <input id="mem-title" type="text" maxlength="140" placeholder="Aoi · Đại chiến đỉnh cao" required>
+          </div>
+          <div>
+            <label class="field-label" for="mem-badge">Badge (Rank / IGN / Score)</label>
+            <input id="mem-badge" type="text" maxlength="60" placeholder="tuilaKiet. · Cao Thủ">
+          </div>
+        </div>
+
+        <div>
+          <label class="field-label" for="mem-caption">Caption (optional)</label>
+          <textarea id="mem-caption" rows="2" maxlength="600" placeholder="Short story or date of the match..."></textarea>
+        </div>
+
+        <div>
+          <label class="field-label" for="mem-link">Profile / Clip URL (optional https://)</label>
+          <input id="mem-link" type="url" maxlength="300" placeholder="https://...">
+        </div>
+
+        <div id="memory-error" class="form-error" hidden></div>
+        <div class="modal-footer">
+          <button type="button" class="btn-ghost btn-xs modal-close" data-close="memory-modal">Cancel</button>
+          <button type="submit" id="memory-save-btn" class="btn-lime btn-xs">Publish memory</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== LIGHTBOX MODAL ==================== -->
+  <div id="lightbox-modal" class="modal-overlay" hidden>
+    <div class="modal-card modal-lightbox" role="dialog" aria-modal="true" aria-labelledby="lb-title">
+      <div class="modal-head">
+        <div class="lb-head-info">
+          <span id="lb-game" class="game-tag">Game</span>
+          <h3 id="lb-title">Memory</h3>
+        </div>
+        <button type="button" class="icon-btn modal-close" data-close="lightbox-modal" aria-label="Close">✕</button>
+      </div>
+      <div class="lb-media">
+        <img id="lb-img" alt="">
+      </div>
+      <div class="modal-body lb-meta">
+        <div class="lb-badges">
+          <span id="lb-badge" class="meta-pill" hidden></span>
+          <span id="lb-date" class="mono-status"></span>
+        </div>
+        <p id="lb-caption" class="lb-caption" hidden></p>
+        <div class="lb-actions">
+          <a id="lb-link" class="btn-ghost btn-xs" href="#" target="_blank" rel="noopener noreferrer" hidden>Open link ↗</a>
+          <button type="button" id="lb-edit-btn" class="btn-ghost btn-xs owner-only" hidden>Edit</button>
+          <button type="button" id="lb-delete-btn" class="btn-danger btn-xs owner-only" hidden>Delete</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="/assets/portfolio.js" defer></script>
 </body>
-</html>`;
+</html>
+`;
   return new Response(html, {
     headers: {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
-      'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      'content-security-policy': PORTFOLIO_CSP,
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'no-referrer',
     },
@@ -4617,6 +4563,490 @@ async function fetchPwaAsset(request, env, assetPath, extraHeaders = {}) {
   return new Response(assetRes.body, { status: assetRes.status, headers });
 }
 
+/* ==================== PUBLIC PORTFOLIO, LIVE OSU! & AI GAME ARCHIVE ==================== */
+const DEFAULT_PUBLIC_PROFILE = {
+  displayName: 'gkiet',
+  schoolEn: 'University of Information Technology (UIT — VNU-HCM)',
+  schoolVi: 'ĐH Công nghệ Thông tin (UIT — ĐHQG-HCM)',
+  age: '',
+  bioEn: 'CS student at UIT building lightweight desktop & cloud tools with Rust, Tauri, and Workers AI. Off hours on osu! and Arena of Valor.',
+  bioVi: 'Sinh viên UIT thích tự dựng ứng dụng desktop & hệ thống cloud gọn nhẹ bằng Rust, Tauri và Workers AI. Rảnh tay là cày osu! với Liên Quân.',
+  githubUrl: 'https://github.com/Sora-techOS',
+  telegramUrl: '',
+  osuUserId: '30514999',
+  aovIgn: 'tuilaKiet.',
+  avatarUrl: 'https://a.ppy.sh/30514999',
+};
+
+const OSU_CACHE_TTL_MS = 15 * 60 * 1000;
+const OSU_FALLBACK_SEED = {
+  userId: '30514999',
+  username: 'elainababe',
+  profileUrl: 'https://osu.ppy.sh/users/30514999',
+  avatarUrl: 'https://a.ppy.sh/30514999',
+  globalRank: 137586,
+  pp: 4657.86,
+  accuracy: 97.81,
+  playcount: 1214,
+  level: 70.17,
+  countSS: 29,
+  countS: 49,
+  countA: 250,
+  fetchedAt: Date.parse('2026-12-31T21:44:13Z'),
+  topPlays: [
+    {
+      beatmapId: 5258382,
+      title: 'Power of the Dragonflame',
+      artist: 'Rhapsody',
+      version: "Uri's Extreme",
+      stars: 7.09,
+      pp: 356.48,
+      rank: 'A',
+      mods: ['HD'],
+      coverUrl: 'https://assets.ppy.sh/beatmaps/2401111/covers/card.jpg',
+      url: 'https://osu.ppy.sh/beatmaps/5258382',
+    },
+  ],
+};
+
+const MAX_PUBLIC_MEMORIES = 120;
+const MAX_PUBLIC_IMAGE_BYTES = 950 * 1024;
+let portfolioSchemaReady = false;
+
+async function ensurePortfolioTables(env) {
+  if (portfolioSchemaReady || !env?.DB || typeof env.DB.prepare !== 'function') return;
+  try {
+    await env.DB.prepare(
+      'CREATE TABLE IF NOT EXISTS public_kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'
+    ).run();
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS public_memories (id TEXT PRIMARY KEY, game TEXT NOT NULL, title TEXT NOT NULL, badge TEXT NOT NULL DEFAULT '', caption TEXT NOT NULL DEFAULT '', link_url TEXT NOT NULL DEFAULT '', image_data TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"
+    ).run();
+    await env.DB.prepare(
+      'CREATE INDEX IF NOT EXISTS idx_public_memories_created ON public_memories(created_at DESC)'
+    ).run();
+    portfolioSchemaReady = true;
+  } catch {
+    // Allow mock DBs without DDL support or pre-migrated schemas to continue cleanly.
+  }
+}
+
+function normalizeTelegramUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/^@?[A-Za-z0-9_]{4,32}$/.test(s)) {
+    return `https://t.me/${s.replace(/^@/, '')}`;
+  }
+  const tmeMatch = s.match(/^(?:https?:\/\/)?(?:www\.)?t\.me\/([A-Za-z0-9_]{4,32})\/?$/i);
+  if (tmeMatch) return `https://t.me/${tmeMatch[1]}`;
+  return '';
+}
+
+function cleanHttpsUrl(raw, maxLen = 300) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'https:' || u.username || u.password) return '';
+    return u.toString().slice(0, maxLen);
+  } catch {
+    return '';
+  }
+}
+
+function sanitizePublicProfile(input, fallback = DEFAULT_PUBLIC_PROFILE) {
+  const src = input && typeof input === 'object' ? input : {};
+  const osuRaw = String(src.osuUserId ?? fallback.osuUserId ?? '30514999').trim();
+  const osuUserId = /^\d{1,12}$/.test(osuRaw) ? osuRaw : '30514999';
+  return {
+    displayName: cleanString(String(src.displayName ?? fallback.displayName).trim(), 40) || 'gkiet',
+    schoolEn: cleanString(String(src.schoolEn ?? fallback.schoolEn).trim(), 120),
+    schoolVi: cleanString(String(src.schoolVi ?? fallback.schoolVi).trim(), 120),
+    age: cleanString(String(src.age ?? fallback.age ?? '').trim(), 16),
+    bioEn: cleanString(String(src.bioEn ?? fallback.bioEn).trim(), 400),
+    bioVi: cleanString(String(src.bioVi ?? fallback.bioVi).trim(), 400),
+    githubUrl: cleanHttpsUrl(src.githubUrl ?? fallback.githubUrl, 200),
+    telegramUrl: normalizeTelegramUrl(src.telegramUrl ?? fallback.telegramUrl),
+    osuUserId,
+    aovIgn: cleanString(String(src.aovIgn ?? fallback.aovIgn).trim(), 60),
+    avatarUrl: `https://a.ppy.sh/${osuUserId}`,
+  };
+}
+
+function decodeOsuMods(bitmask) {
+  const mask = Number(bitmask) || 0;
+  const table = [
+    [1, 'NF'],
+    [2, 'EZ'],
+    [8, 'HD'],
+    [16, 'HR'],
+    [32, 'SD'],
+    [64, 'DT'],
+    [256, 'HT'],
+    [512, 'NC'],
+    [1024, 'FL'],
+    [4096, 'SO'],
+    [16384, 'PF'],
+  ];
+  const mods = [];
+  for (const [flag, name] of table) {
+    if ((mask & flag) === flag) mods.push(name);
+  }
+  const out = [];
+  for (const m of mods) {
+    if (m === 'DT' && mods.includes('NC')) continue;
+    if (m === 'SD' && mods.includes('PF')) continue;
+    out.push(m);
+  }
+  return out;
+}
+
+async function fetchWithTimeout(url, init = {}, ms = 4500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchLiveOsuProfile(userId = '30514999') {
+  const cleanId = /^\d{1,12}$/.test(String(userId || '')) ? String(userId) : '30514999';
+  const [updRes, histRes, hiRes] = await Promise.all([
+    fetchWithTimeout(`https://osutrack-api.ameo.dev/update?user=${cleanId}&mode=0`, { method: 'POST' }, 4500).catch(() => null),
+    fetchWithTimeout(`https://osutrack-api.ameo.dev/stats_history?user=${cleanId}&mode=0`, {}, 4500),
+    fetchWithTimeout(`https://osutrack-api.ameo.dev/hiscores?user=${cleanId}&mode=0`, {}, 4500),
+  ]);
+
+  let username = cleanId === '30514999' ? 'elainababe' : `user_${cleanId}`;
+  if (updRes && updRes.ok) {
+    const updJson = await updRes.json().catch(() => null);
+    if (updJson && typeof updJson.username === 'string' && updJson.username.trim()) {
+      username = updJson.username.trim();
+    }
+  }
+  if (!histRes.ok) throw new Error(`osutrack stats failed (${histRes.status})`);
+  const history = await histRes.json();
+  const latest = Array.isArray(history) && history.length ? history[history.length - 1] : null;
+  if (!latest) throw new Error('osutrack stats empty');
+
+  const rawHiscores = hiRes.ok ? await hiRes.json().catch(() => []) : [];
+  const topRaw = Array.isArray(rawHiscores)
+    ? [...rawHiscores]
+      .filter((x) => x && x.beatmap_id)
+      .sort((a, b) => (Number(b.pp) || 0) - (Number(a.pp) || 0))
+      .slice(0, 6)
+    : [];
+
+  const topPlays = await Promise.all(topRaw.map(async (item) => {
+    const beatmapId = Number(item.beatmap_id);
+    let title = `Beatmap #${beatmapId}`;
+    let artist = '';
+    let version = '';
+    let stars = 0;
+    let coverUrl = '';
+    try {
+      const bmRes = await fetchWithTimeout(
+        `https://catboy.best/api/v2/b/${beatmapId}`,
+        { headers: { 'user-agent': 'VeloDeskPortfolio/3.5 (+https://github.com/Sora-techOS/velodesk)' } },
+        3500
+      );
+      if (bmRes.ok) {
+        const bm = await bmRes.json();
+        title = cleanString(String(bm?.set?.title || title), 120);
+        artist = cleanString(String(bm?.set?.artist || ''), 100);
+        version = cleanString(String(bm?.version || ''), 80);
+        stars = Number(bm?.difficulty_rating) || 0;
+        const setId = Number(bm?.beatmapset_id || bm?.set?.id) || 0;
+        if (setId > 0) coverUrl = `https://assets.ppy.sh/beatmaps/${setId}/covers/card.jpg`;
+      }
+    } catch {
+      // Keep minimal play entry if beatmap mirror times out.
+    }
+    return {
+      beatmapId,
+      title,
+      artist,
+      version,
+      stars: Number(stars.toFixed(2)),
+      pp: Number((Number(item.pp) || 0).toFixed(2)),
+      rank: String(item.rank || 'A').toUpperCase(),
+      mods: decodeOsuMods(item.mods),
+      coverUrl,
+      url: `https://osu.ppy.sh/beatmaps/${beatmapId}`,
+    };
+  }));
+
+  return {
+    userId: cleanId,
+    username,
+    profileUrl: `https://osu.ppy.sh/users/${cleanId}`,
+    avatarUrl: `https://a.ppy.sh/${cleanId}`,
+    globalRank: Number(latest.pp_rank) || 0,
+    pp: Number((Number(latest.pp_raw) || 0).toFixed(2)),
+    accuracy: Number((Number(latest.accuracy) || 0).toFixed(2)),
+    playcount: Number(latest.playcount) || 0,
+    level: Number((Number(latest.level) || 0).toFixed(2)),
+    countSS: Number(latest.count_rank_ss) || 0,
+    countS: Number(latest.count_rank_s) || 0,
+    countA: Number(latest.count_rank_a) || 0,
+    topPlays,
+    fetchedAt: Date.now(),
+  };
+}
+
+async function readPublicKv(env, key) {
+  if (!env?.DB || typeof env.DB.prepare !== 'function') return null;
+  try {
+    const row = await env.DB.prepare('SELECT value, updated_at FROM public_kv WHERE key = ?').bind(key).first();
+    if (!row || !row.value) return null;
+    return { value: JSON.parse(row.value), updatedAt: Number(row.updated_at) || 0 };
+  } catch {
+    return null;
+  }
+}
+
+async function writePublicKv(env, key, value, nowMs = Date.now()) {
+  if (!env?.DB || typeof env.DB.prepare !== 'function') return;
+  await env.DB.prepare(
+    'INSERT INTO public_kv (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at'
+  ).bind(key, JSON.stringify(value), nowMs).run();
+}
+
+async function loadPublicProfile(env) {
+  const saved = await readPublicKv(env, 'profile');
+  return sanitizePublicProfile(saved?.value || {}, DEFAULT_PUBLIC_PROFILE);
+}
+
+async function listPublicMemories(env, limit = 60) {
+  if (!env?.DB || typeof env.DB.prepare !== 'function') return [];
+  try {
+    const res = await env.DB.prepare(
+      'SELECT id, game, title, badge, caption, link_url, image_data, created_at, updated_at FROM public_memories ORDER BY created_at DESC LIMIT ?'
+    ).bind(limit).all();
+    const rows = Array.isArray(res?.results) ? res.results : [];
+    return rows.map((r) => ({
+      id: r.id,
+      game: r.game,
+      title: r.title,
+      badge: r.badge || '',
+      caption: r.caption || '',
+      linkUrl: r.link_url || '',
+      imageData: r.image_data,
+      createdAt: Number(r.created_at) || 0,
+      updatedAt: Number(r.updated_at) || 0,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+async function getPublicOsuData(env, userId = '30514999', forceRefresh = false) {
+  const cleanId = /^\d{1,12}$/.test(String(userId || '')) ? String(userId) : '30514999';
+  const cacheKey = `osu_cache_${cleanId}`;
+  const cached = await readPublicKv(env, cacheKey);
+  if (!forceRefresh && cached && cached.value && (Date.now() - cached.updatedAt) < OSU_CACHE_TTL_MS) {
+    return cached.value;
+  }
+  try {
+    const fresh = await fetchLiveOsuProfile(cleanId);
+    await writePublicKv(env, cacheKey, fresh, Date.now()).catch(() => {});
+    return fresh;
+  } catch {
+    if (cached && cached.value) return cached.value;
+    if (cleanId === '30514999') return OSU_FALLBACK_SEED;
+    return {
+      ...OSU_FALLBACK_SEED,
+      userId: cleanId,
+      username: `user_${cleanId}`,
+      profileUrl: `https://osu.ppy.sh/users/${cleanId}`,
+      avatarUrl: `https://a.ppy.sh/${cleanId}`,
+      topPlays: [],
+    };
+  }
+}
+
+async function detectGameFromScreenshot(env, imageDataUrl) {
+  if (!env?.AI || typeof env.AI.run !== 'function') {
+    return { game: '', suggestedTitle: '', suggestedBadge: '' };
+  }
+  const prompt = [
+    'Identify the exact video game shown in this screenshot.',
+    'Prefer canonical names such as: "Liên Quân Mobile", "osu!", "Valorant", "League of Legends", "Genshin Impact", "Honkai: Star Rail", "Hollow Knight", "Hades", "Stardew Valley", "Minecraft".',
+    'Return ONLY a compact JSON object with keys: game, suggestedTitle, suggestedBadge.',
+    'For Liên Quân Mobile / Arena of Valor loading screens, include the hero and skin name in suggestedTitle and the visible IGN or rank in suggestedBadge.',
+    'If unsure, return empty strings.',
+  ].join(' ');
+
+  for (const model of VISION_MODELS) {
+    try {
+      const result = await Promise.race([
+        env.AI.run(model, {
+          messages: [{
+            role: 'user',
+            content: [
+              { type: 'text', text: prompt },
+              { type: 'image_url', image_url: { url: imageDataUrl } },
+            ],
+          }],
+          max_tokens: 180,
+          temperature: 0.1,
+        }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 7000)),
+      ]);
+      const rawText = typeof result === 'string' ? result : (result?.response || '');
+      const parsed = extractJsonPayload(rawText);
+      if (parsed && typeof parsed === 'object') {
+        return {
+          game: cleanString(String(parsed.game || '').trim(), 60),
+          suggestedTitle: cleanString(String(parsed.suggestedTitle || '').trim(), 140),
+          suggestedBadge: cleanString(String(parsed.suggestedBadge || '').trim(), 60),
+        };
+      }
+    } catch {
+      // Try next vision model.
+    }
+  }
+  return { game: '', suggestedTitle: '', suggestedBadge: '' };
+}
+
+function parsePublicImageDataUrl(dataUrl) {
+  if (typeof dataUrl !== 'string') return null;
+  const match = dataUrl.trim().match(/^data:(image\/(?:webp|jpeg|jpg|png));base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (!match) return null;
+  const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+  const b64 = match[2].replace(/\s+/g, '');
+  const approxBytes = Math.floor((b64.length * 3) / 4);
+  if (!approxBytes) return null;
+  if (approxBytes > MAX_PUBLIC_IMAGE_BYTES) return { tooLarge: true };
+  return { dataUrl: `data:${mime};base64,${b64}`, mime, bytes: approxBytes };
+}
+
+async function handlePublicApi(request, env, cors) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  await ensurePortfolioTables(env);
+
+  if (path === '/api/public/portfolio' && request.method === 'GET') {
+    const [profile, memories] = await Promise.all([
+      loadPublicProfile(env),
+      listPublicMemories(env, 60),
+    ]);
+    return jsonResponse({ ok: true, profile, memories }, 200, cors);
+  }
+
+  if (path === '/api/public/osu' && request.method === 'GET') {
+    const profile = await loadPublicProfile(env);
+    const wantsRefresh = url.searchParams.get('refresh') === '1';
+    const allowForce = wantsRefresh && authorizedSync(request, env);
+    const osu = await getPublicOsuData(env, profile.osuUserId, allowForce);
+    return jsonResponse({ ok: true, osu }, 200, cors);
+  }
+
+  if (request.method === 'POST') {
+    if (!requireHttps(request) && url.hostname !== 'localhost') {
+      return jsonResponse({ error: 'HTTPS required.' }, 400, cors);
+    }
+    if (!authorizedSync(request, env)) {
+      return jsonResponse({ error: 'Unauthorized.' }, 401, cors);
+    }
+  }
+
+  if (path === '/api/public/profile' && request.method === 'POST') {
+    let input;
+    try {
+      input = await readJson(request);
+    } catch {
+      return jsonResponse({ error: 'Invalid profile payload.' }, 400, cors);
+    }
+    const current = await loadPublicProfile(env);
+    const profile = sanitizePublicProfile(input, current);
+    await writePublicKv(env, 'profile', profile, Date.now());
+    return jsonResponse({ ok: true, profile }, 200, cors);
+  }
+
+  if (path === '/api/public/detect-game' && request.method === 'POST') {
+    let input;
+    try {
+      input = await readJson(request, MAX_PHOTO_REQUEST_BYTES);
+    } catch {
+      return jsonResponse({ error: 'Invalid image payload.' }, 400, cors);
+    }
+    const parsedImg = parseDataUrlImage(input?.imageDataUrl || '');
+    if (!parsedImg || parsedImg.tooLarge) {
+      return jsonResponse({ error: 'Invalid or oversized image.' }, 400, cors);
+    }
+    const detected = await detectGameFromScreenshot(env, parsedImg.dataUrl);
+    return jsonResponse({ ok: true, ...detected }, 200, cors);
+  }
+
+  if (path === '/api/public/memories' && request.method === 'POST') {
+    let input;
+    try {
+      input = await readJson(request, 2 * 1024 * 1024);
+    } catch {
+      return jsonResponse({ error: 'Invalid memory payload.' }, 400, cors);
+    }
+    const id = cleanId(input?.id) || crypto.randomUUID();
+    const game = cleanString(String(input?.game || '').trim(), 60);
+    const title = cleanString(String(input?.title || '').trim(), 140);
+    const badge = cleanString(String(input?.badge || '').trim(), 60);
+    const caption = cleanString(String(input?.caption || '').trim(), 600);
+    const linkUrl = cleanHttpsUrl(input?.linkUrl || '', 300);
+    if (!game || !title) {
+      return jsonResponse({ error: 'Game and title are required.' }, 400, cors);
+    }
+
+    const existing = await env.DB.prepare(
+      'SELECT id, image_data, created_at FROM public_memories WHERE id = ?'
+    ).bind(id).first();
+
+    let imageData = existing?.image_data || '';
+    if (input?.imageDataUrl) {
+      const parsedImg = parsePublicImageDataUrl(input.imageDataUrl);
+      if (!parsedImg) return jsonResponse({ error: 'Unsupported image format (use WebP, JPEG, or PNG).' }, 400, cors);
+      if (parsedImg.tooLarge) return jsonResponse({ error: 'Compressed image exceeds 950 KB limit.' }, 413, cors);
+      imageData = parsedImg.dataUrl;
+    }
+    if (!imageData) {
+      return jsonResponse({ error: 'Screenshot image is required.' }, 400, cors);
+    }
+
+    const nowMs = Date.now();
+    const createdAt = Number(existing?.created_at) || nowMs;
+    await env.DB.prepare(
+      'INSERT INTO public_memories (id, game, title, badge, caption, link_url, image_data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET game = excluded.game, title = excluded.title, badge = excluded.badge, caption = excluded.caption, link_url = excluded.link_url, image_data = excluded.image_data, updated_at = excluded.updated_at'
+    ).bind(id, game, title, badge, caption, linkUrl, imageData, createdAt, nowMs).run();
+
+    await env.DB.prepare(
+      'DELETE FROM public_memories WHERE id NOT IN (SELECT id FROM public_memories ORDER BY created_at DESC LIMIT ?)'
+    ).bind(MAX_PUBLIC_MEMORIES).run().catch(() => {});
+
+    const memories = await listPublicMemories(env, 60);
+    return jsonResponse({
+      ok: true,
+      item: { id, game, title, badge, caption, linkUrl, imageData, createdAt, updatedAt: nowMs },
+      memories,
+    }, 200, cors);
+  }
+
+  if (path === '/api/public/memories/delete' && request.method === 'POST') {
+    let input;
+    try {
+      input = await readJson(request);
+    } catch {
+      return jsonResponse({ error: 'Invalid request.' }, 400, cors);
+    }
+    const id = cleanId(input?.id);
+    if (!id) return jsonResponse({ error: 'Missing memory id.' }, 400, cors);
+    await env.DB.prepare('DELETE FROM public_memories WHERE id = ?').bind(id).run();
+    return jsonResponse({ ok: true, id }, 200, cors);
+  }
+
+  return jsonResponse({ error: 'Not found.' }, 404, cors);
+}
+
 async function handleRequest(request, env) {
   const url = new URL(request.url);
   if (url.pathname === '/manifest.webmanifest' && request.method === 'GET') {
@@ -4641,18 +5071,38 @@ async function handleRequest(request, env) {
       'referrer-policy': 'no-referrer',
     });
   }
+  if (url.pathname.startsWith('/api/public/')) {
+    return handlePublicApi(request, env, corsHeaders(request));
+  }
   if (url.pathname.startsWith('/app/') && request.method === 'GET') {
     return fetchPwaAsset(request, env, url.pathname, {
       'cache-control': 'no-cache, must-revalidate',
     });
   }
-  if ((url.pathname.startsWith('/images/') || url.pathname.startsWith('/assets/') || url.pathname.startsWith('/vendor/')) && env.ASSETS) {
+  if (url.pathname.startsWith('/assets/') && env.ASSETS) {
+    const assetRes = await env.ASSETS.fetch(request);
+    if (!assetRes.ok) return assetRes;
+    const headers = new Headers(assetRes.headers);
+    headers.set('cache-control', 'no-cache, must-revalidate');
+    return new Response(assetRes.body, { status: assetRes.status, headers });
+  }
+  if ((url.pathname.startsWith('/images/') || url.pathname.startsWith('/vendor/')) && env.ASSETS) {
     return env.ASSETS.fetch(request);
   }
   if (request.method === 'OPTIONS' && url.pathname.startsWith('/api/')) {
     return new Response(null, { status: 204, headers: corsHeaders(request) });
   }
   if (url.pathname === '/' && request.method === 'GET') {
+    if (env?.ASSETS && typeof env.ASSETS.fetch === 'function') {
+      const res = await fetchPwaAsset(request, env, '/index.html', {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-cache, must-revalidate',
+        'content-security-policy': PORTFOLIO_CSP,
+        'x-content-type-options': 'nosniff',
+        'referrer-policy': 'no-referrer',
+      });
+      if (res.ok) return res;
+    }
     return statusPageResponse();
   }
   if (url.pathname === '/health' && request.method === 'GET') {
@@ -4660,6 +5110,16 @@ async function handleRequest(request, env) {
       url.searchParams.get('format') !== 'json'
       && (request.headers.get('accept') || '').toLowerCase().includes('text/html')
     ) {
+      if (env?.ASSETS && typeof env.ASSETS.fetch === 'function') {
+        const res = await fetchPwaAsset(request, env, '/index.html', {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store',
+          'content-security-policy': PORTFOLIO_CSP,
+          'x-content-type-options': 'nosniff',
+          'referrer-policy': 'no-referrer',
+        });
+        if (res.ok) return res;
+      }
       return statusPageResponse();
     }
     return jsonResponse({ ok: true });
@@ -4846,6 +5306,7 @@ export const testUtils = {
   cleanTasks,
   constantTimeEqual,
   createPhotoBatch,
+  decodeOsuMods,
   decryptPayload,
   editPhotoBatchItem,
   encryptPayload,
@@ -4859,6 +5320,7 @@ export const testUtils = {
   mergeSnapshots,
   normalizeExtractedExams,
   normalizeExtractedStudyPhoto,
+  normalizeTelegramUrl,
   parseCommand,
   parseEventDate,
   parseEventInput,

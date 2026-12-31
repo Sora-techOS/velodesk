@@ -580,26 +580,20 @@ test('browser health requests show the multi-section landing page while API chec
   const rootResponse = await worker.fetch(new Request('https://worker.example/'), {});
   const rootHtml = await rootResponse.text();
   assert.equal(rootResponse.status, 200);
-  assert.match(rootResponse.headers.get('content-security-policy'), /img-src 'self'/);
+  assert.match(rootResponse.headers.get('content-security-policy'), /img-src 'self' data: blob: https:\/\/a\.ppy\.sh https:\/\/assets\.ppy\.sh/);
   assert.match(rootResponse.headers.get('content-security-policy'), /script-src 'self'/);
   assert.match(rootHtml, /<link rel="icon" type="image\/jpeg" href="\/images\/sora-honda-favicon\.jpg">/);
-  assert.match(rootHtml, /id="intro"/);
-  assert.match(rootHtml, /id="features"/);
-  assert.match(rootHtml, /id="download"/);
-  assert.doesNotMatch(rootHtml, /chat-window|Hôm nay anh mệt quá/);
+  assert.match(rootHtml, /id="profile"/);
+  assert.match(rootHtml, /id="projects"/);
+  assert.match(rootHtml, /id="games"/);
   assert.match(rootHtml, /id="scroll-progress"/);
-  assert.match(rootHtml, /<script src="\/assets\/landing\.js" defer><\/script>/);
+  assert.match(rootHtml, /href="\/assets\/portfolio\.css"/);
+  assert.match(rootHtml, /<script src="\/assets\/portfolio\.js" defer><\/script>/);
   assert.match(rootHtml, /data-reveal/);
-  assert.match(rootHtml, /Sora Honda · Cloud 24\/7/);
-  assert.match(rootHtml, /Sora đang hoạt động/);
-  assert.match(rootHtml, /\/images\/sora-honda-main\.jpg/);
-  assert.match(rootHtml, /\/images\/sora-honda-portrait\.png/);
-  assert.match(rootHtml, /\/images\/sora-honda-detail-01\.jpg/);
-  assert.match(rootHtml, /\/images\/sora-honda-detail-02\.jpg/);
-  assert.match(rootHtml, /\/images\/sora-honda-detail-03\.jpg/);
-  assert.match(rootHtml, /\/images\/sora-honda-detail-04\.jpg/);
+  assert.match(rootHtml, /gkiet/);
   assert.match(rootHtml, /https:\/\/github\.com\/Sora-techOS\/velodesk\/releases\/latest/);
-  assert.match(rootHtml, /prefers-reduced-motion:reduce/);
+  assert.match(rootHtml, /prefers-reduced-motion:\s*reduce/);
+  assert.doesNotMatch(rootHtml, /\sonclick=|\sonchange=|\soninput=|\sonsubmit=/i);
 
   const browserResponse = await worker.fetch(new Request('https://worker.example/health', {
     headers: { accept: 'text/html' },
@@ -609,11 +603,11 @@ test('browser health requests show the multi-section landing page while API chec
   assert.equal(browserResponse.status, 200);
   assert.match(browserResponse.headers.get('content-type'), /text\/html/);
   assert.equal(browserResponse.headers.get('cache-control'), 'no-store');
-  assert.match(html, /VeloDesk Cloud/);
-  assert.match(html, /Sora đang hoạt động/);
+  assert.match(html, /VeloDesk/);
+  assert.match(html, /gkiet/);
 
   const apiResponse = await worker.fetch(new Request('https://worker.example/health', {
-    headers: { accept: 'application\/json' },
+    headers: { accept: 'application/json' },
   }), {});
   assert.deepEqual(await apiResponse.json(), { ok: true });
 });

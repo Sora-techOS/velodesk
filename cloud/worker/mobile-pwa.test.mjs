@@ -756,3 +756,152 @@ test('POST /api/push/test returns clear Vietnamese error messages on missing sub
     globalThis.fetch = origFetch;
   }
 });
+
+test('Public portfolio serves live osu! stats + memories while Owner Sync Key gates profile edits, AI game detection, and gallery CRUD', async () => {
+  assert.deepEqual(testUtils.decodeOsuMods(8), ['HD']);
+  assert.deepEqual(testUtils.decodeOsuMods(88), ['HD', 'HR', 'DT']);
+  assert.deepEqual(testUtils.decodeOsuMods(584), ['HD', 'NC']);
+  assert.equal(testUtils.normalizeTelegramUrl('@gkietsosad'), 'https://t.me/gkietsosad');
+  assert.equal(testUtils.normalizeTelegramUrl('https://t.me/gkiet_dev'), 'https://t.me/gkiet_dev');
+  assert.equal(testUtils.normalizeTelegramUrl('javascript:alert(1)'), '');
+
+  const kv = new Map();
+  const memories = new Map();
+  const syncSecret = 's'.repeat(40);
+  const mockDb = {
+    prepare(sql) {
+      let args = [];
+      const stmt = {
+        bind(...vals) { args = vals; return stmt; },
+        async first() {
+          if (sql.includes('FROM public_kv WHERE key = ?')) {
+            return kv.get(args[0]) || null;
+          }
+          if (sql.includes('FROM public_memories WHERE id = ?')) {
+            return memories.get(args[0]) || null;
+          }
+          return null;
+        },
+        async all() {
+          if (sql.includes('FROM public_memories ORDER BY created_at DESC')) {
+            const list = [...memories.values()].sort((a, b) => b.created_at - a.created_at).slice(0, Number(args[0]) || 60);
+            return { results: list };
+          }
+          return { results: [] };
+        },
+        async run() {
+          if (sql.startsWith('INSERT INTO public_kv')) {
+            kv.set(args[0], { value: args[1], updated_at: args[2] });
+          } else if (sql.startsWith('INSERT INTO public_memories')) {
+            const [id, game, title, badge, caption, link_url, image_data, created_at, updated_at] = args;
+            memories.set(id, { id, game, title, badge, caption, link_url, image_data, created_at, updated_at });
+          } else if (sql.startsWith('DELETE FROM public_memories WHERE id = ?')) {
+            memories.delete(args[0]);
+          }
+          return { success: true };
+        },
+      };
+      return stmt;
+    },
+  };
+  const env = {
+    DB: mockDb,
+    SYNC_SECRET: syncSecret,
+    AI: {
+      run: async () => ({
+        response: '{"game":"Liên Quân Mobile","suggestedTitle":"Aoi · Đại chiến đỉnh cao","suggestedBadge":"tuilaKiet."}',
+      }),
+    },
+  };
+
+  // 1. Public GET /api/public/portfolio works without auth and leaks no private fields
+  const pubRes = await worker.fetch(new Request('https://worker.example/api/public/portfolio'), env);
+  assert.equal(pubRes.status, 200);
+  const pubJson = await pubRes.json();
+  assert.equal(pubJson.ok, true);
+  assert.equal(pubJson.profile.displayName, 'gkiet');
+  assert.equal(pubJson.events, undefined);
+  assert.equal(pubJson.notes, undefined);
+
+  // 2. Public GET /api/public/osu fetches & caches elainababe stats + top plays
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('osutrack-api.ameo.dev/update')) {
+      return Response.json({ username: 'elainababe', mode: 0 });
+    }
+    if (u.includes('osutrack-api.ameo.dev/stats_history')) {
+      return Response.json([{ pp_rank: 137586, pp_raw: 4657.86, accuracy: 97.8076, playcount: 1214, level: 70.17, count_rank_ss: 29, count_rank_s: 49, count_rank_a: 250 }]);
+    }
+    if (u.includes('osutrack-api.ameo.dev/hiscores')) {
+      return Response.json([{ beatmap_id: 5258382, pp: 356.478, rank: 'A', mods: 8 }]);
+    }
+    if (u.includes('catboy.best/api/v2/b/5258382')) {
+      return Response.json({ beatmapset_id: 2401111, version: "Uri's Extreme", difficulty_rating: 7.09, set: { title: 'Power of the Dragonflame', artist: 'Rhapsody' } });
+    }
+    return new Response('nope', { status: 404 });
+  };
+  try {
+    const osuRes = await worker.fetch(new Request('https://worker.example/api/public/osu'), env);
+    assert.equal(osuRes.status, 200);
+    const osuJson = await osuRes.json();
+    assert.equal(osuJson.osu.username, 'elainababe');
+    assert.equal(osuJson.osu.globalRank, 137586);
+    assert.equal(osuJson.osu.topPlays[0].title, 'Power of the Dragonflame');
+    assert.deepEqual(osuJson.osu.topPlays[0].mods, ['HD']);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  // 3. Unauthenticated mutations rejected with 401
+  for (const p of ['/api/public/profile', '/api/public/detect-game', '/api/public/memories']) {
+    const deny = await worker.fetch(new Request(`https://worker.example${p}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    }), env);
+    assert.equal(deny.status, 401, `${p} must require Owner Sync Key`);
+  }
+
+  // 4. Owner updates profile, runs AI game detection, posts & deletes memory
+  const authHeaders = { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' };
+  const pfRes = await worker.fetch(new Request('https://worker.example/api/public/profile', {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({ age: '19', telegramUrl: '@gkietsosad' }),
+  }), env).then((r) => r.json());
+  assert.equal(pfRes.ok, true);
+  assert.equal(pfRes.profile.age, '19');
+  assert.equal(pfRes.profile.telegramUrl, 'https://t.me/gkietsosad');
+
+  const fakeImg = `data:image/png;base64,${Buffer.alloc(32, 9).toString('base64')}`;
+  const detRes = await worker.fetch(new Request('https://worker.example/api/public/detect-game', {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({ imageDataUrl: fakeImg }),
+  }), env).then((r) => r.json());
+  assert.equal(detRes.game, 'Liên Quân Mobile');
+  assert.equal(detRes.suggestedBadge, 'tuilaKiet.');
+
+  const saveRes = await worker.fetch(new Request('https://worker.example/api/public/memories', {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({
+      game: 'Liên Quân Mobile',
+      title: 'Aoi · Đại chiến đỉnh cao',
+      badge: 'tuilaKiet.',
+      caption: 'MVP trận rank cuối tuần',
+      imageDataUrl: fakeImg,
+    }),
+  }), env).then((r) => r.json());
+  assert.equal(saveRes.ok, true);
+  assert.equal(saveRes.memories.length, 1);
+
+  const delRes = await worker.fetch(new Request('https://worker.example/api/public/memories/delete', {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({ id: saveRes.item.id }),
+  }), env).then((r) => r.json());
+  assert.equal(delRes.ok, true);
+  assert.equal(memories.size, 0);
+});
