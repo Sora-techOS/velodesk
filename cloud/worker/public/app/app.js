@@ -6,6 +6,9 @@
   const CACHE_STATE_STORAGE = 'vd_pwa_cached_state';
   const SCENE_STORAGE = 'vd_ayaka_scene_id';
   const AUTO_ROTATE_STORAGE = 'vd_ayaka_auto_rotate';
+  const HF_TOKEN_STORAGE = 'vd_pwa_hf_token';
+  const UPSCALE_PRIMARY_SPACE = 'https://phips-upscaler.hf.space';
+  const UPSCALE_FALLBACK_SPACE = 'https://nick088-real-esrgan-pytorch.hf.space';
   const REFRESH_MS = 15000;
   const AUTO_ROTATE_MS = 40000;
 
@@ -69,6 +72,7 @@
       notificationPrefs: { webPushEnabled: true, telegramEnabled: true },
       telegramConfigured: false,
       pushConfigured: false,
+      hfTokenConfigured: false,
     },
     activeTab: 'lobby',
     sceneIndex: 0,
@@ -83,6 +87,22 @@
     expandedSolutions: new Set(),
     editingOcrItemId: '',
     pendingPhotoDataUrl: '',
+    upscale: {
+      file: null,
+      origUrl: '',
+      origImg: null,
+      origW: 0,
+      origH: 0,
+      aiUrl: '',
+      aiImg: null,
+      aiModel: '',
+      preset: 'ultramix',
+      scale: 2,
+      strength: 95,
+      running: false,
+      timerId: null,
+      localHfToken: '',
+    },
     drawerOpen: false,
     sendingChat: false,
     deferredInstallPrompt: null,
@@ -208,6 +228,7 @@
     if (snap.notificationPrefs) App.state.notificationPrefs = snap.notificationPrefs;
     if (typeof snap.telegramConfigured === 'boolean') App.state.telegramConfigured = snap.telegramConfigured;
     if (typeof snap.pushConfigured === 'boolean') App.state.pushConfigured = snap.pushConfigured;
+    if (typeof snap.hfTokenConfigured === 'boolean') App.state.hfTokenConfigured = snap.hfTokenConfigured;
     if (persistCache) saveCachedState();
     renderAll();
   }
@@ -520,6 +541,12 @@
   async function sendChat(rawText) {
     const text = String(rawText || '').trim();
     if (!text || App.sendingChat) return;
+    if (/^(?:làm nét ảnh|upscale ảnh|làm nét|upscale)$/i.test(text)) {
+      const inp0 = $('lobby-chat-input');
+      if (inp0) inp0.value = '';
+      openUpscaleSheet();
+      return;
+    }
     App.sendingChat = true;
     const inp = $('lobby-chat-input');
     const btn = $('lobby-chat-send');
@@ -554,6 +581,384 @@
       }
       if (btn) btn.disabled = false;
     }
+  }
+
+  /* ---------- Cloud 24/7 HD Image Upscaler ---------- */
+  const UPSCALE_LABELS = {
+    ultramix: 'UltraMix',
+    ultrasharp: 'UltraSharp',
+    nature: 'Nature',
+    dejpg: 'DeJPG 1x',
+  };
+
+  function resolveClientUpscaleModel(preset = 'ultramix', scale = 2) {
+    const s = Number(scale) === 4 ? 4 : 2;
+    switch (String(preset || 'ultramix').toLowerCase()) {
+      case 'ultrasharp': return s === 4 ? '4xNomosUniDAT2_multijpg_ldl_sharp' : '2xLexicaRRDBNet_Sharp';
+      case 'nature': return '4xNature_realplksr_dysample';
+      case 'dejpg': return '1xDeJPG_realplksr_otf';
+      case 'ultramix':
+      default: return s === 4 ? '4xNomos2_otf_esrgan' : '2xNomosUni_esrgan_multijpg';
+    }
+  }
+
+  function openUpscaleSheet() {
+    openSheet('upscale-sheet');
+    updateUpscaleTokenStatus();
+    syncUpscaleScaleUi();
+  }
+
+  function syncUpscaleScaleUi() {
+    const scaleWrap = $('upscale-scale-wrap');
+    if (scaleWrap) scaleWrap.hidden = App.upscale.preset === 'dejpg';
+    document.querySelectorAll('#upscale-presets .upscale-preset-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.preset === App.upscale.preset);
+    });
+    document.querySelectorAll('#upscale-scales .upscale-scale-btn').forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.scale) === App.upscale.scale);
+    });
+  }
+
+  function updateUpscaleTokenStatus() {
+    const el = $('upscale-token-status');
+    const clearBtn = $('btn-clear-hf-token');
+    const hasToken = Boolean(App.upscale.localHfToken || App.state.hfTokenConfigured);
+    if (el) {
+      el.textContent = hasToken
+        ? 'Đã gắn Token cá nhân ✓ (hạn mức GPU riêng)'
+        : 'Đang dùng hạn mức miễn phí chung';
+      el.style.color = hasToken ? 'var(--mint)' : 'var(--muted)';
+    }
+    if (clearBtn) clearBtn.hidden = !hasToken;
+  }
+
+  function loadImageFromUrl(url) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Không đọc được hình ảnh.'));
+      img.src = url;
+    });
+  }
+
+  async function handleUpscaleFilePicked(file) {
+    if (!file) return;
+    if (App.upscale.origUrl) URL.revokeObjectURL(App.upscale.origUrl);
+    if (App.upscale.aiUrl) URL.revokeObjectURL(App.upscale.aiUrl);
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await loadImageFromUrl(url);
+      App.upscale.file = file;
+      App.upscale.origUrl = url;
+      App.upscale.origImg = img;
+      App.upscale.origW = img.naturalWidth || img.width;
+      App.upscale.origH = img.naturalHeight || img.height;
+      App.upscale.aiUrl = '';
+      App.upscale.aiImg = null;
+      $('upscale-input-img').src = url;
+      $('upscale-input-meta').textContent = `${file.name || 'image'}\n${App.upscale.origW}×${App.upscale.origH} · ${(file.size / 1024).toFixed(0)} KB`;
+      $('upscale-input-preview').hidden = false;
+      $('upscale-result-wrap').hidden = true;
+      $('upscale-status').hidden = true;
+      $('btn-run-upscale').disabled = false;
+    } catch (err) {
+      URL.revokeObjectURL(url);
+      showToast(err.message || 'Không mở được ảnh này.');
+    }
+  }
+
+  async function prepareUpscaleBlob(file, img, preset, scale) {
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    const maxSide = preset === 'dejpg'
+      ? 2560
+      : (scale === 4 || preset === 'nature')
+        ? 1280
+        : 2200;
+    if (Math.max(w, h) <= maxSide && file.size <= 5.5 * 1024 * 1024) {
+      return file;
+    }
+    const ratio = Math.min(1, maxSide / Math.max(w, h));
+    const tw = Math.max(1, Math.round(w * ratio));
+    const th = Math.max(1, Math.round(h * ratio));
+    const canvas = document.createElement('canvas');
+    canvas.width = tw;
+    canvas.height = th;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, tw, th);
+    return new Promise((resolve) => {
+      canvas.toBlob((blob) => resolve(blob || file), 'image/png');
+    });
+  }
+
+  function parseClientSseComplete(sseText) {
+    const lines = String(sseText || '').split(/\r?\n/);
+    let eventType = '';
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      if (line.startsWith('event:')) {
+        eventType = line.slice(6).trim();
+        continue;
+      }
+      if (line.startsWith('data:')) {
+        const dataStr = line.slice(5).trim();
+        if (eventType === 'complete') return { ok: true, data: JSON.parse(dataStr) };
+        if (eventType === 'error') return { ok: false, error: dataStr && dataStr !== 'null' ? dataStr : 'Cloud GPU báo lỗi.' };
+      }
+    }
+    return { ok: false, error: 'Kết nối Cloud GPU bị ngắt giữa chừng.' };
+  }
+
+  async function runDirectGradioUpscale(blob, fileName, preset, scale, hfToken) {
+    const model = resolveClientUpscaleModel(preset, scale);
+    const authHeaders = hfToken ? { authorization: `Bearer ${hfToken}` } : {};
+    const form = new FormData();
+    form.append('files', blob, fileName || 'input.png');
+    const upRes = await fetch(`${UPSCALE_PRIMARY_SPACE}/upload`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: form,
+    });
+    if (!upRes.ok) throw new Error(`Upload error (${upRes.status})`);
+    const uploaded = await upRes.json();
+    const remotePath = Array.isArray(uploaded) ? uploaded[0] : '';
+    if (!remotePath) throw new Error('Thiếu đường dẫn ảnh trên Cloud GPU.');
+
+    const callRes = await fetch(`${UPSCALE_PRIMARY_SPACE}/call/upscale_image`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...authHeaders },
+      body: JSON.stringify({
+        data: [{ path: remotePath, meta: { _type: 'gradio.FileData' } }, model],
+      }),
+    });
+    if (!callRes.ok) throw new Error(`Inference call error (${callRes.status})`);
+    const callJson = await callRes.json();
+    const evId = callJson && callJson.event_id;
+    if (!evId) throw new Error('Không nhận được mã xử lý.');
+
+    const sseRes = await fetch(`${UPSCALE_PRIMARY_SPACE}/call/upscale_image/${encodeURIComponent(evId)}`, {
+      headers: { accept: 'text/event-stream', ...authHeaders },
+    });
+    if (!sseRes.ok) throw new Error(`Stream error (${sseRes.status})`);
+    const parsed = parseClientSseComplete(await sseRes.text());
+    if (!parsed.ok) throw new Error(parsed.error);
+
+    const data = parsed.data;
+    const fileObj = (Array.isArray(data) && data[1] && (data[1].path || data[1].url))
+      ? data[1]
+      : (Array.isArray(data) && Array.isArray(data[0]) && data[0][1])
+        ? data[0][1]
+        : (Array.isArray(data) ? data[0] : null);
+    if (!fileObj) throw new Error('Cloud GPU không trả về ảnh.');
+
+    const dlCandidates = [];
+    if (fileObj.path && String(fileObj.path).startsWith('/')) {
+      dlCandidates.push(`${UPSCALE_PRIMARY_SPACE}/file=${fileObj.path}`);
+    }
+    if (fileObj.url && String(fileObj.url).startsWith('https://')) {
+      dlCandidates.push(fileObj.url);
+    }
+    for (const url of dlCandidates) {
+      const binRes = await fetch(url, { headers: authHeaders });
+      if (binRes.ok) {
+        const ct = (binRes.headers.get('content-type') || '').toLowerCase();
+        const outBlob = await binRes.blob();
+        if (outBlob.size > 256 && (ct.startsWith('image/') || ct === 'application/octet-stream')) {
+          return { blob: outBlob, model };
+        }
+      }
+    }
+    throw new Error('Không tải được ảnh HD từ Cloud GPU.');
+  }
+
+  function renderUpscaleComposite() {
+    const canvas = $('upscale-after-canvas');
+    const origImg = App.upscale.origImg;
+    const aiImg = App.upscale.aiImg;
+    if (!canvas || !origImg || !aiImg) return;
+
+    let tw = aiImg.naturalWidth || aiImg.width;
+    let th = aiImg.naturalHeight || aiImg.height;
+    if (App.upscale.preset === 'nature' && App.upscale.scale === 2) {
+      tw = Math.min(tw, App.upscale.origW * 2);
+      th = Math.min(th, App.upscale.origH * 2);
+    }
+    canvas.width = tw;
+    canvas.height = th;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, tw, th);
+    ctx.drawImage(origImg, 0, 0, tw, th);
+    ctx.globalAlpha = Math.max(0.5, Math.min(1, App.upscale.strength / 100));
+    ctx.drawImage(aiImg, 0, 0, tw, th);
+    ctx.globalAlpha = 1;
+
+    const label = UPSCALE_LABELS[App.upscale.preset] || App.upscale.aiModel;
+    $('upscale-dim-badge').textContent = `${App.upscale.origW}×${App.upscale.origH} → ${tw}×${th} · ${label}`;
+  }
+
+  async function runCloudUpscale() {
+    if (!App.upscale.file || !App.upscale.origImg || App.upscale.running) return;
+    App.upscale.running = true;
+    const runBtn = $('btn-run-upscale');
+    const status = $('upscale-status');
+    runBtn.disabled = true;
+    status.hidden = false;
+    $('upscale-result-wrap').hidden = true;
+
+    const startedAt = Date.now();
+    const tick = () => {
+      const sec = ((Date.now() - startedAt) / 1000).toFixed(1);
+      status.textContent = `✨ Đang làm nét bằng Cloud GPU (${UPSCALE_LABELS[App.upscale.preset] || 'UltraMix'})... ${sec}s`;
+    };
+    tick();
+    clearInterval(App.upscale.timerId);
+    App.upscale.timerId = setInterval(tick, 500);
+
+    try {
+      const uploadBlob = await prepareUpscaleBlob(
+        App.upscale.file,
+        App.upscale.origImg,
+        App.upscale.preset,
+        App.upscale.scale
+      );
+      let outBlob = null;
+      let usedModel = resolveClientUpscaleModel(App.upscale.preset, App.upscale.scale);
+
+      const useWorkerOnly = Boolean(App.state.hfTokenConfigured && !App.upscale.localHfToken);
+      if (!useWorkerOnly) {
+        try {
+          const direct = await runDirectGradioUpscale(
+            uploadBlob,
+            App.upscale.file.name || 'input.png',
+            App.upscale.preset,
+            App.upscale.scale,
+            App.upscale.localHfToken
+          );
+          outBlob = direct.blob;
+          usedModel = direct.model;
+        } catch (_directErr) {
+          // Automatic fallback through Cloudflare Worker proxy (includes secondary Space failover)
+          outBlob = null;
+        }
+      }
+
+      if (!outBlob) {
+        const fd = new FormData();
+        fd.append('image', uploadBlob, App.upscale.file.name || 'input.png');
+        fd.append('preset', App.upscale.preset);
+        fd.append('scale', String(App.upscale.scale));
+        if (App.upscale.localHfToken) fd.append('hfToken', App.upscale.localHfToken);
+        const res = await fetch(`${getApiBase()}/api/upscale`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${App.syncKey}` },
+          body: fd,
+        });
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => ({}));
+          throw new Error(errJson.error || `Lỗi xử lý (${res.status}).`);
+        }
+        usedModel = res.headers.get('x-upscale-model') || usedModel;
+        outBlob = await res.blob();
+      }
+
+      if (App.upscale.aiUrl) URL.revokeObjectURL(App.upscale.aiUrl);
+      const aiUrl = URL.createObjectURL(outBlob);
+      const aiImg = await loadImageFromUrl(aiUrl);
+      App.upscale.aiUrl = aiUrl;
+      App.upscale.aiImg = aiImg;
+      App.upscale.aiModel = usedModel;
+
+      $('upscale-before-img').src = App.upscale.origUrl;
+      $('upscale-compare-box').style.setProperty('--split', '50%');
+      App.upscale.strength = Number($('upscale-strength-slider').value) || 95;
+      $('upscale-strength-val').textContent = `${App.upscale.strength}%`;
+      renderUpscaleComposite();
+
+      const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
+      status.textContent = `Xong trong ${elapsed}s! Kéo thanh ngang trên ảnh để soi trước / sau nha ✨`;
+      $('upscale-result-wrap').hidden = false;
+    } catch (err) {
+      status.textContent = err.message || 'Cloud GPU đang bận, cậu thử lại sau ít giây nha.';
+    } finally {
+      clearInterval(App.upscale.timerId);
+      App.upscale.timerId = null;
+      App.upscale.running = false;
+      runBtn.disabled = !App.upscale.file;
+    }
+  }
+
+  function exportUpscalePngBlob() {
+    const canvas = $('upscale-after-canvas');
+    return new Promise((resolve) => {
+      canvas.toBlob((blob) => resolve(blob), 'image/png');
+    });
+  }
+
+  async function downloadUpscaledImage() {
+    const blob = await exportUpscalePngBlob();
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const base = (App.upscale.file?.name || 'velodesk-hd').replace(/\.[^.]+$/, '');
+    a.href = url;
+    a.download = `${base}-${App.upscale.preset}-HD.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    showToast('Đã tải ảnh HD (.PNG) gốc không nén ✨');
+  }
+
+  async function shareUpscaledImage() {
+    const blob = await exportUpscalePngBlob();
+    if (!blob) return;
+    const file = new File([blob], `ayaka-${App.upscale.preset}-HD.png`, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ files: [file], title: 'Ảnh HD từ Ayaka' });
+        return;
+      } catch (_e) {
+        return;
+      }
+    }
+    await downloadUpscaledImage();
+  }
+
+  async function saveHfTokenFromUi() {
+    const inp = $('upscale-hf-token-input');
+    const val = (inp.value || '').trim();
+    if (!/^hf_[A-Za-z0-9]{16,200}$/.test(val)) {
+      showToast('Mã token cần bắt đầu bằng hf_ nha.');
+      return;
+    }
+    try {
+      await apiRequest('/api/upscale/token', { method: 'POST', body: { hfToken: val } });
+      App.upscale.localHfToken = val;
+      localStorage.setItem(HF_TOKEN_STORAGE, val);
+      App.state.hfTokenConfigured = true;
+      inp.value = '';
+      updateUpscaleTokenStatus();
+      showToast('Đã lưu Token cá nhân mã hóa ✨');
+    } catch (err) {
+      showToast(err.message || 'Không lưu được token.');
+    }
+  }
+
+  async function clearHfTokenFromUi() {
+    try {
+      await apiRequest('/api/upscale/token', { method: 'POST', body: { hfToken: '' } });
+    } catch (_e) {}
+    App.upscale.localHfToken = '';
+    localStorage.removeItem(HF_TOKEN_STORAGE);
+    App.state.hfTokenConfigured = false;
+    updateUpscaleTokenStatus();
+    showToast('Đã xóa Token cá nhân.');
   }
 
   /* ---------- OCR SHEET & EDITABLE NUMBERED CARDS ---------- */
@@ -1695,6 +2100,61 @@
     $('btn-lobby-camera').addEventListener('click', openOcrSheet);
     $('btn-drawer-ocr').addEventListener('click', openOcrSheet);
     $('chip-open-ocr').addEventListener('click', openOcrSheet);
+    $('chip-open-upscale').addEventListener('click', openUpscaleSheet);
+    $('btn-ocr-to-upscale').addEventListener('click', () => {
+      closeSheet('ocr-sheet');
+      openUpscaleSheet();
+    });
+
+    // Cloud 24/7 Upscaler events
+    $('upscale-file-input').addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) handleUpscaleFilePicked(e.target.files[0]);
+      e.target.value = '';
+    });
+    $('btn-upscale-pick-new').addEventListener('click', () => $('upscale-file-input').click());
+    document.querySelectorAll('#upscale-presets .upscale-preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        App.upscale.preset = btn.dataset.preset || 'ultramix';
+        syncUpscaleScaleUi();
+      });
+    });
+    document.querySelectorAll('#upscale-scales .upscale-scale-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        App.upscale.scale = Number(btn.dataset.scale) === 4 ? 4 : 2;
+        syncUpscaleScaleUi();
+      });
+    });
+    $('btn-run-upscale').addEventListener('click', runCloudUpscale);
+    $('upscale-strength-slider').addEventListener('input', (e) => {
+      App.upscale.strength = Number(e.target.value) || 95;
+      $('upscale-strength-val').textContent = `${App.upscale.strength}%`;
+      renderUpscaleComposite();
+    });
+    $('btn-upscale-download').addEventListener('click', downloadUpscaledImage);
+    $('btn-upscale-share').addEventListener('click', shareUpscaledImage);
+    $('btn-save-hf-token').addEventListener('click', saveHfTokenFromUi);
+    $('btn-clear-hf-token').addEventListener('click', clearHfTokenFromUi);
+
+    // Pointer / Touch drag for Before/After comparison split handle
+    const cmpBox = $('upscale-compare-box');
+    let draggingSplit = false;
+    const setSplitFromClientX = (clientX) => {
+      const rect = cmpBox.getBoundingClientRect();
+      if (!rect.width) return;
+      const pct = Math.max(2, Math.min(98, ((clientX - rect.left) / rect.width) * 100));
+      cmpBox.style.setProperty('--split', `${pct.toFixed(1)}%`);
+    };
+    cmpBox.addEventListener('pointerdown', (e) => {
+      draggingSplit = true;
+      if (cmpBox.setPointerCapture) cmpBox.setPointerCapture(e.pointerId);
+      setSplitFromClientX(e.clientX);
+    });
+    cmpBox.addEventListener('pointermove', (e) => {
+      if (!draggingSplit) return;
+      setSplitFromClientX(e.clientX);
+    });
+    cmpBox.addEventListener('pointerup', () => { draggingSplit = false; });
+    cmpBox.addEventListener('pointercancel', () => { draggingSplit = false; });
 
     document.querySelectorAll('.q-chip[data-prompt]').forEach((chip) => {
       chip.addEventListener('click', () => sendChat(chip.dataset.prompt));
@@ -1950,6 +2410,7 @@
     try {
       App.syncKey = localStorage.getItem(SYNC_KEY_STORAGE) || '';
       App.baseUrl = localStorage.getItem(BASE_URL_STORAGE) || '';
+      App.upscale.localHfToken = localStorage.getItem(HF_TOKEN_STORAGE) || '';
       App.autoRotate = localStorage.getItem(AUTO_ROTATE_STORAGE) !== '0';
       const savedScene = localStorage.getItem(SCENE_STORAGE);
       const found = SCENES.findIndex((s) => s.id === savedScene);

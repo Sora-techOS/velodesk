@@ -2960,7 +2960,198 @@ function getNotificationPrefs(state) {
   };
 }
 
-function buildClientSnapshot(state, personaKey = 'sora', nowMs = Date.now()) {
+const UPSCALE_PRIMARY_SPACE = 'https://phips-upscaler.hf.space';
+const UPSCALE_FALLBACK_SPACE = 'https://nick088-real-esrgan-pytorch.hf.space';
+const HF_TOKEN_RE = /^hf_[A-Za-z0-9]{16,200}$/;
+
+function resolveUpscaleModel(preset = 'ultramix', scale = 2) {
+  const s = Number(scale) === 4 ? 4 : 2;
+  switch (String(preset || 'ultramix').toLowerCase()) {
+    case 'ultrasharp':
+      return s === 4 ? '4xNomosUniDAT2_multijpg_ldl_sharp' : '2xLexicaRRDBNet_Sharp';
+    case 'nature':
+      return '4xNature_realplksr_dysample';
+    case 'anime2d':
+      return s === 4 ? '4xHFA2k' : '2xHFA2kReal-CUGAN';
+    case 'dejpg':
+      return '1xDeJPG_realplksr_otf';
+    case 'ultramix':
+    default:
+      return s === 4 ? '4xNomos2_otf_esrgan' : '2xNomosUni_esrgan_multijpg';
+  }
+}
+
+function parseGradioSseComplete(sseText) {
+  const lines = String(sseText || '').split(/\r?\n/);
+  let eventType = '';
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (line.startsWith('event:')) {
+      eventType = line.slice(6).trim();
+      continue;
+    }
+    if (line.startsWith('data:')) {
+      const dataStr = line.slice(5).trim();
+      if (eventType === 'complete') {
+        try {
+          return { ok: true, data: JSON.parse(dataStr) };
+        } catch {
+          return { ok: false, error: 'Invalid completion payload from Cloud GPU.' };
+        }
+      }
+      if (eventType === 'error') {
+        return { ok: false, error: dataStr && dataStr !== 'null' ? dataStr : 'Cloud GPU returned an error.' };
+      }
+    }
+  }
+  return { ok: false, error: 'Cloud GPU stream ended before completing.' };
+}
+
+function isQuotaErrorMessage(msg) {
+  return /quota|zerogpu|exceeded|rate.?limit|429|free gpu|login/i.test(String(msg || ''));
+}
+
+async function fetchGradioBinary(spaceBase, fileObj, authHeaders) {
+  const candidates = [];
+  if (fileObj && typeof fileObj.path === 'string' && fileObj.path.startsWith('/')) {
+    candidates.push(`${spaceBase}/file=${fileObj.path}`);
+  }
+  if (fileObj && typeof fileObj.url === 'string' && fileObj.url.startsWith('https://')) {
+    candidates.push(fileObj.url);
+  }
+  let lastStatus = 0;
+  for (const targetUrl of candidates) {
+    const res = await fetch(targetUrl, { headers: authHeaders });
+    lastStatus = res.status;
+    if (!res.ok) continue;
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    const bytes = await res.arrayBuffer();
+    if (bytes.byteLength > 256 && (ct.startsWith('image/') || ct === 'application/octet-stream')) {
+      return {
+        bytes,
+        mimeType: ct.startsWith('image/') ? ct.split(';')[0].trim() : 'image/png',
+      };
+    }
+  }
+  throw new Error(`Could not download upscaled image (${lastStatus || 'network'}).`);
+}
+
+async function runSingleZeroGpuSpace({
+  spaceBase,
+  endpoint,
+  imageBuffer,
+  mimeType,
+  fileName,
+  secondArg,
+  hfToken,
+  pickFileObj,
+}) {
+  const authHeaders = hfToken ? { authorization: `Bearer ${hfToken}` } : {};
+  const form = new FormData();
+  const safeName = String(fileName || 'input.png').replace(/[^a-zA-Z0-9._-]/g, '_') || 'input.png';
+  form.append('files', new Blob([imageBuffer], { type: mimeType || 'image/png' }), safeName);
+
+  const upRes = await fetch(`${spaceBase}/upload`, {
+    method: 'POST',
+    headers: authHeaders,
+    body: form,
+  });
+  if (!upRes.ok) {
+    const errTxt = await upRes.text().catch(() => '');
+    const err = new Error(errTxt || `Upload failed (${upRes.status})`);
+    err.status = upRes.status;
+    throw err;
+  }
+  const uploaded = await upRes.json();
+  const remotePath = Array.isArray(uploaded) ? uploaded[0] : '';
+  if (!remotePath) throw new Error('Cloud GPU did not return uploaded image path.');
+
+  const callRes = await fetch(`${spaceBase}/call/${endpoint}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...authHeaders },
+    body: JSON.stringify({
+      data: [
+        { path: remotePath, meta: { _type: 'gradio.FileData' } },
+        secondArg,
+      ],
+    }),
+  });
+  if (!callRes.ok) {
+    const errTxt = await callRes.text().catch(() => '');
+    const err = new Error(errTxt || `Inference call failed (${callRes.status})`);
+    err.status = callRes.status;
+    throw err;
+  }
+  const callJson = await callRes.json();
+  const eventId = callJson && callJson.event_id;
+  if (!eventId) throw new Error('Cloud GPU did not return event ID.');
+
+  const sseRes = await fetch(`${spaceBase}/call/${endpoint}/${encodeURIComponent(eventId)}`, {
+    headers: { accept: 'text/event-stream', ...authHeaders },
+  });
+  if (!sseRes.ok) {
+    const err = new Error(`Cloud GPU stream failed (${sseRes.status})`);
+    err.status = sseRes.status;
+    throw err;
+  }
+  const sseText = await sseRes.text();
+  const parsed = parseGradioSseComplete(sseText);
+  if (!parsed.ok) {
+    const err = new Error(parsed.error);
+    if (isQuotaErrorMessage(parsed.error)) err.code = 'quota';
+    throw err;
+  }
+  const fileObj = pickFileObj(parsed.data);
+  if (!fileObj) throw new Error('Cloud GPU returned no image output.');
+  const bin = await fetchGradioBinary(spaceBase, fileObj, authHeaders);
+  return bin;
+}
+
+async function runGradioZeroGpuUpscale({ imageBuffer, mimeType, fileName, preset, scale, hfToken }) {
+  const model = resolveUpscaleModel(preset, scale);
+  try {
+    const bin = await runSingleZeroGpuSpace({
+      spaceBase: UPSCALE_PRIMARY_SPACE,
+      endpoint: 'upscale_image',
+      imageBuffer,
+      mimeType,
+      fileName,
+      secondArg: model,
+      hfToken,
+      pickFileObj: (data) => {
+        if (!Array.isArray(data)) return null;
+        if (data[1] && typeof data[1] === 'object' && (data[1].path || data[1].url)) return data[1];
+        if (Array.isArray(data[0]) && data[0][1] && typeof data[0][1] === 'object') return data[0][1];
+        if (data[0] && typeof data[0] === 'object' && (data[0].path || data[0].url)) return data[0];
+        return null;
+      },
+    });
+    return { ...bin, model, provider: 'phips-upscaler' };
+  } catch (primaryErr) {
+    if (String(preset || '').toLowerCase() === 'dejpg' || primaryErr?.code === 'quota') {
+      throw primaryErr;
+    }
+    const fallbackScale = Number(scale) === 4 ? 4 : 2;
+    const bin = await runSingleZeroGpuSpace({
+      spaceBase: UPSCALE_FALLBACK_SPACE,
+      endpoint: 'predict',
+      imageBuffer,
+      mimeType,
+      fileName,
+      secondArg: fallbackScale,
+      hfToken,
+      pickFileObj: (data) => {
+        if (!Array.isArray(data)) return null;
+        if (data[0] && typeof data[0] === 'object' && (data[0].path || data[0].url)) return data[0];
+        return null;
+      },
+    });
+    return { ...bin, model: `realesrgan-${fallbackScale}x`, provider: 'nick088-fallback' };
+  }
+}
+
+function buildClientSnapshot(state, personaKey = 'sora', nowMs = Date.now(), env = null) {
   return {
     events: state.events || [],
     tasks: state.tasks || [],
@@ -2972,6 +3163,7 @@ function buildClientSnapshot(state, personaKey = 'sora', nowMs = Date.now()) {
     lastPhotoBatch: buildPhotoBatchPayload(state, nowMs),
     crossContext: getCrossDeviceContextLine(state, personaKey, nowMs),
     notificationPrefs: getNotificationPrefs(state),
+    hfTokenConfigured: Boolean(state?.hfToken || env?.HF_TOKEN),
   };
 }
 
@@ -3912,7 +4104,7 @@ async function handleApi(request, env, cors) {
     if (!state) return jsonResponse({ error: 'Cloud bot is not configured.' }, 404, cors);
     const personaKey = normalizePersona(url.searchParams.get('persona'));
     const memKey = memoryKeyForPersona(personaKey);
-    const snap = buildClientSnapshot(state, personaKey);
+    const snap = buildClientSnapshot(state, personaKey, Date.now(), env);
     if (url.searchParams.get('persona')) {
       snap.chatMemory = pruneChatMemory(state[memKey], Date.now());
       snap.telegramConfigured = Boolean(state.botToken && state.chatId);
@@ -4081,8 +4273,120 @@ async function handleApi(request, env, cors) {
       ok: true,
       reply: edited.reply,
       batch: buildPhotoBatchPayload(state, nowMs),
-      snapshot: buildClientSnapshot(state, personaKey, nowMs),
+      snapshot: buildClientSnapshot(state, personaKey, nowMs, env),
     }, 200, cors);
+  }
+
+  if (path === '/api/upscale/token' && request.method === 'POST') {
+    let input;
+    try {
+      input = await readJson(request);
+    } catch {
+      return jsonResponse({ error: 'Invalid request.' }, 400, cors);
+    }
+    const rawToken = typeof input?.hfToken === 'string' ? input.hfToken.trim() : '';
+    if (rawToken && !HF_TOKEN_RE.test(rawToken)) {
+      return jsonResponse({ error: 'Mã Hugging Face Token cần bắt đầu bằng hf_ và dài 19–203 ký tự.' }, 400, cors);
+    }
+    const { row, state } = await loadState(env);
+    if (!row || !state) return jsonResponse({ error: 'Cloud bot is not configured.' }, 409, cors);
+    state.hfToken = rawToken;
+    const sealed = await encryptPayload(state, env);
+    await env.DB.prepare(
+      'UPDATE bot_state SET ciphertext = ?, nonce = ?, updated_at = ? WHERE id = 1'
+    ).bind(sealed.ciphertext, sealed.nonce, Date.now()).run();
+    return jsonResponse({
+      ok: true,
+      hfTokenConfigured: Boolean(state.hfToken || env?.HF_TOKEN),
+    }, 200, cors);
+  }
+
+  if (path === '/api/upscale' && request.method === 'POST') {
+    const { state } = await loadState(env);
+    let imageBuffer = null;
+    let mimeType = 'image/png';
+    let fileName = 'input.png';
+    let preset = 'ultramix';
+    let scale = 2;
+    let inlineToken = '';
+    const contentType = (request.headers.get('content-type') || '').toLowerCase();
+
+    try {
+      if (contentType.includes('multipart/form-data')) {
+        const form = await request.formData();
+        const file = form.get('image');
+        if (!file || typeof file.arrayBuffer !== 'function') {
+          return jsonResponse({ ok: false, error: 'Chưa nhận được file ảnh.' }, 400, cors);
+        }
+        const rawMime = String(file.type || 'image/png').toLowerCase();
+        if (!/^image\/(jpeg|jpg|png|webp)$/.test(rawMime)) {
+          return jsonResponse({ ok: false, error: 'Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP.' }, 400, cors);
+        }
+        const buf = await file.arrayBuffer();
+        if (!buf.byteLength) return jsonResponse({ ok: false, error: 'Ảnh trống.' }, 400, cors);
+        if (buf.byteLength > MAX_IMAGE_BYTES) {
+          return jsonResponse({ ok: false, error: 'Ảnh vượt quá giới hạn 6 MB.' }, 413, cors);
+        }
+        imageBuffer = buf;
+        mimeType = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
+        fileName = String(file.name || 'input.png');
+        preset = String(form.get('preset') || 'ultramix');
+        scale = Number(form.get('scale')) === 4 ? 4 : 2;
+        inlineToken = String(form.get('hfToken') || '').trim();
+      } else {
+        const input = await readJson(request, MAX_PHOTO_REQUEST_BYTES);
+        const parsedImg = parseDataUrlImage(input?.imageDataUrl || '');
+        if (!parsedImg) return jsonResponse({ ok: false, error: 'Dữ liệu ảnh không hợp lệ.' }, 400, cors);
+        if (parsedImg.tooLarge) return jsonResponse({ ok: false, error: 'Ảnh vượt quá giới hạn 6 MB.' }, 413, cors);
+        imageBuffer = Uint8Array.from(atob(parsedImg.base64), (c) => c.charCodeAt(0)).buffer;
+        mimeType = parsedImg.mimeType;
+        fileName = mimeType === 'image/jpeg' ? 'input.jpg' : mimeType === 'image/webp' ? 'input.webp' : 'input.png';
+        preset = String(input?.preset || 'ultramix');
+        scale = Number(input?.scale) === 4 ? 4 : 2;
+        inlineToken = String(input?.hfToken || '').trim();
+      }
+    } catch {
+      return jsonResponse({ ok: false, error: 'Không đọc được ảnh tải lên.' }, 400, cors);
+    }
+
+    const hfToken = (inlineToken && HF_TOKEN_RE.test(inlineToken))
+      ? inlineToken
+      : (state?.hfToken || env?.HF_TOKEN || '');
+
+    try {
+      const result = await runGradioZeroGpuUpscale({
+        imageBuffer,
+        mimeType,
+        fileName,
+        preset,
+        scale,
+        hfToken,
+      });
+      return new Response(result.bytes, {
+        status: 200,
+        headers: {
+          'content-type': result.mimeType,
+          'x-upscale-model': result.model,
+          'x-upscale-provider': result.provider,
+          'cache-control': 'no-store',
+          ...cors,
+        },
+      });
+    } catch (err) {
+      const quotaHit = err?.code === 'quota' || err?.status === 429 || isQuotaErrorMessage(err?.message);
+      if (quotaHit) {
+        return jsonResponse({
+          ok: false,
+          code: 'quota',
+          error: 'Cloud GPU miễn phí tạm hết lượt IP chung. Cậu mở mục “Tăng hạn mức Cloud GPU” bên dưới rồi dán mã hf_... miễn phí (30 giây, không cần thẻ) là chạy thoải mái ngay nha!',
+        }, 429, cors);
+      }
+      return jsonResponse({
+        ok: false,
+        code: 'upstream',
+        error: 'Cloud GPU đang bận hoặc quá tải, cậu thử lại sau ít giây nha.',
+      }, 502, cors);
+    }
   }
 
   if (path === '/api/push/config' && request.method === 'GET') {
@@ -4525,6 +4829,7 @@ export const testUtils = {
   processSoraMessage,
   pruneChatMemory,
   recordDeviceHandoff,
+  resolveUpscaleModel,
   runScheduled,
   sanitizeSnapshot,
   scanStudyPhotoIntoState,

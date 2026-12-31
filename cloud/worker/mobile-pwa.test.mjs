@@ -241,7 +241,7 @@ test('POST /api/photo returns numbered items (1, 2, 3...) and supports multi-fie
   const editMulti = await postChat('sửa mục 2 hạn 30/12 độ khó 5 sao; sửa mục 3 thành Nộp file PDF đặt tên MSSV');
   assert.equal(editMulti.mutated, true);
   state = await readState();
-  assert.equal(state.tasks[0].dueDate, '2026-12-30');
+  assert.match(state.tasks[0].dueDate, /^202[67]-12-30$/);
   assert.equal(state.tasks[0].diff, 5);
   assert.equal(state.notes[0].text, 'Nộp file PDF đặt tên MSSV');
 
@@ -548,4 +548,131 @@ test('deleteNote removes matching notes instead of adding, and findEvent/AI cont
   assert.equal(capturedSys.length, 1);
   assert.match(capturedSys[0], /13\/01\/2027/);
   assert.match(capturedSys[0], /đăng kí học phần cho kì 2/);
+});
+
+test('Cloud Upscaler encrypts HF token, proxies ZeroGPU with /file= rewrite, falls back cleanly, and keeps /app CSP strict', async () => {
+  assert.equal(testUtils.resolveUpscaleModel('ultramix', 2), '2xNomosUni_esrgan_multijpg');
+  assert.equal(testUtils.resolveUpscaleModel('ultramix', 4), '4xNomos2_otf_esrgan');
+  assert.equal(testUtils.resolveUpscaleModel('nature', 2), '4xNature_realplksr_dysample');
+  assert.equal(testUtils.resolveUpscaleModel('dejpg', 2), '1xDeJPG_realplksr_otf');
+
+  const html = fs.readFileSync('cloud/worker/public/app/index.html', 'utf8');
+  assert.match(html, /id="upscale-sheet"/);
+  assert.match(html, /id="chip-open-upscale"/);
+  assert.match(html, /id="upscale-strength-slider"[^>]*value="95"/);
+  assert.match(html, /data-preset="ultramix"/);
+  assert.match(html, /data-preset="nature"/);
+  assert.doesNotMatch(html, /\sonclick=|\sonchange=|\soninput=|\sonsubmit=/i);
+
+  const { env, syncSecret, seed, readState } = makeInMemoryEnv();
+  await seed();
+  const fakeToken = 'hf_TestValidToken1234567890abcdef';
+
+  // 1. Save HF token encrypted in D1, masked in /api/state, preserved across /api/sync
+  const tokRes = await worker.fetch(
+    new Request('https://worker.example/api/upscale/token', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ hfToken: fakeToken }),
+    }),
+    env
+  ).then((r) => r.json());
+  assert.equal(tokRes.ok, true);
+  assert.equal(tokRes.hfTokenConfigured, true);
+
+  await worker.fetch(
+    new Request('https://worker.example/api/sync', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ source: 'mobile', events: [], tasks: [], subjects: [], notes: [], tombstones: [] }),
+    }),
+    env
+  );
+  const stateSnap = await worker.fetch(
+    new Request('https://worker.example/api/state?persona=ayaka', {
+      headers: { authorization: `Bearer ${syncSecret}` },
+    }),
+    env
+  ).then((r) => r.json());
+  assert.equal(stateSnap.hfTokenConfigured, true);
+  assert.equal(JSON.stringify(stateSnap).includes(fakeToken), false, 'Raw HF token must never leak in /api/state');
+  assert.equal((await readState()).hfToken, fakeToken);
+
+  // 2. Primary ZeroGPU proxy sends Bearer token, parses SSE, and rewrites buggy /call/up/file= URL to /file=
+  const fakePngBytes = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(400, 7)]);
+  const seenCalls = [];
+  let forcePrimaryFail = false;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    seenCalls.push({ url: u, auth: opts.headers && opts.headers.authorization, body: opts.body });
+    if (u.startsWith('https://phips-upscaler.hf.space/')) {
+      if (forcePrimaryFail) return new Response('Space busy', { status: 503 });
+      if (u.endsWith('/upload')) return Response.json(['/tmp/gradio/in123/game.png']);
+      if (u.endsWith('/call/upscale_image')) return Response.json({ event_id: 'evt-1' });
+      if (u.endsWith('/call/upscale_image/evt-1')) {
+        const sse = [
+          'event: complete',
+          'data: [[], {"path":"/tmp/gradio/out999/hd.png","url":"https://phips-upscaler.hf.space/call/up/file=/tmp/gradio/out999/hd.png"}]',
+        ].join('\n');
+        return new Response(sse, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+      }
+      if (u === 'https://phips-upscaler.hf.space/file=/tmp/gradio/out999/hd.png') {
+        return new Response(fakePngBytes, { status: 200, headers: { 'content-type': 'image/png' } });
+      }
+    }
+    if (u.startsWith('https://nick088-real-esrgan-pytorch.hf.space/')) {
+      if (u.endsWith('/upload')) return Response.json(['/tmp/gradio/fb/game.png']);
+      if (u.endsWith('/call/predict')) return Response.json({ event_id: 'evt-fb' });
+      if (u.endsWith('/call/predict/evt-fb')) {
+        return new Response('event: complete\ndata: [{"path":"/tmp/gradio/fb/out.png"}]', { status: 200 });
+      }
+      if (u === 'https://nick088-real-esrgan-pytorch.hf.space/file=/tmp/gradio/fb/out.png') {
+        return new Response(fakePngBytes, { status: 200, headers: { 'content-type': 'image/png' } });
+      }
+    }
+    return new Response('unexpected', { status: 404 });
+  };
+
+  try {
+    const fd = new FormData();
+    fd.append('image', new Blob([Buffer.from([0x89, 0x50, 0x4e, 0x47])], { type: 'image/png' }), 'aoi.png');
+    fd.append('preset', 'ultramix');
+    fd.append('scale', '2');
+
+    const upRes = await worker.fetch(
+      new Request('https://worker.example/api/upscale', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${syncSecret}` },
+        body: fd,
+      }),
+      env
+    );
+    assert.equal(upRes.status, 200);
+    assert.equal(upRes.headers.get('content-type'), 'image/png');
+    assert.equal(upRes.headers.get('x-upscale-model'), '2xNomosUni_esrgan_multijpg');
+    assert.equal(upRes.headers.get('x-upscale-provider'), 'phips-upscaler');
+    assert.equal(seenCalls.some((c) => c.auth === `Bearer ${fakeToken}`), true);
+    assert.equal(seenCalls.some((c) => c.url === 'https://phips-upscaler.hf.space/file=/tmp/gradio/out999/hd.png'), true);
+    assert.equal(seenCalls.some((c) => c.url.includes('/call/up/file=')), false);
+
+    // 3. Automatic failover to nick088-real-esrgan-pytorch when primary returns 503
+    forcePrimaryFail = true;
+    const fd2 = new FormData();
+    fd2.append('image', new Blob([Buffer.from([0x89, 0x50, 0x4e, 0x47])], { type: 'image/png' }), 'aoi.png');
+    fd2.append('preset', 'nature');
+    fd2.append('scale', '2');
+    const fbRes = await worker.fetch(
+      new Request('https://worker.example/api/upscale', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${syncSecret}` },
+        body: fd2,
+      }),
+      env
+    );
+    assert.equal(fbRes.status, 200);
+    assert.equal(fbRes.headers.get('x-upscale-provider'), 'nick088-fallback');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });

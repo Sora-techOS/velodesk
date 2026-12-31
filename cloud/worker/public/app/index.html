@@ -97,6 +97,7 @@
             <button type="button" class="q-chip" data-prompt="Radar kỳ thi sắp tới">🎯 Radar thi</button>
             <button type="button" class="q-chip" data-prompt="Hôm nay rảnh lúc nào?">✨ Giờ trống</button>
             <button type="button" class="q-chip q-chip-accent" id="chip-open-ocr">📷 Quét ảnh</button>
+            <button type="button" class="q-chip q-chip-upscale" id="chip-open-upscale">✨ Làm nét ảnh</button>
           </div>
 
           <form id="lobby-chat-form" class="chat-bar" autocomplete="off">
@@ -296,6 +297,7 @@
       </div>
 
       <div class="sheet-body">
+        <button type="button" id="btn-ocr-to-upscale" class="upscale-jump-bar">✨ Muốn làm nét ảnh game / phong cảnh HD? Mở Làm nét →</button>
         <div class="ocr-pick-row">
           <label class="ocr-pick-btn">
             <span>📸 Chụp ảnh</span>
@@ -330,6 +332,109 @@
             <button type="submit" class="btn-primary btn-sm">Sửa</button>
           </form>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CLOUD GPU 24/7 HD IMAGE UPSCALER SHEET -->
+  <div id="upscale-sheet" class="sheet-overlay" hidden>
+    <div class="sheet-panel sheet-tall">
+      <div class="sheet-head">
+        <div>
+          <h3>✨ Làm nét ảnh HD</h3>
+          <small>Cloud GPU 24/7 · Không cần bật máy tính</small>
+        </div>
+        <button type="button" class="icon-pill sheet-close" data-close="upscale-sheet" aria-label="Đóng">✕</button>
+      </div>
+
+      <div class="sheet-body form-stack">
+        <label class="ocr-pick-btn upscale-pick-btn">
+          <span>🖼 Chọn ảnh game / phong cảnh cần làm nét</span>
+          <input id="upscale-file-input" type="file" accept="image/*" hidden>
+        </label>
+
+        <div id="upscale-input-preview" class="upscale-input-preview" hidden>
+          <img id="upscale-input-img" alt="Ảnh đã chọn">
+          <div id="upscale-input-meta" class="upscale-input-meta"></div>
+        </div>
+
+        <div class="tier-block">
+          <div class="tier-label">Chọn chế độ làm nét</div>
+          <div id="upscale-presets" class="upscale-preset-grid">
+            <button type="button" class="upscale-preset-btn active" data-preset="ultramix">
+              <strong>🎮 Game &amp; Chữ (UltraMix)</strong>
+              <small>Nét căng nhân vật, mắt tự nhiên, giữ tròn chữ tên tướng &amp; tên ingame</small>
+            </button>
+            <button type="button" class="upscale-preset-btn" data-preset="ultrasharp">
+              <strong>⚔️ Game Siêu Nét</strong>
+              <small>Kéo chi tiết giáp, tóc &amp; viền chữ sắc tối đa</small>
+            </button>
+            <button type="button" class="upscale-preset-btn" data-preset="nature">
+              <strong>🌿 Cảnh tự nhiên</strong>
+              <small>Cây cối, bầu trời, phong cảnh &amp; ảnh chụp đời thực</small>
+            </button>
+            <button type="button" class="upscale-preset-btn" data-preset="dejpg">
+              <strong>🧹 Khử vỡ hạt 1x</strong>
+              <small>Khử ô vuông vỡ nét, giữ nguyên kích thước gốc</small>
+            </button>
+          </div>
+        </div>
+
+        <div class="tier-block" id="upscale-scale-wrap">
+          <div class="tier-label">Độ phóng đại</div>
+          <div id="upscale-scales" class="two-col">
+            <button type="button" class="upscale-scale-btn active" data-scale="2">2x · Chuẩn 2K–4K (Nhanh)</button>
+            <button type="button" class="upscale-scale-btn" data-scale="4">4x · Ultra HD</button>
+          </div>
+        </div>
+
+        <button type="button" id="btn-run-upscale" class="btn-primary btn-full" disabled>✨ Làm nét ngay</button>
+        <div id="upscale-status" class="ocr-status" hidden></div>
+
+        <div id="upscale-result-wrap" class="upscale-result-wrap" hidden>
+          <div class="section-row">
+            <span id="upscale-dim-badge" class="upscale-dim-badge">HD</span>
+            <span class="muted-text">Kéo thanh để so sánh</span>
+          </div>
+
+          <div id="upscale-compare-box" class="upscale-compare-box" aria-label="So sánh ảnh gốc và ảnh đã làm nét">
+            <canvas id="upscale-after-canvas"></canvas>
+            <div id="upscale-before-layer" class="upscale-before-layer">
+              <img id="upscale-before-img" alt="Ảnh gốc">
+            </div>
+            <div id="upscale-split-line" class="upscale-split-line" aria-hidden="true">
+              <span class="upscale-split-knob">⇆</span>
+            </div>
+            <span class="upscale-corner-tag left">GỐC</span>
+            <span class="upscale-corner-tag right">HD</span>
+          </div>
+
+          <div class="upscale-strength-box">
+            <div class="section-row">
+              <label for="upscale-strength-slider" class="field-label" style="margin:0">Độ nét nhân vật &amp; chữ</label>
+              <strong id="upscale-strength-val" class="upscale-strength-val">95%</strong>
+            </div>
+            <input type="range" id="upscale-strength-slider" min="50" max="100" value="95">
+            <small class="muted-text">Tự chỉnh mượt tức thì trên máy — không phải gửi lại lên Cloud.</small>
+          </div>
+
+          <div class="upscale-action-row">
+            <button type="button" id="btn-upscale-download" class="btn-primary">⬇ Tải ảnh HD (.PNG)</button>
+            <button type="button" id="btn-upscale-share" class="pill-btn">📤 Chia sẻ</button>
+            <button type="button" id="btn-upscale-pick-new" class="pill-btn">Đổi ảnh</button>
+          </div>
+        </div>
+
+        <details class="upscale-token-box">
+          <summary>⚡ Tăng hạn mức Cloud GPU cá nhân (Miễn phí, tùy chọn)</summary>
+          <p class="upscale-token-help">Dán mã <code>hf_...</code> miễn phí từ <strong>huggingface.co/settings/tokens</strong> (không cần thẻ) để mở hạn mức GPU riêng ~50–80 ảnh/ngày, đồng bộ mã hóa cho cả điện thoại &amp; Cloud.</p>
+          <div id="upscale-token-status" class="upscale-token-status">Đang dùng hạn mức miễn phí chung</div>
+          <div class="key-input-row">
+            <input id="upscale-hf-token-input" type="password" placeholder="Dán mã hf_... vào đây" autocomplete="off">
+            <button type="button" id="btn-save-hf-token" class="pill-btn">Lưu</button>
+            <button type="button" id="btn-clear-hf-token" class="mini-btn danger" hidden>Xóa</button>
+          </div>
+        </details>
       </div>
     </div>
   </div>
