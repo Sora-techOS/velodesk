@@ -2369,9 +2369,14 @@ const UPSCALE_PRIMARY_SPACE = 'https://phips-upscaler.hf.space';
 const UPSCALE_FALLBACK_SPACE = 'https://nick088-real-esrgan-pytorch.hf.space';
 const HF_TOKEN_RE = /^hf_[A-Za-z0-9]{16,200}$/;
 
-function resolveUpscaleModel(preset = 'ultramix', scale = 2) {
-  const s = Number(scale) === 4 ? 4 : 2;
-  switch (String(preset || 'ultramix').toLowerCase()) {
+function normalizeUpscaleScale(scale = 2) {
+  const raw = Number(scale);
+  return raw === 4 ? 4 : raw === 1 ? 1 : 2;
+}
+
+function resolveUpscaleModel(preset = 'enhance', scale = 2) {
+  const s = normalizeUpscaleScale(scale);
+  switch (String(preset || 'enhance').toLowerCase()) {
     case 'ultrasharp':
       return s === 4 ? '4xNomosUniDAT2_multijpg_ldl_sharp' : '2xLexicaRRDBNet_Sharp';
     case 'nature':
@@ -2381,8 +2386,13 @@ function resolveUpscaleModel(preset = 'ultramix', scale = 2) {
     case 'dejpg':
       return '1xDeJPG_realplksr_otf';
     case 'ultramix':
-    default:
       return s === 4 ? '4xNomos2_otf_esrgan' : '2xNomosUni_esrgan_multijpg';
+    case 'enhance':
+    case 'auto':
+    default:
+      if (s === 4) return '4xNomosUniDAT2_multijpg_ldl';
+      if (s === 1) return '1xDeJPG_realplksr_otf';
+      return '2xNomosUni_esrgan_multijpg';
   }
 }
 
@@ -2534,7 +2544,7 @@ async function runGradioZeroGpuUpscale({ imageBuffer, mimeType, fileName, preset
     });
     return { ...bin, model, provider: 'phips-upscaler' };
   } catch (primaryErr) {
-    if (String(preset || '').toLowerCase() === 'dejpg' || primaryErr?.code === 'quota') {
+    if (String(preset || '').toLowerCase() === 'dejpg' || Number(scale) === 1 || primaryErr?.code === 'quota') {
       throw primaryErr;
     }
     const fallbackScale = Number(scale) === 4 ? 4 : 2;
@@ -3715,7 +3725,7 @@ async function handleApi(request, env, cors) {
     let imageBuffer = null;
     let mimeType = 'image/png';
     let fileName = 'input.png';
-    let preset = 'ultramix';
+    let preset = 'enhance';
     let scale = 2;
     let inlineToken = '';
     const contentType = (request.headers.get('content-type') || '').toLowerCase();
@@ -3739,8 +3749,8 @@ async function handleApi(request, env, cors) {
         imageBuffer = buf;
         mimeType = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
         fileName = String(file.name || 'input.png');
-        preset = String(form.get('preset') || 'ultramix');
-        scale = Number(form.get('scale')) === 4 ? 4 : 2;
+        preset = String(form.get('preset') || 'enhance');
+        scale = normalizeUpscaleScale(form.get('scale'));
         inlineToken = String(form.get('hfToken') || '').trim();
       } else {
         const input = await readJson(request, MAX_PHOTO_REQUEST_BYTES);
@@ -3750,8 +3760,8 @@ async function handleApi(request, env, cors) {
         imageBuffer = Uint8Array.from(atob(parsedImg.base64), (c) => c.charCodeAt(0)).buffer;
         mimeType = parsedImg.mimeType;
         fileName = mimeType === 'image/jpeg' ? 'input.jpg' : mimeType === 'image/webp' ? 'input.webp' : 'input.png';
-        preset = String(input?.preset || 'ultramix');
-        scale = Number(input?.scale) === 4 ? 4 : 2;
+        preset = String(input?.preset || 'enhance');
+        scale = normalizeUpscaleScale(input?.scale);
         inlineToken = String(input?.hfToken || '').trim();
       }
     } catch {

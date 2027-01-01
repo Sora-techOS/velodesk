@@ -468,7 +468,7 @@ test('Worker serves Mobile PWA routes (/app, /manifest.webmanifest, /sw.js) with
   assert.equal(swRes.headers.get('service-worker-allowed'), '/');
   assert.match(swRes.headers.get('cache-control') || '', /no-store/);
   const swText = await swRes.text();
-  assert.match(swText, /velodesk-ayaka-pwa-v3\.5\.0/);
+  assert.match(swText, /velodesk-ayaka-pwa-v3\.6\.0/);
   assert.match(swText, /SKIP_WAITING/);
   assert.match(swText, /addEventListener\('push'/);
   assert.match(swText, /addEventListener\('notificationclick'/);
@@ -564,6 +564,9 @@ test('deleteNote removes matching notes instead of adding, and findEvent/AI cont
 });
 
 test('Cloud Upscaler encrypts HF token, proxies ZeroGPU with /file= rewrite, falls back cleanly, and keeps /app CSP strict', async () => {
+  assert.equal(testUtils.resolveUpscaleModel('enhance', 2), '2xNomosUni_esrgan_multijpg');
+  assert.equal(testUtils.resolveUpscaleModel('enhance', 4), '4xNomosUniDAT2_multijpg_ldl');
+  assert.equal(testUtils.resolveUpscaleModel('enhance', 1), '1xDeJPG_realplksr_otf');
   assert.equal(testUtils.resolveUpscaleModel('ultramix', 2), '2xNomosUni_esrgan_multijpg');
   assert.equal(testUtils.resolveUpscaleModel('ultramix', 4), '4xNomos2_otf_esrgan');
   assert.equal(testUtils.resolveUpscaleModel('nature', 2), '4xNature_realplksr_dysample');
@@ -572,9 +575,10 @@ test('Cloud Upscaler encrypts HF token, proxies ZeroGPU with /file= rewrite, fal
   const html = fs.readFileSync('cloud/worker/public/app/index.html', 'utf8');
   assert.match(html, /id="upscale-sheet"/);
   assert.match(html, /id="chip-open-upscale"/);
+  assert.match(html, /id="btn-run-upscale"/);
   assert.match(html, /id="upscale-strength-slider"[^>]*value="95"/);
-  assert.match(html, /data-preset="ultramix"/);
-  assert.match(html, /data-preset="nature"/);
+  assert.doesNotMatch(html, /id="upscale-presets"/, 'Multi-preset picker must be removed in unified Polish mode');
+  assert.doesNotMatch(html, /id="upscale-scales"/, 'Manual 2x/4x picker must be removed in unified Polish mode');
   assert.doesNotMatch(html, /\sonclick=|\sonchange=|\soninput=|\sonsubmit=/i);
 
   const { env, syncSecret, seed, readState } = makeInMemoryEnv();
@@ -650,8 +654,8 @@ test('Cloud Upscaler encrypts HF token, proxies ZeroGPU with /file= rewrite, fal
   try {
     const fd = new FormData();
     fd.append('image', new Blob([Buffer.from([0x89, 0x50, 0x4e, 0x47])], { type: 'image/png' }), 'aoi.png');
-    fd.append('preset', 'ultramix');
-    fd.append('scale', '2');
+    fd.append('preset', 'enhance');
+    fd.append('scale', '4');
 
     const upRes = await worker.fetch(
       new Request('https://worker.example/api/upscale', {
@@ -663,7 +667,7 @@ test('Cloud Upscaler encrypts HF token, proxies ZeroGPU with /file= rewrite, fal
     );
     assert.equal(upRes.status, 200);
     assert.equal(upRes.headers.get('content-type'), 'image/png');
-    assert.equal(upRes.headers.get('x-upscale-model'), '2xNomosUni_esrgan_multijpg');
+    assert.equal(upRes.headers.get('x-upscale-model'), '4xNomosUniDAT2_multijpg_ldl');
     assert.equal(upRes.headers.get('x-upscale-provider'), 'phips-upscaler');
     assert.equal(seenCalls.some((c) => c.auth === `Bearer ${fakeToken}`), true);
     assert.equal(seenCalls.some((c) => c.url === 'https://phips-upscaler.hf.space/file=/tmp/gradio/out999/hd.png'), true);

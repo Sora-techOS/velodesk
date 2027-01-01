@@ -100,8 +100,9 @@
       aiUrl: '',
       aiImg: null,
       aiModel: '',
-      preset: 'ultramix',
+      preset: 'enhance',
       scale: 2,
+      maxSide: 2200,
       strength: 95,
       running: false,
       timerId: null,
@@ -569,7 +570,7 @@
   async function sendChat(rawText) {
     const text = String(rawText || '').trim();
     if (!text || App.sendingChat) return;
-    if (/^(?:làm nét ảnh|upscale ảnh|làm nét|upscale)$/i.test(text)) {
+    if (/^(?:làm nét ảnh|tăng cường ảnh|tăng chất lượng ảnh|upscale ảnh|làm nét|upscale)$/i.test(text)) {
       const inp0 = $('lobby-chat-input');
       if (inp0) inp0.value = '';
       openUpscaleSheet();
@@ -611,40 +612,46 @@
     }
   }
 
-  /* ---------- Cloud 24/7 HD Image Upscaler ---------- */
-  const UPSCALE_LABELS = {
-    ultramix: 'UltraMix',
-    ultrasharp: 'UltraSharp',
-    nature: 'Nature',
-    dejpg: 'DeJPG 1x',
-  };
-
-  function resolveClientUpscaleModel(preset = 'ultramix', scale = 2) {
-    const s = Number(scale) === 4 ? 4 : 2;
-    switch (String(preset || 'ultramix').toLowerCase()) {
-      case 'ultrasharp': return s === 4 ? '4xNomosUniDAT2_multijpg_ldl_sharp' : '2xLexicaRRDBNet_Sharp';
-      case 'nature': return '4xNature_realplksr_dysample';
-      case 'dejpg': return '1xDeJPG_realplksr_otf';
-      case 'ultramix':
-      default: return s === 4 ? '4xNomos2_otf_esrgan' : '2xNomosUni_esrgan_multijpg';
+  /* ---------- Cloud 24/7 Smart Auto-Enhance (Polish-style 1-Click) ---------- */
+  function pickSmartEnhancePlan(w, h) {
+    const longest = Math.max(Number(w) || 0, Number(h) || 0);
+    if (longest > 0 && longest < 1100) {
+      return {
+        preset: 'enhance',
+        scale: 4,
+        maxSide: 1100,
+        model: '4xNomosUniDAT2_multijpg_ldl',
+        planNote: 'Tự động: Khôi phục chi tiết & nâng 4x Ultra HD',
+      };
     }
+    if (longest <= 2200) {
+      return {
+        preset: 'enhance',
+        scale: 2,
+        maxSide: 2200,
+        model: '2xNomosUni_esrgan_multijpg',
+        planNote: 'Tự động: Khử vỡ nét & nâng 2x 4K HD',
+      };
+    }
+    return {
+      preset: 'enhance',
+      scale: 2,
+      maxSide: 1800,
+      model: '2xNomosUni_esrgan_multijpg',
+      planNote: 'Tự động: Tái tạo chi tiết & chuẩn hóa 4K HD',
+    };
+  }
+
+  function resolveClientUpscaleModel(preset = 'enhance', scale = 2) {
+    const s = Number(scale);
+    if (s === 4) return '4xNomosUniDAT2_multijpg_ldl';
+    if (s === 1) return '1xDeJPG_realplksr_otf';
+    return '2xNomosUni_esrgan_multijpg';
   }
 
   function openUpscaleSheet() {
     openSheet('upscale-sheet');
     updateUpscaleTokenStatus();
-    syncUpscaleScaleUi();
-  }
-
-  function syncUpscaleScaleUi() {
-    const scaleWrap = $('upscale-scale-wrap');
-    if (scaleWrap) scaleWrap.hidden = App.upscale.preset === 'dejpg';
-    document.querySelectorAll('#upscale-presets .upscale-preset-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.preset === App.upscale.preset);
-    });
-    document.querySelectorAll('#upscale-scales .upscale-scale-btn').forEach((btn) => {
-      btn.classList.toggle('active', Number(btn.dataset.scale) === App.upscale.scale);
-    });
   }
 
   function updateUpscaleTokenStatus() {
@@ -681,10 +688,14 @@
       App.upscale.origImg = img;
       App.upscale.origW = img.naturalWidth || img.width;
       App.upscale.origH = img.naturalHeight || img.height;
+      const plan = pickSmartEnhancePlan(App.upscale.origW, App.upscale.origH);
+      App.upscale.preset = plan.preset;
+      App.upscale.scale = plan.scale;
+      App.upscale.maxSide = plan.maxSide;
       App.upscale.aiUrl = '';
       App.upscale.aiImg = null;
       $('upscale-input-img').src = url;
-      $('upscale-input-meta').textContent = `${file.name || 'image'}\n${App.upscale.origW}×${App.upscale.origH} · ${(file.size / 1024).toFixed(0)} KB`;
+      $('upscale-input-meta').textContent = `${file.name || 'image'}\n${App.upscale.origW}×${App.upscale.origH} · ${(file.size / 1024).toFixed(0)} KB\n${plan.planNote}`;
       $('upscale-input-preview').hidden = false;
       $('upscale-result-wrap').hidden = true;
       $('upscale-status').hidden = true;
@@ -695,14 +706,10 @@
     }
   }
 
-  async function prepareUpscaleBlob(file, img, preset, scale) {
+  async function prepareUpscaleBlob(file, img, maxSideOverride = 2200) {
     const w = img.naturalWidth || img.width;
     const h = img.naturalHeight || img.height;
-    const maxSide = preset === 'dejpg'
-      ? 2560
-      : (scale === 4 || preset === 'nature')
-        ? 1280
-        : 2200;
+    const maxSide = Number(maxSideOverride) || 2200;
     if (Math.max(w, h) <= maxSide && file.size <= 5.5 * 1024 * 1024) {
       return file;
     }
@@ -810,10 +817,6 @@
 
     let tw = aiImg.naturalWidth || aiImg.width;
     let th = aiImg.naturalHeight || aiImg.height;
-    if (App.upscale.preset === 'nature' && App.upscale.scale === 2) {
-      tw = Math.min(tw, App.upscale.origW * 2);
-      th = Math.min(th, App.upscale.origH * 2);
-    }
     canvas.width = tw;
     canvas.height = th;
     const ctx = canvas.getContext('2d');
@@ -826,8 +829,7 @@
     ctx.drawImage(aiImg, 0, 0, tw, th);
     ctx.globalAlpha = 1;
 
-    const label = UPSCALE_LABELS[App.upscale.preset] || App.upscale.aiModel;
-    $('upscale-dim-badge').textContent = `${App.upscale.origW}×${App.upscale.origH} → ${tw}×${th} · ${label}`;
+    $('upscale-dim-badge').textContent = `${App.upscale.origW}×${App.upscale.origH} → ${tw}×${th} · HD`;
   }
 
   async function runCloudUpscale() {
@@ -842,21 +844,24 @@
     const startedAt = Date.now();
     const tick = () => {
       const sec = ((Date.now() - startedAt) / 1000).toFixed(1);
-      status.textContent = `✨ Đang làm nét bằng Cloud GPU (${UPSCALE_LABELS[App.upscale.preset] || 'UltraMix'})... ${sec}s`;
+      status.textContent = `✨ Đang tăng cường chất lượng ảnh... ${sec}s`;
     };
     tick();
     clearInterval(App.upscale.timerId);
     App.upscale.timerId = setInterval(tick, 500);
 
     try {
+      const plan = pickSmartEnhancePlan(App.upscale.origW, App.upscale.origH);
+      App.upscale.preset = plan.preset;
+      App.upscale.scale = plan.scale;
+      App.upscale.maxSide = plan.maxSide;
       const uploadBlob = await prepareUpscaleBlob(
         App.upscale.file,
         App.upscale.origImg,
-        App.upscale.preset,
-        App.upscale.scale
+        plan.maxSide
       );
       let outBlob = null;
-      let usedModel = resolveClientUpscaleModel(App.upscale.preset, App.upscale.scale);
+      let usedModel = resolveClientUpscaleModel(plan.preset, plan.scale);
 
       const useWorkerOnly = Boolean(App.state.hfTokenConfigured && !App.upscale.localHfToken);
       if (!useWorkerOnly) {
@@ -935,7 +940,7 @@
     const a = document.createElement('a');
     const base = (App.upscale.file?.name || 'velodesk-hd').replace(/\.[^.]+$/, '');
     a.href = url;
-    a.download = `${base}-${App.upscale.preset}-HD.png`;
+    a.download = `${base}-enhanced-HD.png`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -946,7 +951,7 @@
   async function shareUpscaledImage() {
     const blob = await exportUpscalePngBlob();
     if (!blob) return;
-    const file = new File([blob], `ayaka-${App.upscale.preset}-HD.png`, { type: 'image/png' });
+    const file = new File([blob], 'ayaka-enhanced-HD.png', { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [file] }) && typeof navigator.share === 'function') {
       try {
         await navigator.share({ files: [file], title: 'Ảnh HD từ Ayaka' });
@@ -2270,17 +2275,21 @@
       e.target.value = '';
     });
     $('btn-upscale-pick-new').addEventListener('click', () => $('upscale-file-input').click());
-    document.querySelectorAll('#upscale-presets .upscale-preset-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        App.upscale.preset = btn.dataset.preset || 'ultramix';
-        syncUpscaleScaleUi();
-      });
-    });
-    document.querySelectorAll('#upscale-scales .upscale-scale-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        App.upscale.scale = Number(btn.dataset.scale) === 4 ? 4 : 2;
-        syncUpscaleScaleUi();
-      });
+    document.addEventListener('paste', (e) => {
+      const sheet = $('upscale-sheet');
+      if (!sheet || sheet.hidden) return;
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type && item.type.startsWith('image/')) {
+          const f = item.getAsFile();
+          if (f) {
+            e.preventDefault();
+            handleUpscaleFilePicked(f);
+            break;
+          }
+        }
+      }
     });
     $('btn-run-upscale').addEventListener('click', runCloudUpscale);
     $('upscale-strength-slider').addEventListener('input', (e) => {

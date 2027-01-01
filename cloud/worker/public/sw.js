@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'velodesk-ayaka-pwa-v3.5.0';
+const CACHE_NAME = 'velodesk-ayaka-pwa-v3.6.0';
 const APP_SHELL = [
   '/app',
   '/app/app.css',
