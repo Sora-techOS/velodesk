@@ -1,0 +1,1362 @@
+export const PORTFOLIO_ASSET_REV = '3.6.0-r1';
+
+export const PORTFOLIO_CSP = "default-src 'self'; img-src 'self' data: blob: https://a.ppy.sh https://assets.ppy.sh; media-src 'self' https://b.ppy.sh; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self'; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+export const DEFAULT_PUBLIC_PROFILE = {
+  displayName: 'gkiet',
+  schoolEn: '',
+  schoolVi: '',
+  age: '',
+  bioEn: '',
+  bioVi: '',
+  aboutBio: '',
+  githubUrl: 'https://github.com/Sora-techOS',
+  discord: '',
+  telegramUrl: '',
+  osuUserId: '30514999',
+  osuKicker: '',
+  osuBio: '',
+  osuTags: [],
+  aovKicker: '',
+  aovTitle: 'Liên Quân',
+  aovBio: '',
+  aovTags: [],
+  aovFooter: '',
+  aovIgn: '',
+  themeAccent: 'lavender',
+  customAvatar: false,
+  avatarVersion: 0,
+  customGames: [],
+  customProjects: [],
+  avatarUrl: 'https://a.ppy.sh/30514999',
+};
+
+const VALID_THEME_ACCENTS = new Set(['lavender', 'sakura', 'amber', 'ice', 'mono']);
+const VALID_CARD_COLORS = new Set(['#a48dff', '#ff66ab', '#f2a23a', '#5cc8ff', '#4ade80', '#fb7185']);
+const OSU_CACHE_TTL_MS = 15 * 60 * 1000;
+const OSU_BEATMAP_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const RELEASE_CACHE_TTL_MS = 60 * 60 * 1000;
+const NOW_PLAYING_TTL_MS = 5 * 60 * 1000;
+const MAX_PUBLIC_MEMORIES = 120;
+const MAX_PUBLIC_IMAGE_BYTES = 950 * 1024;
+const MAX_PUBLIC_AVATAR_BYTES = 260 * 1024;
+const AUTH_WINDOW_MS = 10 * 60 * 1000;
+const AUTH_MAX_FAILS = 8;
+
+const OSU_FALLBACK_SEED = {
+  userId: '30514999',
+  username: 'elainababe',
+  profileUrl: 'https://osu.ppy.sh/users/30514999',
+  avatarUrl: 'https://a.ppy.sh/30514999',
+  globalRank: 137586,
+  pp: 4657.86,
+  accuracy: 97.81,
+  playcount: 1214,
+  level: 70.17,
+  countSS: 29,
+  countS: 49,
+  countA: 250,
+  rankHistory: [],
+  ppHistory: [],
+  rankDelta: 0,
+  ppDelta: 0,
+  fetchedAt: Date.parse('2026-12-31T21:44:13Z'),
+  topPlays: [
+    {
+      beatmapId: 5258382,
+      beatmapsetId: 2401111,
+      title: 'Power of the Dragonflame',
+      artist: 'Rhapsody',
+      version: "Uri's Extreme",
+      stars: 7.09,
+      pp: 356.48,
+      rank: 'A',
+      mods: ['HD'],
+      coverUrl: 'https://assets.ppy.sh/beatmaps/2401111/covers/card.jpg',
+      previewUrl: 'https://b.ppy.sh/preview/2401111.mp3',
+      url: 'https://osu.ppy.sh/beatmaps/5258382',
+    },
+  ],
+};
+
+const VELODESK_FALLBACK_RELEASE = {
+  version: '3.5.0',
+  tagName: 'v3.5.0',
+  publishedAt: '2026-12-31T20:55:00Z',
+  exeName: 'VeloDesk_3.5.0_x64-setup.exe',
+  exeSizeMb: 4.5,
+  downloads: 0,
+  downloadUrl: 'https://github.com/Sora-techOS/velodesk/releases/latest',
+  releaseUrl: 'https://github.com/Sora-techOS/velodesk/releases/latest',
+  fetchedAt: 0,
+};
+
+let portfolioSchemaReady = false;
+const authFailureBuckets = new Map();
+
+function cleanString(value, maxLength) {
+  return typeof value === 'string' ? value.slice(0, maxLength) : '';
+}
+
+function cleanId(value) {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value) ? value : '';
+}
+
+function cleanMultilineText(raw, maxLen) {
+  return typeof raw === 'string'
+    ? raw.replace(/\r\n/g, '\n').trim().slice(0, maxLen)
+    : '';
+}
+
+export function normalizeTelegramUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/^@?[A-Za-z0-9_]{4,32}$/.test(s)) {
+    return `https://t.me/${s.replace(/^@/, '')}`;
+  }
+  const tmeMatch = s.match(/^(?:https?:\/\/)?(?:www\.)?t\.me\/([A-Za-z0-9_]{4,32})\/?$/i);
+  if (tmeMatch) return `https://t.me/${tmeMatch[1]}`;
+  return '';
+}
+
+export function sanitizeDiscordValue(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const inviteMatch = s.match(/^(?:https?:\/\/)?(?:www\.)?(discord\.gg|discord\.com\/(?:users|invite))\/([A-Za-z0-9_-]+)\/?$/i);
+  if (inviteMatch) return `https://${inviteMatch[1].toLowerCase()}/${inviteMatch[2]}`;
+  if (s.includes(':') || s.includes('/')) return '';
+  return cleanString(s.replace(/^@/, ''), 40);
+}
+
+export function cleanHttpsUrl(raw, maxLen = 300) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'https:' || u.username || u.password) return '';
+    return u.toString().slice(0, maxLen);
+  } catch {
+    return '';
+  }
+}
+
+export function sanitizeTagList(raw, fallbackList = []) {
+  if (raw === undefined) {
+    return Array.isArray(fallbackList)
+      ? fallbackList.map((item) => cleanString(String(item || '').replace(/\s+/g, ' ').trim(), 40)).filter(Boolean).slice(0, 10)
+      : [];
+  }
+  const parts = Array.isArray(raw)
+    ? raw
+    : (typeof raw === 'string' ? raw.split(/[,;\n]+/) : []);
+  const out = [];
+  const seen = new Set();
+  for (const part of parts) {
+    const tag = cleanString(String(part || '').replace(/\s+/g, ' ').trim(), 40);
+    if (!tag || seen.has(tag)) continue;
+    seen.add(tag);
+    out.push(tag);
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+
+export function sanitizeCustomGames(raw, fallbackList = []) {
+  if (raw === undefined) {
+    return Array.isArray(fallbackList) ? fallbackList.slice(0, 12) : [];
+  }
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const title = cleanString(String(entry.title || '').trim(), 60);
+    if (!title) continue;
+    const id = cleanId(entry.id) || `game_${out.length + 1}_${title.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 20)}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const colorRaw = String(entry.color || '').trim().toLowerCase();
+    out.push({
+      id,
+      title,
+      kicker: cleanString(String(entry.kicker || '').trim(), 80),
+      bio: cleanMultilineText(String(entry.bio || ''), 600),
+      tags: sanitizeTagList(entry.tags, []),
+      color: VALID_CARD_COLORS.has(colorRaw) ? colorRaw : '#5cc8ff',
+      linkUrl: cleanHttpsUrl(entry.linkUrl || '', 300),
+      linkLabel: cleanString(String(entry.linkLabel || '').trim(), 40),
+      footer: cleanString(String(entry.footer || '').trim(), 80),
+    });
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
+export function sanitizeCustomProjects(raw, fallbackList = []) {
+  if (raw === undefined) {
+    return Array.isArray(fallbackList) ? fallbackList.slice(0, 12) : [];
+  }
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const title = cleanString(String(entry.title || '').trim(), 60);
+    if (!title) continue;
+    const id = cleanId(entry.id) || `proj_${out.length + 1}_${title.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 20)}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const colorRaw = String(entry.color || '').trim().toLowerCase();
+    out.push({
+      id,
+      title,
+      kind: cleanString(String(entry.kind || '').trim(), 80),
+      desc: cleanMultilineText(String(entry.desc || ''), 500),
+      tags: sanitizeTagList(entry.tags, []),
+      meta: cleanString(String(entry.meta || '').trim(), 80),
+      linkUrl: cleanHttpsUrl(entry.linkUrl || '', 300),
+      linkLabel: cleanString(String(entry.linkLabel || '').trim(), 40),
+      repoUrl: cleanHttpsUrl(entry.repoUrl || '', 300),
+      color: VALID_CARD_COLORS.has(colorRaw) ? colorRaw : '#a48dff',
+    });
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
+export function sanitizePublicProfile(input, fallback = DEFAULT_PUBLIC_PROFILE) {
+  const src = input && typeof input === 'object' ? input : {};
+  const pick = (key) => (src[key] !== undefined ? src[key] : fallback[key]);
+  const osuRaw = String(pick('osuUserId') ?? '30514999').trim();
+  const osuUserId = /^\d{1,12}$/.test(osuRaw) ? osuRaw : '30514999';
+  const themeRaw = String(pick('themeAccent') ?? 'lavender').trim().toLowerCase();
+  const themeAccent = VALID_THEME_ACCENTS.has(themeRaw) ? themeRaw : 'lavender';
+  const customAvatar = Boolean(pick('customAvatar'));
+  const avatarVersion = Math.max(0, Math.floor(Number(pick('avatarVersion')) || 0));
+  const avatarUrl = customAvatar && avatarVersion > 0
+    ? `/api/public/avatar/image?v=${avatarVersion}`
+    : `https://a.ppy.sh/${osuUserId}`;
+
+  return {
+    displayName: cleanString(String(pick('displayName') ?? '').trim(), 40) || 'gkiet',
+    schoolEn: cleanString(String(pick('schoolEn') ?? '').trim(), 120),
+    schoolVi: cleanString(String(pick('schoolVi') ?? '').trim(), 120),
+    age: cleanString(String(pick('age') ?? '').trim(), 16),
+    bioEn: cleanMultilineText(String(pick('bioEn') ?? ''), 600),
+    bioVi: cleanMultilineText(String(pick('bioVi') ?? ''), 600),
+    aboutBio: cleanMultilineText(String(pick('aboutBio') ?? ''), 600),
+    githubUrl: cleanHttpsUrl(pick('githubUrl'), 200),
+    discord: sanitizeDiscordValue(pick('discord')),
+    telegramUrl: normalizeTelegramUrl(pick('telegramUrl')),
+    osuUserId,
+    osuKicker: cleanString(String(pick('osuKicker') ?? '').trim(), 80),
+    osuBio: cleanMultilineText(String(pick('osuBio') ?? ''), 500),
+    osuTags: sanitizeTagList(src.osuTags, fallback.osuTags),
+    aovKicker: cleanString(String(pick('aovKicker') ?? '').trim(), 80),
+    aovTitle: cleanString(String(pick('aovTitle') ?? '').trim(), 60) || 'Liên Quân',
+    aovBio: cleanMultilineText(String(pick('aovBio') ?? ''), 600),
+    aovTags: sanitizeTagList(src.aovTags, fallback.aovTags),
+    aovFooter: cleanString(String(pick('aovFooter') ?? '').trim(), 80),
+    aovIgn: cleanString(String(src.aovIgn !== undefined ? src.aovIgn : '').trim(), 60),
+    themeAccent,
+    customAvatar,
+    avatarVersion,
+    customGames: sanitizeCustomGames(src.customGames, fallback.customGames),
+    customProjects: sanitizeCustomProjects(src.customProjects, fallback.customProjects),
+    avatarUrl,
+  };
+}
+
+export function decodeOsuMods(bitmask) {
+  const mask = Number(bitmask) || 0;
+  const table = [
+    [1, 'NF'],
+    [2, 'EZ'],
+    [8, 'HD'],
+    [16, 'HR'],
+    [32, 'SD'],
+    [64, 'DT'],
+    [256, 'HT'],
+    [512, 'NC'],
+    [1024, 'FL'],
+    [4096, 'SO'],
+    [16384, 'PF'],
+  ];
+  const mods = [];
+  for (const [flag, name] of table) {
+    if ((mask & flag) === flag) mods.push(name);
+  }
+  const out = [];
+  for (const m of mods) {
+    if (m === 'DT' && mods.includes('NC')) continue;
+    if (m === 'SD' && mods.includes('PF')) continue;
+    out.push(m);
+  }
+  return out;
+}
+
+export function extractOsuHistorySeries(history, maxPoints = 24) {
+  if (!Array.isArray(history) || !history.length) {
+    return { rankHistory: [], ppHistory: [], rankDelta: 0, ppDelta: 0 };
+  }
+  const valid = history
+    .map((item) => ({
+      rank: Number(item?.pp_rank) || 0,
+      pp: Number(item?.pp_raw) || 0,
+      ts: item?.timestamp ? Date.parse(item.timestamp) : 0,
+    }))
+    .filter((pt) => pt.rank > 0 || pt.pp > 0);
+  if (!valid.length) {
+    return { rankHistory: [], ppHistory: [], rankDelta: 0, ppDelta: 0 };
+  }
+  const sampled = [];
+  if (valid.length <= maxPoints) {
+    sampled.push(...valid);
+  } else {
+    const step = (valid.length - 1) / (maxPoints - 1);
+    for (let i = 0; i < maxPoints; i += 1) {
+      sampled.push(valid[Math.round(i * step)]);
+    }
+  }
+  const first = sampled[0];
+  const last = sampled[sampled.length - 1];
+  const rankDelta = first.rank > 0 && last.rank > 0 ? Math.round(first.rank - last.rank) : 0;
+  const ppDelta = Number((last.pp - first.pp).toFixed(1));
+  return {
+    rankHistory: sampled.map((p) => Math.round(p.rank)),
+    ppHistory: sampled.map((p) => Number(p.pp.toFixed(1))),
+    rankDelta,
+    ppDelta,
+  };
+}
+
+export function decodeDataUrlBinary(dataUrl) {
+  if (typeof dataUrl !== 'string') return null;
+  const match = dataUrl.trim().match(/^data:(image\/(?:webp|jpeg|jpg|png));base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (!match) return null;
+  const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+  const b64 = match[2].replace(/\s+/g, '');
+  try {
+    const binaryStr = atob(b64);
+    const bytes = new Uint8Array(binaryStr.length);
+    for (let i = 0; i < binaryStr.length; i += 1) {
+      bytes[i] = binaryStr.charCodeAt(i);
+    }
+    return { mime, bytes };
+  } catch {
+    return null;
+  }
+}
+
+export function parsePublicImageDataUrl(dataUrl, maxBytes = MAX_PUBLIC_IMAGE_BYTES) {
+  if (typeof dataUrl !== 'string') return null;
+  const match = dataUrl.trim().match(/^data:(image\/(?:webp|jpeg|jpg|png));base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (!match) return null;
+  const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+  const b64 = match[2].replace(/\s+/g, '');
+  const approxBytes = Math.floor((b64.length * 3) / 4);
+  if (!approxBytes) return null;
+  if (approxBytes > maxBytes) return { tooLarge: true };
+  return { dataUrl: `data:${mime};base64,${b64}`, mime, bytes: approxBytes };
+}
+
+async function fetchWithTimeout(url, init = {}, ms = 4500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function ensurePortfolioTables(env) {
+  if (portfolioSchemaReady || !env?.DB || typeof env.DB.prepare !== 'function') return;
+  try {
+    await env.DB.prepare(
+      'CREATE TABLE IF NOT EXISTS public_kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'
+    ).run();
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS public_memories (id TEXT PRIMARY KEY, game TEXT NOT NULL, title TEXT NOT NULL, badge TEXT NOT NULL DEFAULT '', caption TEXT NOT NULL DEFAULT '', link_url TEXT NOT NULL DEFAULT '', image_data TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"
+    ).run();
+    await env.DB.prepare(
+      'CREATE INDEX IF NOT EXISTS idx_public_memories_created ON public_memories(created_at DESC)'
+    ).run();
+    portfolioSchemaReady = true;
+  } catch {
+    // Allow mock DBs without DDL support or pre-migrated schemas to continue cleanly.
+  }
+}
+
+async function readPublicKv(env, key) {
+  if (!env?.DB || typeof env.DB.prepare !== 'function') return null;
+  try {
+    const row = await env.DB.prepare('SELECT value, updated_at FROM public_kv WHERE key = ?').bind(key).first();
+    if (!row || !row.value) return null;
+    return { value: JSON.parse(row.value), updatedAt: Number(row.updated_at) || 0 };
+  } catch {
+    return null;
+  }
+}
+
+async function writePublicKv(env, key, value, nowMs = Date.now()) {
+  if (!env?.DB || typeof env.DB.prepare !== 'function') return;
+  await env.DB.prepare(
+    'INSERT INTO public_kv (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at'
+  ).bind(key, JSON.stringify(value), nowMs).run();
+}
+
+export async function loadPublicProfile(env) {
+  const saved = await readPublicKv(env, 'profile');
+  return sanitizePublicProfile(saved?.value || {}, DEFAULT_PUBLIC_PROFILE);
+}
+
+async function loadPinnedIds(env) {
+  const saved = await readPublicKv(env, 'pinned_memories');
+  const list = Array.isArray(saved?.value) ? saved.value : [];
+  return list.map((id) => cleanId(id)).filter(Boolean).slice(0, 24);
+}
+
+export async function loadPublicNowPlaying(env) {
+  const saved = await readPublicKv(env, 'now_playing');
+  const val = saved?.value;
+  if (!val || typeof val !== 'object' || !val.isPlaying || !val.track) return null;
+  const updatedAt = Number(val.updatedAt || saved.updatedAt) || 0;
+  if (!updatedAt || (Date.now() - updatedAt) > NOW_PLAYING_TTL_MS) return null;
+  return {
+    track: cleanString(String(val.track || '').trim(), 120),
+    artist: cleanString(String(val.artist || '').trim(), 100),
+    album: cleanString(String(val.album || '').trim(), 100),
+    isPlaying: true,
+    source: cleanString(String(val.source || 'Spotify').trim(), 32) || 'Spotify',
+    updatedAt,
+  };
+}
+
+export async function listPublicMemoriesMeta(env, opts = {}) {
+  const limit = Math.min(60, Math.max(1, Number(opts.limit) || 24));
+  const offset = Math.max(0, Number(opts.offset) || 0);
+  const gameFilter = cleanString(String(opts.game || '').trim(), 60);
+
+  if (!env?.DB || typeof env.DB.prepare !== 'function') {
+    return { items: [], total: 0, filteredTotal: 0, hasMore: false, gameCounts: {}, pinnedIds: [] };
+  }
+  try {
+    const [res, pinnedIds] = await Promise.all([
+      env.DB.prepare(
+        'SELECT id, game, title, badge, caption, link_url, created_at, updated_at FROM public_memories ORDER BY created_at DESC LIMIT ?'
+      ).bind(MAX_PUBLIC_MEMORIES).all(),
+      loadPinnedIds(env),
+    ]);
+    const pinnedSet = new Set(pinnedIds);
+    const rows = Array.isArray(res?.results) ? res.results : [];
+    const gameCounts = {};
+    const allItems = rows.map((r) => {
+      const gameName = String(r.game || 'Other').trim() || 'Other';
+      gameCounts[gameName] = (gameCounts[gameName] || 0) + 1;
+      const updatedAt = Number(r.updated_at) || Number(r.created_at) || 0;
+      const id = String(r.id || '');
+      return {
+        id,
+        game: gameName,
+        title: r.title || '',
+        badge: r.badge || '',
+        caption: r.caption || '',
+        linkUrl: r.link_url || '',
+        pinned: pinnedSet.has(id),
+        imageUrl: `/api/public/memories/${encodeURIComponent(id)}/image?v=${updatedAt}`,
+        createdAt: Number(r.created_at) || 0,
+        updatedAt,
+      };
+    });
+
+    allItems.sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      return b.createdAt - a.createdAt;
+    });
+
+    const filtered = gameFilter
+      ? allItems.filter((item) => item.game === gameFilter)
+      : allItems;
+    const page = filtered.slice(offset, offset + limit);
+    return {
+      items: page,
+      total: allItems.length,
+      filteredTotal: filtered.length,
+      hasMore: (offset + page.length) < filtered.length,
+      gameCounts,
+      pinnedIds,
+    };
+  } catch {
+    return { items: [], total: 0, filteredTotal: 0, hasMore: false, gameCounts: {}, pinnedIds: [] };
+  }
+}
+
+async function fetchLiveOsuProfile(userId = '30514999', env = null) {
+  const cleanIdStr = /^\d{1,12}$/.test(String(userId || '')) ? String(userId) : '30514999';
+  const [updRes, histRes, hiRes, cachedBmEntry] = await Promise.all([
+    fetchWithTimeout(`https://osutrack-api.ameo.dev/update?user=${cleanIdStr}&mode=0`, { method: 'POST' }, 4500).catch(() => null),
+    fetchWithTimeout(`https://osutrack-api.ameo.dev/stats_history?user=${cleanIdStr}&mode=0`, {}, 4500),
+    fetchWithTimeout(`https://osutrack-api.ameo.dev/hiscores?user=${cleanIdStr}&mode=0`, {}, 4500),
+    env ? readPublicKv(env, 'osu_bm_cache') : Promise.resolve(null),
+  ]);
+
+  let username = cleanIdStr === '30514999' ? 'elainababe' : `user_${cleanIdStr}`;
+  if (updRes && updRes.ok) {
+    const updJson = await updRes.json().catch(() => null);
+    if (updJson && typeof updJson.username === 'string' && updJson.username.trim()) {
+      username = updJson.username.trim();
+    }
+  }
+  if (!histRes.ok) throw new Error(`osutrack stats failed (${histRes.status})`);
+  const history = await histRes.json();
+  const latest = Array.isArray(history) && history.length ? history[history.length - 1] : null;
+  if (!latest) throw new Error('osutrack stats empty');
+
+  const series = extractOsuHistorySeries(history, 24);
+
+  const rawHiscores = hiRes.ok ? await hiRes.json().catch(() => []) : [];
+  const topRaw = Array.isArray(rawHiscores)
+    ? [...rawHiscores]
+      .filter((x) => x && x.beatmap_id)
+      .sort((a, b) => (Number(b.pp) || 0) - (Number(a.pp) || 0))
+      .slice(0, 6)
+    : [];
+
+  const bmCache = (cachedBmEntry?.value && typeof cachedBmEntry.value === 'object') ? { ...cachedBmEntry.value } : {};
+  let bmCacheDirty = false;
+  const nowMs = Date.now();
+
+  const topPlays = await Promise.all(topRaw.map(async (item) => {
+    const beatmapId = Number(item.beatmap_id);
+    const cacheKey = String(beatmapId);
+    const hit = bmCache[cacheKey];
+    let title = `Beatmap #${beatmapId}`;
+    let artist = '';
+    let version = '';
+    let stars = 0;
+    let beatmapsetId = 0;
+    let coverUrl = '';
+    let previewUrl = '';
+
+    if (hit && (nowMs - (Number(hit.cachedAt) || 0)) < OSU_BEATMAP_CACHE_TTL_MS) {
+      title = hit.title || title;
+      artist = hit.artist || '';
+      version = hit.version || '';
+      stars = Number(hit.stars) || 0;
+      beatmapsetId = Number(hit.beatmapsetId) || 0;
+      coverUrl = hit.coverUrl || '';
+      previewUrl = hit.previewUrl || (beatmapsetId > 0 ? `https://b.ppy.sh/preview/${beatmapsetId}.mp3` : '');
+    } else {
+      try {
+        const bmRes = await fetchWithTimeout(
+          `https://catboy.best/api/v2/b/${beatmapId}`,
+          { headers: { 'user-agent': 'VeloDeskPortfolio/3.6 (+https://github.com/Sora-techOS/velodesk)' } },
+          3500
+        );
+        if (bmRes.ok) {
+          const bm = await bmRes.json();
+          title = cleanString(String(bm?.set?.title || title), 120);
+          artist = cleanString(String(bm?.set?.artist || ''), 100);
+          version = cleanString(String(bm?.version || ''), 80);
+          stars = Number(bm?.difficulty_rating) || 0;
+          beatmapsetId = Number(bm?.beatmapset_id || bm?.set?.id) || 0;
+          if (beatmapsetId > 0) {
+            coverUrl = `https://assets.ppy.sh/beatmaps/${beatmapsetId}/covers/card.jpg`;
+            previewUrl = `https://b.ppy.sh/preview/${beatmapsetId}.mp3`;
+          }
+          bmCache[cacheKey] = {
+            title,
+            artist,
+            version,
+            stars: Number(stars.toFixed(2)),
+            beatmapsetId,
+            coverUrl,
+            previewUrl,
+            cachedAt: nowMs,
+          };
+          bmCacheDirty = true;
+        }
+      } catch {
+        // Keep minimal play entry if beatmap mirror times out.
+      }
+    }
+
+    return {
+      beatmapId,
+      beatmapsetId,
+      title,
+      artist,
+      version,
+      stars: Number(stars.toFixed(2)),
+      pp: Number((Number(item.pp) || 0).toFixed(2)),
+      rank: String(item.rank || 'A').toUpperCase(),
+      mods: decodeOsuMods(item.mods),
+      coverUrl,
+      previewUrl,
+      url: `https://osu.ppy.sh/beatmaps/${beatmapId}`,
+    };
+  }));
+
+  if (bmCacheDirty && env) {
+    const keys = Object.keys(bmCache);
+    if (keys.length > 48) {
+      keys.sort((a, b) => (Number(bmCache[b]?.cachedAt) || 0) - (Number(bmCache[a]?.cachedAt) || 0));
+      for (const staleKey of keys.slice(48)) delete bmCache[staleKey];
+    }
+    await writePublicKv(env, 'osu_bm_cache', bmCache, nowMs).catch(() => {});
+  }
+
+  return {
+    userId: cleanIdStr,
+    username,
+    profileUrl: `https://osu.ppy.sh/users/${cleanIdStr}`,
+    avatarUrl: `https://a.ppy.sh/${cleanIdStr}`,
+    globalRank: Number(latest.pp_rank) || 0,
+    pp: Number((Number(latest.pp_raw) || 0).toFixed(2)),
+    accuracy: Number((Number(latest.accuracy) || 0).toFixed(2)),
+    playcount: Number(latest.playcount) || 0,
+    level: Number((Number(latest.level) || 0).toFixed(2)),
+    countSS: Number(latest.count_rank_ss) || 0,
+    countS: Number(latest.count_rank_s) || 0,
+    countA: Number(latest.count_rank_a) || 0,
+    rankHistory: series.rankHistory,
+    ppHistory: series.ppHistory,
+    rankDelta: series.rankDelta,
+    ppDelta: series.ppDelta,
+    topPlays,
+    fetchedAt: nowMs,
+  };
+}
+
+async function refreshOsuCache(env, cleanIdStr) {
+  try {
+    const fresh = await fetchLiveOsuProfile(cleanIdStr, env);
+    await writePublicKv(env, `osu_cache_${cleanIdStr}`, fresh, Date.now()).catch(() => {});
+    return fresh;
+  } catch {
+    return null;
+  }
+}
+
+export async function getPublicOsuData(env, userId = '30514999', forceRefresh = false, ctx = null) {
+  const cleanIdStr = /^\d{1,12}$/.test(String(userId || '')) ? String(userId) : '30514999';
+  const cacheKey = `osu_cache_${cleanIdStr}`;
+  const cached = await readPublicKv(env, cacheKey);
+  const nowMs = Date.now();
+
+  if (!forceRefresh && cached && cached.value) {
+    const isFresh = (nowMs - cached.updatedAt) < OSU_CACHE_TTL_MS;
+    if (isFresh) return cached.value;
+    // Stale-While-Revalidate: return instant cached snapshot and refresh in background!
+    if (ctx && typeof ctx.waitUntil === 'function') {
+      ctx.waitUntil(refreshOsuCache(env, cleanIdStr));
+      return cached.value;
+    }
+  }
+
+  try {
+    const fresh = await fetchLiveOsuProfile(cleanIdStr, env);
+    await writePublicKv(env, cacheKey, fresh, Date.now()).catch(() => {});
+    return fresh;
+  } catch {
+    if (cached && cached.value) return cached.value;
+    if (cleanIdStr === '30514999') return OSU_FALLBACK_SEED;
+    return {
+      ...OSU_FALLBACK_SEED,
+      userId: cleanIdStr,
+      username: `user_${cleanIdStr}`,
+      profileUrl: `https://osu.ppy.sh/users/${cleanIdStr}`,
+      avatarUrl: `https://a.ppy.sh/${cleanIdStr}`,
+      topPlays: [],
+    };
+  }
+}
+
+async function fetchLatestVeloDeskRelease() {
+  const res = await fetchWithTimeout(
+    'https://api.github.com/repos/Sora-techOS/velodesk/releases/latest',
+    { headers: { accept: 'application/vnd.github+json', 'user-agent': 'VeloDeskPortfolio/3.6' } },
+    3500
+  );
+  if (!res.ok) throw new Error(`github release failed (${res.status})`);
+  const data = await res.json();
+  const assets = Array.isArray(data?.assets) ? data.assets : [];
+  const exe = assets.find((a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.exe')) || assets[0] || null;
+  const tagName = cleanString(String(data?.tag_name || 'v3.5.0'), 32) || 'v3.5.0';
+  const version = tagName.replace(/^v/i, '') || '3.5.0';
+  const totalDownloads = assets.reduce((sum, a) => sum + (Number(a?.download_count) || 0), 0);
+  const exeBytes = Number(exe?.size) || 0;
+  return {
+    version,
+    tagName,
+    publishedAt: cleanString(String(data?.published_at || ''), 40),
+    exeName: cleanString(String(exe?.name || `VeloDesk_${version}_x64-setup.exe`), 120),
+    exeSizeMb: exeBytes > 0 ? Number((exeBytes / (1024 * 1024)).toFixed(1)) : 4.5,
+    downloads: totalDownloads,
+    downloadUrl: cleanHttpsUrl(exe?.browser_download_url || '', 300) || 'https://github.com/Sora-techOS/velodesk/releases/latest',
+    releaseUrl: cleanHttpsUrl(data?.html_url || '', 300) || 'https://github.com/Sora-techOS/velodesk/releases/latest',
+    fetchedAt: Date.now(),
+  };
+}
+
+export async function getVeloDeskRelease(env, ctx = null) {
+  const cacheKey = 'velodesk_release_latest';
+  const cached = await readPublicKv(env, cacheKey);
+  const nowMs = Date.now();
+  if (cached && cached.value) {
+    if ((nowMs - cached.updatedAt) < RELEASE_CACHE_TTL_MS) return cached.value;
+    if (ctx && typeof ctx.waitUntil === 'function') {
+      ctx.waitUntil(
+        fetchLatestVeloDeskRelease()
+          .then((fresh) => writePublicKv(env, cacheKey, fresh, Date.now()))
+          .catch(() => {})
+      );
+      return cached.value;
+    }
+  }
+  try {
+    const fresh = await fetchLatestVeloDeskRelease();
+    await writePublicKv(env, cacheKey, fresh, Date.now()).catch(() => {});
+    return fresh;
+  } catch {
+    return (cached && cached.value) || VELODESK_FALLBACK_RELEASE;
+  }
+}
+
+async function detectGameFromScreenshot(env, imageDataUrl, { visionModels, extractJsonPayload }) {
+  if (!env?.AI || typeof env.AI.run !== 'function') {
+    return { game: '', suggestedTitle: '', suggestedBadge: '' };
+  }
+  const prompt = [
+    'Identify the exact video game shown in this screenshot.',
+    'Prefer canonical names such as: "Liên Quân Mobile", "osu!", "Valorant", "League of Legends", "Genshin Impact", "Honkai: Star Rail", "Hollow Knight", "Hades", "Stardew Valley", "Minecraft".',
+    'Return ONLY a compact JSON object with keys: game, suggestedTitle, suggestedBadge.',
+    'For Liên Quân Mobile / Arena of Valor loading screens, include the hero and skin name in suggestedTitle and the visible IGN or rank in suggestedBadge.',
+    'If unsure, return empty strings.',
+  ].join(' ');
+
+  for (const model of visionModels) {
+    try {
+      const result = await Promise.race([
+        env.AI.run(model, {
+          messages: [{
+            role: 'user',
+            content: [
+              { type: 'text', text: prompt },
+              { type: 'image_url', image_url: { url: imageDataUrl } },
+            ],
+          }],
+          max_tokens: 180,
+          temperature: 0.1,
+        }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 7000)),
+      ]);
+      const rawText = typeof result === 'string' ? result : (result?.response || '');
+      const parsed = extractJsonPayload(rawText);
+      if (parsed && typeof parsed === 'object') {
+        return {
+          game: cleanString(String(parsed.game || '').trim(), 60),
+          suggestedTitle: cleanString(String(parsed.suggestedTitle || '').trim(), 140),
+          suggestedBadge: cleanString(String(parsed.suggestedBadge || '').trim(), 60),
+        };
+      }
+    } catch {
+      // Try next vision model.
+    }
+  }
+  return { game: '', suggestedTitle: '', suggestedBadge: '' };
+}
+
+function getClientIp(request) {
+  return (
+    request.headers.get('cf-connecting-ip')
+    || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim()
+    || 'local'
+  );
+}
+
+function checkAuthRateLimit(ip, nowMs = Date.now()) {
+  const bucket = authFailureBuckets.get(ip);
+  if (!bucket) return { blocked: false, retryAfterSec: 0 };
+  const recent = bucket.filter((ts) => (nowMs - ts) < AUTH_WINDOW_MS);
+  if (!recent.length) {
+    authFailureBuckets.delete(ip);
+    return { blocked: false, retryAfterSec: 0 };
+  }
+  authFailureBuckets.set(ip, recent);
+  if (recent.length >= AUTH_MAX_FAILS) {
+    const oldest = recent[0];
+    return {
+      blocked: true,
+      retryAfterSec: Math.max(1, Math.ceil((AUTH_WINDOW_MS - (nowMs - oldest)) / 1000)),
+    };
+  }
+  return { blocked: false, retryAfterSec: 0 };
+}
+
+function recordAuthFailure(ip, nowMs = Date.now()) {
+  const existing = authFailureBuckets.get(ip) || [];
+  const recent = existing.filter((ts) => (nowMs - ts) < AUTH_WINDOW_MS);
+  recent.push(nowMs);
+  authFailureBuckets.set(ip, recent);
+  if (authFailureBuckets.size > 512) {
+    const firstKey = authFailureBuckets.keys().next().value;
+    if (firstKey) authFailureBuckets.delete(firstKey);
+  }
+}
+
+export function resetAuthRateLimitForTests() {
+  authFailureBuckets.clear();
+}
+
+function escapeHtmlAttr(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function safeJsonForScriptTag(obj) {
+  return JSON.stringify(obj).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
+}
+
+export function fallbackStatusPageResponse(isHead = false) {
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0a0b">
+  <link rel="icon" type="image/jpeg" href="/images/sora-honda-favicon.jpg">
+  <link rel="stylesheet" href="/assets/portfolio.css">
+  <title>gkiet.dev — VeloDesk &amp; About</title>
+  <style>@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }</style>
+</head>
+<body>
+  <div id="scroll-progress"></div>
+  <main>
+    <section id="profile" data-reveal><h1>gkiet.dev</h1></section>
+    <section id="projects" data-reveal><a href="https://github.com/Sora-techOS/velodesk/releases/latest">VeloDesk</a></section>
+    <section id="games" data-reveal><a href="/app">Ayaka Mobile PWA</a></section>
+  </main>
+  <script src="/assets/portfolio.js" defer></script>
+</body>
+</html>`;
+  return new Response(isHead ? null : html, {
+    status: 200,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'content-security-policy': PORTFOLIO_CSP,
+      'x-content-type-options': 'nosniff',
+      'referrer-policy': 'no-referrer',
+    },
+  });
+}
+
+export function robotsTxtResponse(origin, isHead = false) {
+  const body = `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /app\nSitemap: ${origin}/sitemap.xml\n`;
+  return new Response(isHead ? null : body, {
+    status: 200,
+    headers: {
+      'content-type': 'text/plain; charset=utf-8',
+      'cache-control': 'public, max-age=86400',
+    },
+  });
+}
+
+export function sitemapXmlResponse(origin, isHead = false) {
+  const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${escapeHtmlAttr(origin)}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n</urlset>\n`;
+  return new Response(isHead ? null : body, {
+    status: 200,
+    headers: {
+      'content-type': 'application/xml; charset=utf-8',
+      'cache-control': 'public, max-age=86400',
+    },
+  });
+}
+
+export async function serveHydratedPortfolioPage(request, env, ctx, assetRes, cacheControl = 'no-cache, must-revalidate') {
+  const isHead = request.method === 'HEAD';
+  const url = new URL(request.url);
+  const origin = `${url.protocol}//${url.host}`;
+  const headers = {
+    'content-type': 'text/html; charset=utf-8',
+    'cache-control': cacheControl,
+    'content-security-policy': PORTFOLIO_CSP,
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'no-referrer',
+  };
+  if (isHead) {
+    return new Response(null, { status: 200, headers });
+  }
+
+  let html = await assetRes.text();
+  try {
+    await ensurePortfolioTables(env);
+    const [profile, memPage, release, nowPlaying] = await Promise.all([
+      loadPublicProfile(env),
+      listPublicMemoriesMeta(env, { limit: 24, offset: 0 }),
+      getVeloDeskRelease(env, ctx),
+      loadPublicNowPlaying(env),
+    ]);
+    // Read cached osu! snapshot without blocking page TTFB if uncached
+    const cachedOsu = await readPublicKv(env, `osu_cache_${profile.osuUserId || '30514999'}`);
+    const osu = cachedOsu?.value || null;
+    if (ctx && typeof ctx.waitUntil === 'function' && (!cachedOsu || (Date.now() - cachedOsu.updatedAt) >= OSU_CACHE_TTL_MS)) {
+      ctx.waitUntil(refreshOsuCache(env, profile.osuUserId || '30514999'));
+    }
+
+    const displayName = profile.displayName || 'gkiet';
+    const pageTitle = `${displayName}.dev — VeloDesk & About`;
+    const metaDesc = [
+      profile.bioEn || profile.bioVi || profile.aboutBio || `${displayName} — VeloDesk & game archive.`,
+      profile.schoolEn || profile.schoolVi || '',
+    ].filter(Boolean).join(' · ').slice(0, 180);
+    const ogImgUrl = `${origin}/images/og-card.png?v=${PORTFOLIO_ASSET_REV}`;
+    const canonicalUrl = `${origin}/`;
+
+    html = html
+      .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtmlAttr(pageTitle)}</title>`)
+      .replace(/<meta name="description" content="[^"]*">/i, `<meta name="description" content="${escapeHtmlAttr(metaDesc)}">`)
+      .replace(/<meta property="og:title" content="[^"]*">/i, `<meta property="og:title" content="${escapeHtmlAttr(pageTitle)}">`)
+      .replace(/<meta property="og:description" content="[^"]*">/i, `<meta property="og:description" content="${escapeHtmlAttr(metaDesc)}">`)
+      .replace(/<meta property="og:url" content="[^"]*">/i, `<meta property="og:url" content="${escapeHtmlAttr(canonicalUrl)}">`)
+      .replace(/<meta property="og:image" content="[^"]*">/i, `<meta property="og:image" content="${escapeHtmlAttr(ogImgUrl)}">`)
+      .replace(/<meta name="twitter:title" content="[^"]*">/i, `<meta name="twitter:title" content="${escapeHtmlAttr(pageTitle)}">`)
+      .replace(/<meta name="twitter:description" content="[^"]*">/i, `<meta name="twitter:description" content="${escapeHtmlAttr(metaDesc)}">`)
+      .replace(/<meta name="twitter:image" content="[^"]*">/i, `<meta name="twitter:image" content="${escapeHtmlAttr(ogImgUrl)}">`)
+      .replace(/<link rel="canonical" href="[^"]*">/i, `<link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}">`);
+
+    const bootPayload = {
+      profile,
+      memories: memPage.items,
+      totalMemories: memPage.total,
+      hasMoreMemories: memPage.hasMore,
+      gameCounts: memPage.gameCounts,
+      osu,
+      release,
+      nowPlaying,
+    };
+    const bootTag = `<script type="application/json" id="boot-data">${safeJsonForScriptTag(bootPayload)}</script>`;
+    html = html.replace('</body>', `  ${bootTag}\n</body>`);
+  } catch {
+    // Serve static HTML cleanly if D1 hydration fails.
+  }
+
+  return new Response(html, { status: 200, headers });
+}
+
+export async function handlePublicApi(request, env, cors, ctx, deps) {
+  const {
+    authorizedSync,
+    requireHttps,
+    readJson,
+    jsonResponse,
+    parseDataUrlImage,
+    maxPhotoRequestBytes,
+    visionModels,
+    extractJsonPayload,
+  } = deps;
+
+  const url = new URL(request.url);
+  const path = url.pathname;
+  const isGetOrHead = request.method === 'GET' || request.method === 'HEAD';
+  const isHead = request.method === 'HEAD';
+
+  await ensurePortfolioTables(env);
+
+  // 1. Binary memory image endpoint (cacheable at edge for 1 year!)
+  const memImgMatch = path.match(/^\/api\/public\/memories\/([A-Za-z0-9_-]{1,128})\/image$/);
+  if (memImgMatch && isGetOrHead) {
+    const id = memImgMatch[1];
+    const row = await env?.DB?.prepare(
+      'SELECT image_data, updated_at, created_at FROM public_memories WHERE id = ?'
+    ).bind(id).first();
+    if (!row || !row.image_data) {
+      return new Response(null, { status: 404, headers: cors });
+    }
+    const ver = Number(row.updated_at || row.created_at) || 0;
+    const etag = `"mem-${id}-${ver}"`;
+    const baseHeaders = {
+      'cache-control': 'public, max-age=31536000, immutable',
+      etag,
+      'x-content-type-options': 'nosniff',
+      ...cors,
+    };
+    if (request.headers.get('if-none-match') === etag) {
+      return new Response(null, { status: 304, headers: baseHeaders });
+    }
+    const decoded = decodeDataUrlBinary(row.image_data);
+    if (!decoded) return new Response(null, { status: 404, headers: cors });
+    return new Response(isHead ? null : decoded.bytes, {
+      status: 200,
+      headers: {
+        ...baseHeaders,
+        'content-type': decoded.mime,
+        'content-length': String(decoded.bytes.byteLength),
+      },
+    });
+  }
+
+  // 2. Binary custom avatar endpoint
+  if (path === '/api/public/avatar/image' && isGetOrHead) {
+    const saved = await readPublicKv(env, 'custom_avatar');
+    const dataUrl = saved?.value?.dataUrl;
+    if (!dataUrl) return new Response(null, { status: 404, headers: cors });
+    const ver = Number(saved?.value?.updatedAt || saved?.updatedAt) || 0;
+    const etag = `"avatar-${ver}"`;
+    const baseHeaders = {
+      'cache-control': 'public, max-age=31536000, immutable',
+      etag,
+      'x-content-type-options': 'nosniff',
+      ...cors,
+    };
+    if (request.headers.get('if-none-match') === etag) {
+      return new Response(null, { status: 304, headers: baseHeaders });
+    }
+    const decoded = decodeDataUrlBinary(dataUrl);
+    if (!decoded) return new Response(null, { status: 404, headers: cors });
+    return new Response(isHead ? null : decoded.bytes, {
+      status: 200,
+      headers: {
+        ...baseHeaders,
+        'content-type': decoded.mime,
+        'content-length': String(decoded.bytes.byteLength),
+      },
+    });
+  }
+
+  // 3. Lightweight portfolio metadata + paginated memories (NO raw Base64!)
+  if (path === '/api/public/portfolio' && isGetOrHead) {
+    if (isHead) {
+      return new Response(null, {
+        status: 200,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...cors },
+      });
+    }
+    const limit = Math.min(60, Math.max(1, Number(url.searchParams.get('limit')) || 24));
+    const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
+    const game = cleanString(url.searchParams.get('game') || '', 60);
+    const [profile, memPage, release, nowPlaying] = await Promise.all([
+      loadPublicProfile(env),
+      listPublicMemoriesMeta(env, { limit, offset, game }),
+      getVeloDeskRelease(env, ctx),
+      loadPublicNowPlaying(env),
+    ]);
+    return jsonResponse({
+      ok: true,
+      profile,
+      memories: memPage.items,
+      totalMemories: memPage.total,
+      filteredTotal: memPage.filteredTotal,
+      hasMoreMemories: memPage.hasMore,
+      gameCounts: memPage.gameCounts,
+      release,
+      nowPlaying,
+    }, 200, cors);
+  }
+
+  // 4. osu! live stats + rank/PP sparkline with SWR
+  if (path === '/api/public/osu' && isGetOrHead) {
+    if (isHead) {
+      return new Response(null, {
+        status: 200,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...cors },
+      });
+    }
+    const profile = await loadPublicProfile(env);
+    const wantsRefresh = url.searchParams.get('refresh') === '1';
+    const allowForce = wantsRefresh && authorizedSync(request, env);
+    const osu = await getPublicOsuData(env, profile.osuUserId, allowForce, ctx);
+    return jsonResponse({ ok: true, osu }, 200, cors);
+  }
+
+  // 5. Latest VeloDesk GitHub release (SWR 1h)
+  if (path === '/api/public/velodesk-release' && isGetOrHead) {
+    if (isHead) {
+      return new Response(null, {
+        status: 200,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...cors },
+      });
+    }
+    const release = await getVeloDeskRelease(env, ctx);
+    return jsonResponse({ ok: true, release }, 200, cors);
+  }
+
+  // 6. Dedicated Owner auth verify + rate limit (zero private data exposure!)
+  if (path === '/api/public/auth/verify' && request.method === 'POST') {
+    if (!requireHttps(request) && url.hostname !== 'localhost') {
+      return jsonResponse({ error: 'HTTPS required.' }, 400, cors);
+    }
+    const ip = getClientIp(request);
+    const limitState = checkAuthRateLimit(ip);
+    if (limitState.blocked) {
+      return jsonResponse(
+        { error: `Quá nhiều lần nhập sai khóa. Thử lại sau ${limitState.retryAfterSec}s.` },
+        429,
+        { ...cors, 'retry-after': String(limitState.retryAfterSec) }
+      );
+    }
+    if (!authorizedSync(request, env)) {
+      recordAuthFailure(ip);
+      return jsonResponse({ error: 'Sync Key is invalid.' }, 401, cors);
+    }
+    authFailureBuckets.delete(ip);
+    return jsonResponse({ ok: true }, 200, cors);
+  }
+
+  // 7. Owner-only JSON backup export
+  if (path === '/api/public/backup' && request.method === 'GET') {
+    if (!requireHttps(request) && url.hostname !== 'localhost') {
+      return jsonResponse({ error: 'HTTPS required.' }, 400, cors);
+    }
+    if (!authorizedSync(request, env)) {
+      return jsonResponse({ error: 'Unauthorized.' }, 401, cors);
+    }
+    const [profile, memPage, nowPlaying] = await Promise.all([
+      loadPublicProfile(env),
+      listPublicMemoriesMeta(env, { limit: MAX_PUBLIC_MEMORIES, offset: 0 }),
+      loadPublicNowPlaying(env),
+    ]);
+    const dateTag = new Date().toISOString().slice(0, 10);
+    return jsonResponse({
+      exportedAt: new Date().toISOString(),
+      schemaVersion: 2,
+      profile,
+      pinnedIds: memPage.pinnedIds,
+      memories: memPage.items,
+      nowPlaying,
+    }, 200, {
+      ...cors,
+      'content-disposition': `attachment; filename="gkiet-portfolio-backup-${dateTag}.json"`,
+    });
+  }
+
+  // All remaining mutations require HTTPS + Owner Sync Key (with rate limit protection)
+  if (request.method === 'POST') {
+    if (!requireHttps(request) && url.hostname !== 'localhost') {
+      return jsonResponse({ error: 'HTTPS required.' }, 400, cors);
+    }
+    const ip = getClientIp(request);
+    const limitState = checkAuthRateLimit(ip);
+    if (limitState.blocked) {
+      return jsonResponse(
+        { error: `Quá nhiều lần xác thực thất bại. Thử lại sau ${limitState.retryAfterSec}s.` },
+        429,
+        { ...cors, 'retry-after': String(limitState.retryAfterSec) }
+      );
+    }
+    if (!authorizedSync(request, env)) {
+      recordAuthFailure(ip);
+      return jsonResponse({ error: 'Unauthorized.' }, 401, cors);
+    }
+    authFailureBuckets.delete(ip);
+  }
+
+  if (path === '/api/public/profile' && request.method === 'POST') {
+    let input;
+    try {
+      input = await readJson(request);
+    } catch {
+      return jsonResponse({ error: 'Invalid profile payload.' }, 400, cors);
+    }
+    const current = await loadPublicProfile(env);
+    const profile = sanitizePublicProfile(input, current);
+    await writePublicKv(env, 'profile', profile, Date.now());
+    return jsonResponse({ ok: true, profile }, 200, cors);
+  }
+
+  if (path === '/api/public/avatar' && request.method === 'POST') {
+    let input;
+    try {
+      input = await readJson(request, 600 * 1024);
+    } catch {
+      return jsonResponse({ error: 'Invalid avatar payload.' }, 400, cors);
+    }
+    const current = await loadPublicProfile(env);
+    if (input?.clear === true) {
+      const profile = sanitizePublicProfile({ customAvatar: false, avatarVersion: 0 }, current);
+      await writePublicKv(env, 'profile', profile, Date.now());
+      return jsonResponse({ ok: true, profile }, 200, cors);
+    }
+    const parsedImg = parsePublicImageDataUrl(input?.imageDataUrl || '', MAX_PUBLIC_AVATAR_BYTES);
+    if (!parsedImg) return jsonResponse({ error: 'Unsupported avatar format (use WebP, JPEG, or PNG).' }, 400, cors);
+    if (parsedImg.tooLarge) return jsonResponse({ error: 'Avatar image exceeds 260 KB limit.' }, 413, cors);
+    const nowMs = Date.now();
+    await writePublicKv(env, 'custom_avatar', { dataUrl: parsedImg.dataUrl, updatedAt: nowMs }, nowMs);
+    const profile = sanitizePublicProfile({ customAvatar: true, avatarVersion: nowMs }, current);
+    await writePublicKv(env, 'profile', profile, nowMs);
+    return jsonResponse({ ok: true, profile }, 200, cors);
+  }
+
+  if (path === '/api/public/now-playing' && request.method === 'POST') {
+    let input;
+    try {
+      input = await readJson(request, 16 * 1024);
+    } catch {
+      return jsonResponse({ error: 'Invalid now-playing payload.' }, 400, cors);
+    }
+    const isPlaying = Boolean(input?.isPlaying);
+    const track = cleanString(String(input?.track || '').trim(), 120);
+    const artist = cleanString(String(input?.artist || '').trim(), 100);
+    const album = cleanString(String(input?.album || '').trim(), 100);
+    const source = cleanString(String(input?.source || 'Spotify').trim(), 32) || 'Spotify';
+    const nowMs = Date.now();
+    const record = {
+      track: isPlaying ? track : '',
+      artist: isPlaying ? artist : '',
+      album: isPlaying ? album : '',
+      isPlaying: Boolean(isPlaying && track),
+      source,
+      updatedAt: nowMs,
+    };
+    await writePublicKv(env, 'now_playing', record, nowMs);
+    return jsonResponse({ ok: true, nowPlaying: record.isPlaying ? record : null }, 200, cors);
+  }
+
+  if (path === '/api/public/detect-game' && request.method === 'POST') {
+    let input;
+    try {
+      input = await readJson(request, maxPhotoRequestBytes);
+    } catch {
+      return jsonResponse({ error: 'Invalid image payload.' }, 400, cors);
+    }
+    const parsedImg = parseDataUrlImage(input?.imageDataUrl || '');
+    if (!parsedImg || parsedImg.tooLarge) {
+      return jsonResponse({ error: 'Invalid or oversized image.' }, 400, cors);
+    }
+    const detected = await detectGameFromScreenshot(env, parsedImg.dataUrl, { visionModels, extractJsonPayload });
+    return jsonResponse({ ok: true, ...detected }, 200, cors);
+  }
+
+  if (path === '/api/public/memories' && request.method === 'POST') {
+    let input;
+    try {
+      input = await readJson(request, 2 * 1024 * 1024);
+    } catch {
+      return jsonResponse({ error: 'Invalid memory payload.' }, 400, cors);
+    }
+    const id = cleanId(input?.id) || crypto.randomUUID();
+    const game = cleanString(String(input?.game || '').trim(), 60);
+    const title = cleanString(String(input?.title || '').trim(), 140);
+    const badge = cleanString(String(input?.badge || '').trim(), 60);
+    const caption = cleanString(String(input?.caption || '').trim(), 600);
+    const linkUrl = cleanHttpsUrl(input?.linkUrl || '', 300);
+    if (!game || !title) {
+      return jsonResponse({ error: 'Game and title are required.' }, 400, cors);
+    }
+
+    const existing = await env.DB.prepare(
+      'SELECT id, image_data, created_at FROM public_memories WHERE id = ?'
+    ).bind(id).first();
+
+    let imageData = existing?.image_data || '';
+    if (input?.imageDataUrl) {
+      const parsedImg = parsePublicImageDataUrl(input.imageDataUrl, MAX_PUBLIC_IMAGE_BYTES);
+      if (!parsedImg) return jsonResponse({ error: 'Unsupported image format (use WebP, JPEG, or PNG).' }, 400, cors);
+      if (parsedImg.tooLarge) return jsonResponse({ error: 'Compressed image exceeds 950 KB limit.' }, 413, cors);
+      imageData = parsedImg.dataUrl;
+    }
+    if (!imageData) {
+      return jsonResponse({ error: 'Screenshot image is required.' }, 400, cors);
+    }
+
+    const nowMs = Date.now();
+    const createdAt = Number(existing?.created_at) || nowMs;
+    await env.DB.prepare(
+      'INSERT INTO public_memories (id, game, title, badge, caption, link_url, image_data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET game = excluded.game, title = excluded.title, badge = excluded.badge, caption = excluded.caption, link_url = excluded.link_url, image_data = excluded.image_data, updated_at = excluded.updated_at'
+    ).bind(id, game, title, badge, caption, linkUrl, imageData, createdAt, nowMs).run();
+
+    await env.DB.prepare(
+      'DELETE FROM public_memories WHERE id NOT IN (SELECT id FROM public_memories ORDER BY created_at DESC LIMIT ?)'
+    ).bind(MAX_PUBLIC_MEMORIES).run().catch(() => {});
+
+    if (typeof input?.pinned === 'boolean') {
+      const curPinned = await loadPinnedIds(env);
+      const nextPinned = input.pinned
+        ? [id, ...curPinned.filter((x) => x !== id)].slice(0, 24)
+        : curPinned.filter((x) => x !== id);
+      await writePublicKv(env, 'pinned_memories', nextPinned, nowMs).catch(() => {});
+    }
+
+    const memPage = await listPublicMemoriesMeta(env, { limit: 24, offset: 0 });
+    const item = memPage.items.find((x) => x.id === id) || {
+      id,
+      game,
+      title,
+      badge,
+      caption,
+      linkUrl,
+      pinned: memPage.pinnedIds.includes(id),
+      imageUrl: `/api/public/memories/${encodeURIComponent(id)}/image?v=${nowMs}`,
+      createdAt,
+      updatedAt: nowMs,
+    };
+    return jsonResponse({
+      ok: true,
+      item,
+      memories: memPage.items,
+      totalMemories: memPage.total,
+      hasMoreMemories: memPage.hasMore,
+      gameCounts: memPage.gameCounts,
+    }, 200, cors);
+  }
+
+  if (path === '/api/public/memories/pin' && request.method === 'POST') {
+    let input;
+    try {
+      input = await readJson(request);
+    } catch {
+      return jsonResponse({ error: 'Invalid request.' }, 400, cors);
+    }
+    const id = cleanId(input?.id);
+    if (!id) return jsonResponse({ error: 'Missing memory id.' }, 400, cors);
+    const curPinned = await loadPinnedIds(env);
+    const shouldPin = typeof input?.pinned === 'boolean' ? input.pinned : !curPinned.includes(id);
+    const nextPinned = shouldPin
+      ? [id, ...curPinned.filter((x) => x !== id)].slice(0, 24)
+      : curPinned.filter((x) => x !== id);
+    await writePublicKv(env, 'pinned_memories', nextPinned, Date.now());
+    const memPage = await listPublicMemoriesMeta(env, { limit: 24, offset: 0 });
+    return jsonResponse({
+      ok: true,
+      id,
+      pinned: shouldPin,
+      pinnedIds: nextPinned,
+      memories: memPage.items,
+      totalMemories: memPage.total,
+      hasMoreMemories: memPage.hasMore,
+      gameCounts: memPage.gameCounts,
+    }, 200, cors);
+  }
+
+  if (path === '/api/public/memories/delete' && request.method === 'POST') {
+    let input;
+    try {
+      input = await readJson(request);
+    } catch {
+      return jsonResponse({ error: 'Invalid request.' }, 400, cors);
+    }
+    const id = cleanId(input?.id);
+    if (!id) return jsonResponse({ error: 'Missing memory id.' }, 400, cors);
+    await env.DB.prepare('DELETE FROM public_memories WHERE id = ?').bind(id).run();
+    const curPinned = await loadPinnedIds(env);
+    if (curPinned.includes(id)) {
+      await writePublicKv(env, 'pinned_memories', curPinned.filter((x) => x !== id), Date.now()).catch(() => {});
+    }
+    const memPage = await listPublicMemoriesMeta(env, { limit: 24, offset: 0 });
+    return jsonResponse({
+      ok: true,
+      id,
+      memories: memPage.items,
+      totalMemories: memPage.total,
+      hasMoreMemories: memPage.hasMore,
+      gameCounts: memPage.gameCounts,
+    }, 200, cors);
+  }
+
+  return jsonResponse({ error: 'Not found.' }, 404, cors);
+}

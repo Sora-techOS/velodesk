@@ -3,6 +3,50 @@
 (() => {
   const LANG_STORAGE = 'gkiet_lang';
   const KEY_STORAGE = 'vd_pwa_sync_key';
+  const PAGE_SIZE = 24;
+
+  const VELODESK_PREVIEWS = {
+    calendar: {
+      title: 'VeloDesk · Calendar',
+      badge: 'Week · Synced',
+      rows: [
+        { on: true, name: 'IT001 · Exam Countdown Radar', meta: '09:30' },
+        { on: false, name: 'UIT .ics Timetable Import', meta: 'Auto' },
+        { on: true, name: 'All-Day Milestones Strip', meta: 'Sync' },
+        { on: false, name: '30-min Cloud Reminders', meta: '24/7' },
+      ],
+    },
+    lyrics: {
+      title: 'VeloDesk · Music Stage',
+      badge: 'Spotify SMTC',
+      rows: [
+        { on: true, name: '3-Line Trio Synced Lyrics', meta: 'Live' },
+        { on: true, name: 'Custom Video / Anime BG', meta: '60 FPS' },
+        { on: false, name: 'LRCLIB + Custom .lrc Drop', meta: 'Cached' },
+        { on: false, name: 'Optional Web Now Playing', meta: 'Opt-in' },
+      ],
+    },
+    katex: {
+      title: 'VeloDesk · Exercise Bank',
+      badge: 'Offline KaTeX',
+      rows: [
+        { on: true, name: 'Subject → Chapter → Exercise', meta: '3-Tier' },
+        { on: false, name: 'Instant LaTeX Math Render', meta: 'Local' },
+        { on: true, name: 'Photo OCR Homework Capture', meta: 'Workers AI' },
+        { on: false, name: 'Encrypted D1 Sync', meta: 'AES-GCM' },
+      ],
+    },
+    pwa: {
+      title: 'Ayaka · Mobile PWA',
+      badge: 'Android / iOS',
+      rows: [
+        { on: true, name: 'Obsidian Tech Standalone UI', meta: '/app' },
+        { on: true, name: 'VAPID Web Push Reminders', meta: 'Native' },
+        { on: false, name: '24/7 Cloud HD Upscaler', meta: '2x / 4x' },
+        { on: false, name: '7-Day Separate AI Memory', meta: 'Ayaka' },
+      ],
+    },
+  };
 
   const I18N = {
     en: {
@@ -10,6 +54,9 @@
       navAbout: 'About',
       ownerBtn: 'Sign in',
       ownerActive: 'Owner',
+      listeningTo: 'Listening',
+      shareBtn: 'Share',
+      shareCopied: 'Profile URL copied.',
       addAge: '+ Add age',
       addDiscord: '+ Discord',
       addTelegram: '+ Telegram',
@@ -18,6 +65,8 @@
       veloDesc: 'Personalized study planner, native Spotify lyrics stage, offline KaTeX exercise bank, and 24/7 cloud assistant synced between Windows and Android.',
       downloadBtn: 'Download .exe',
       mobilePwaBtn: 'Mobile PWA',
+      moreProjectsHeading: 'More projects',
+      addProjectBtn: '+ Add project',
       specHeading: 'In every build',
       spec1Title: '4.5 MB Rust Core',
       spec1Desc: 'Native Tauri v2 installer, tray mode, signed auto-updater, and zero bloat.',
@@ -32,16 +81,31 @@
       addAboutHint: '+ Write your About me intro',
       addOsuBioHint: '+ Write osu! intro',
       addAovBioHint: '+ Write Liên Quân intro',
+      addGameCardBtn: '+ Add game',
+      osuTrendLabel: 'RANK TREND',
       profileBioHint: 'Write freely in either box — if only one is filled, it shows across both EN/VI. Leave any optional field blank to hide it.',
+      uploadAvatarBtn: 'Upload avatar',
+      resetAvatarBtn: 'Use osu! avatar',
+      themeAccentLabel: 'Accent theme',
       aboutModalTitle: 'About me intro',
       aboutBioLabel: 'Intro text (leave blank to hide)',
       aovModalTitle: 'Customize Liên Quân card',
       osuModalTitle: 'Customize osu! card',
+      cgModalTitle: 'Game card',
+      projModalTitle: 'Project card',
       cardTitleLabel: 'Card title',
       cardKickerLabel: 'Top subtitle (optional)',
+      cardColorLabel: 'Glow accent color',
       cardBioLabel: 'Your intro / description',
       cardTagsLabel: 'Tags (comma-separated, shown exactly as typed)',
       cardFooterLabel: 'Footer note (optional)',
+      pinMemoryLabel: 'Pin to top of gallery',
+      pinBtn: 'Pin',
+      unpinBtn: 'Unpin',
+      pinnedTag: 'Pinned',
+      loadMoreBtn: 'Load more',
+      exportBackupBtn: 'Export backup (.json)',
+      deleteBtn: 'Delete',
       cancelBtn: 'Cancel',
       saveBtn: 'Save',
       aovSettingsTip: 'Customize Liên Quân card',
@@ -49,6 +113,8 @@
       unlockToEditAov: 'Unlock Owner Mode to customize the Liên Quân card.',
       unlockToEditOsu: 'Unlock Owner Mode to customize the osu! card.',
       unlockToEditAbout: 'Unlock Owner Mode to edit About me.',
+      unlockToEditGame: 'Unlock Owner Mode to edit this game card.',
+      unlockToEditProj: 'Unlock Owner Mode to edit this project.',
       postMemoryBtn: '+ Post memory',
       refreshBtn: 'Refresh',
       viewGalleryBtn: 'View gallery',
@@ -56,15 +122,15 @@
       memoriesHeading: 'GAME MEMORIES & PROFILES',
       allGames: 'All',
       ownerModalTitle: 'Owner Mode',
-      ownerModalNote: 'Enter your VeloDesk Cloud Sync Key to edit your profile, add Discord/Telegram, refresh live osu! stats, and upload game memories with AI auto-detection.',
+      ownerModalNote: 'Enter your VeloDesk Cloud Sync Key to edit your profile, customize cards, refresh osu!, and upload game memories.',
       unlockBtn: 'Unlock Owner Mode',
-      ownerActiveNote: 'Owner Mode is active on this browser. Edit your intro, upload screenshots, or lock when done.',
+      ownerActiveNote: 'Owner Mode is active on this browser. Edit your intro, upload screenshots, export a backup, or lock when done.',
       lockBtn: 'Lock Owner Mode',
-      pickShotLabel: 'Choose a game screenshot',
+      pickShotLabel: 'Drop, paste (Ctrl+V), or choose a screenshot',
       pickShotHint: 'AI detects the game automatically & compresses to crisp WebP',
       ageUnit: 'y/o',
       emptyPublic: 'No screenshots posted in this game tab yet.',
-      emptyOwner: 'Upload your first screenshot — AI will detect the game automatically.',
+      emptyOwner: 'Upload or paste (Ctrl+V) your first screenshot — AI will detect the game automatically.',
       detecting: 'AI is detecting the game...',
       detectedPrefix: 'Detected:',
       copiedDiscord: 'Copied Discord:',
@@ -78,6 +144,9 @@
       navAbout: 'About me',
       ownerBtn: 'Chủ nhà',
       ownerActive: 'Chủ nhà ✓',
+      listeningTo: 'Đang nghe',
+      shareBtn: 'Chia sẻ',
+      shareCopied: 'Đã sao chép link trang cá nhân.',
       addAge: '+ Thêm tuổi',
       addDiscord: '+ Discord',
       addTelegram: '+ Telegram',
@@ -86,6 +155,8 @@
       veloDesc: 'Ứng dụng lịch học cá nhân, màn hình lyrics Spotify nền động, kho bài tập KaTeX offline và trợ lý 24/7 đồng bộ giữa Windows & Android.',
       downloadBtn: 'Tải về .exe',
       mobilePwaBtn: 'Bản Mobile PWA',
+      moreProjectsHeading: 'Dự án khác',
+      addProjectBtn: '+ Thêm dự án',
       specHeading: 'Có sẵn trong từng bản dựng',
       spec1Title: 'Lõi Rust 4.5 MB',
       spec1Desc: 'Bộ cài Tauri v2 gốc, khay hệ thống, tự cập nhật ký số và cực kỳ nhẹ RAM.',
@@ -100,16 +171,31 @@
       addAboutHint: '+ Tự viết lời giới thiệu About me',
       addOsuBioHint: '+ Tự viết giới thiệu osu!',
       addAovBioHint: '+ Tự viết giới thiệu Liên Quân',
+      addGameCardBtn: '+ Thêm game',
+      osuTrendLabel: 'BIỂU ĐỒ RANK',
       profileBioHint: 'Viết tự do ở 1 trong 2 ô — nếu chỉ điền 1 ô sẽ tự hiện cho cả EN/VI. Để trống ô nào thì sẽ ẩn ô đó.',
+      uploadAvatarBtn: 'Tải avatar mới',
+      resetAvatarBtn: 'Dùng avatar osu!',
+      themeAccentLabel: 'Tông màu nhấn',
       aboutModalTitle: 'Lời giới thiệu About me',
       aboutBioLabel: 'Nội dung tự viết (để trống để ẩn)',
       aovModalTitle: 'Tùy chỉnh thẻ Liên Quân',
       osuModalTitle: 'Tùy chỉnh thẻ osu!',
+      cgModalTitle: 'Thẻ game tùy chỉnh',
+      projModalTitle: 'Thẻ dự án',
       cardTitleLabel: 'Tiêu đề thẻ',
       cardKickerLabel: 'Dòng phụ góc trên (tùy chọn)',
+      cardColorLabel: 'Màu viền phát sáng',
       cardBioLabel: 'Giới thiệu / mô tả tự viết',
       cardTagsLabel: 'Thẻ tag (cách nhau bằng dấu phẩy, giữ nguyên chữ bạn gõ)',
       cardFooterLabel: 'Ghi chú góc dưới trái (tùy chọn)',
+      pinMemoryLabel: 'Ghim lên đầu bộ sưu tập',
+      pinBtn: 'Ghim đầu',
+      unpinBtn: 'Bỏ ghim',
+      pinnedTag: 'Đã ghim',
+      loadMoreBtn: 'Xem thêm ảnh',
+      exportBackupBtn: 'Xuất bản sao lưu (.json)',
+      deleteBtn: 'Xóa',
       cancelBtn: 'Hủy',
       saveBtn: 'Lưu',
       aovSettingsTip: 'Tùy chỉnh thẻ Liên Quân',
@@ -117,6 +203,8 @@
       unlockToEditAov: 'Mở khóa Chủ nhà để chỉnh sửa thẻ Liên Quân.',
       unlockToEditOsu: 'Mở khóa Chủ nhà để chỉnh sửa thẻ osu!.',
       unlockToEditAbout: 'Mở khóa Chủ nhà để sửa giới thiệu About me.',
+      unlockToEditGame: 'Mở khóa Chủ nhà để sửa thẻ game này.',
+      unlockToEditProj: 'Mở khóa Chủ nhà để sửa thẻ dự án này.',
       postMemoryBtn: '+ Đăng kỷ niệm',
       refreshBtn: 'Làm mới',
       viewGalleryBtn: 'Xem ảnh',
@@ -124,15 +212,15 @@
       memoriesHeading: 'KỶ NIỆM & ẢNH PROFILE GAME',
       allGames: 'Tất cả',
       ownerModalTitle: 'Chế độ Chủ nhà',
-      ownerModalNote: 'Nhập Cloud Sync Key của VeloDesk để sửa giới thiệu, thêm Discord/Telegram, làm mới osu! và đăng ảnh kỷ niệm game.',
+      ownerModalNote: 'Nhập Cloud Sync Key của VeloDesk để sửa hồ sơ, tùy chỉnh thẻ game, làm mới osu! và đăng ảnh kỷ niệm.',
       unlockBtn: 'Mở khóa Chủ nhà',
-      ownerActiveNote: 'Đang bật chế độ Chủ nhà trên trình duyệt này. Bạn có thể sửa hồ sơ, đăng ảnh và xóa kỷ niệm ngay.',
+      ownerActiveNote: 'Đang bật chế độ Chủ nhà trên trình duyệt này. Bạn có thể sửa hồ sơ, thêm thẻ game, xuất backup hoặc khóa lại.',
       lockBtn: 'Khóa lại',
-      pickShotLabel: 'Chọn ảnh chụp màn hình game',
+      pickShotLabel: 'Kéo thả, dán (Ctrl+V) hoặc bấm chọn ảnh game',
       pickShotHint: 'AI tự nhận diện game & nén gọn chuẩn WebP sắc nét',
       ageUnit: 'tuổi',
       emptyPublic: 'Chưa có ảnh kỷ niệm nào trong mục game này.',
-      emptyOwner: 'Tải lên tấm ảnh đầu tiên — AI sẽ tự nhận diện tên game cho bạn.',
+      emptyOwner: 'Tải lên hoặc dán (Ctrl+V) tấm ảnh đầu tiên — AI sẽ tự nhận diện tên game cho bạn.',
       detecting: 'AI đang nhận diện game...',
       detectedPrefix: 'Đã nhận diện:',
       copiedDiscord: 'Đã sao chép Discord:',
@@ -148,6 +236,9 @@
     syncKey: '',
     isOwner: false,
     activeGameFilter: '__all__',
+    selectedThemeDraft: 'lavender',
+    selectedGameColor: '#5cc8ff',
+    selectedProjColor: '#a48dff',
     profile: {
       displayName: 'gkiet',
       schoolEn: '',
@@ -169,13 +260,28 @@
       aovTags: [],
       aovFooter: '',
       aovIgn: '',
+      themeAccent: 'lavender',
+      customAvatar: false,
+      avatarVersion: 0,
+      customGames: [],
+      customProjects: [],
       avatarUrl: 'https://a.ppy.sh/30514999',
     },
     memories: [],
+    totalMemories: 0,
+    hasMoreMemories: false,
+    gameCounts: {},
     osu: null,
+    release: null,
+    nowPlaying: null,
     pendingImageDataUrl: '',
     editingMemoryId: '',
+    activeLightboxList: [],
+    activeLightboxIndex: -1,
     activeLightboxItem: null,
+    previewAudio: null,
+    previewPlayBtn: null,
+    previewUrl: '',
   };
 
   const $ = (id) => document.getElementById(id);
@@ -204,6 +310,17 @@
     return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
   }
 
+  function memImgSrc(item) {
+    return (item && (item.imageUrl || item.imageData)) || '';
+  }
+
+  function applyThemeAccent(theme) {
+    const valid = ['lavender', 'sakura', 'amber', 'ice', 'mono'];
+    const name = valid.includes(theme) ? theme : 'lavender';
+    if (name === 'lavender') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', name);
+  }
+
   function applyLanguage() {
     document.documentElement.lang = State.lang;
     const btn = $('btn-lang-toggle');
@@ -214,6 +331,7 @@
       else el.textContent = t(key);
     });
     renderProfile();
+    renderRelease();
     renderGameTabs();
     renderMemories();
   }
@@ -233,6 +351,69 @@
     renderMemories();
   }
 
+  function renderNowPlaying() {
+    const pill = $('now-playing-pill');
+    if (!pill) return;
+    const np = State.nowPlaying;
+    if (np && np.isPlaying && np.track) {
+      $('np-track').textContent = np.track;
+      $('np-artist').textContent = np.artist ? `· ${np.artist}` : '';
+      pill.hidden = false;
+    } else {
+      pill.hidden = true;
+    }
+  }
+
+  function renderRelease() {
+    const rel = State.release;
+    if (!rel) return;
+    const meta = $('velodesk-release-meta');
+    if (meta) {
+      const dlText = Number(rel.downloads) > 0
+        ? ` · ${fmtNum(rel.downloads)} ${State.lang === 'vi' ? 'lượt tải' : 'downloads'}`
+        : '';
+      meta.textContent = `${rel.tagName || 'v3.5.0'} · Windows x64 (${rel.exeSizeMb || 4.5} MB)${dlText}`;
+    }
+    const dlLink = $('velodesk-download-link');
+    if (dlLink && rel.downloadUrl) {
+      dlLink.href = rel.downloadUrl;
+    }
+  }
+
+  function renderVeloDeskPreview(tabKey) {
+    const cfg = VELODESK_PREVIEWS[tabKey] || VELODESK_PREVIEWS.calendar;
+    const titleEl = $('bg-ui-title');
+    const badgeEl = $('bg-ui-badge');
+    const rowsEl = $('bg-ui-rows');
+    if (titleEl) titleEl.textContent = cfg.title;
+    if (badgeEl) badgeEl.textContent = cfg.badge;
+    if (rowsEl) {
+      rowsEl.textContent = '';
+      for (const r of cfg.rows) {
+        const row = document.createElement('div');
+        row.className = 'bg-ui-row';
+        const dot = document.createElement('i');
+        if (r.on) dot.className = 'on';
+        const strong = document.createElement('strong');
+        strong.textContent = r.name;
+        const em = document.createElement('em');
+        em.textContent = r.meta;
+        row.append(dot, strong, em);
+        rowsEl.appendChild(row);
+      }
+    }
+    document.querySelectorAll('#velodesk-preview-tabs .r2-ptab').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.ptab === tabKey);
+    });
+  }
+
+  function getCountForGame(gameName) {
+    if (State.gameCounts && typeof State.gameCounts[gameName] === 'number') {
+      return State.gameCounts[gameName];
+    }
+    return State.memories.filter((m) => String(m.game || '').trim() === gameName).length;
+  }
+
   function renderAovPills() {
     const list = $('aov-pills');
     if (!list) return;
@@ -243,7 +424,7 @@
       li.textContent = tag;
       list.appendChild(li);
     }
-    const aovCount = State.memories.filter((m) => String(m.game || '').trim() === 'Liên Quân Mobile').length;
+    const aovCount = getCountForGame('Liên Quân Mobile');
     const countLi = document.createElement('li');
     countLi.id = 'aov-mem-count-pill';
     countLi.textContent = State.lang === 'vi' ? `${aovCount} ảnh` : `${aovCount} screenshots`;
@@ -263,9 +444,246 @@
     }
   }
 
+  function makeSettingsGearSvg() {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '22');
+    svg.setAttribute('height', '22');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.85');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(svgNS, 'path');
+    path.setAttribute('d', 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3Z');
+    const circle = document.createElementNS(svgNS, 'circle');
+    circle.setAttribute('cx', '12');
+    circle.setAttribute('cy', '12');
+    circle.setAttribute('r', '3');
+    svg.append(path, circle);
+    return svg;
+  }
+
+  function renderCustomGameCards() {
+    const grid = $('games-tiles-grid');
+    if (!grid) return;
+    grid.querySelectorAll('article[data-custom-game-card="1"]').forEach((el) => el.remove());
+    const list = Array.isArray(State.profile.customGames) ? State.profile.customGames : [];
+    for (const game of list) {
+      const tile = document.createElement('article');
+      tile.className = 'r2-tile r2-tile-custom';
+      tile.dataset.customGameCard = '1';
+      tile.style.setProperty('--tile', game.color || '#5cc8ff');
+
+      const top = document.createElement('div');
+      top.className = 'r2-tile-top';
+      const kicker = document.createElement('span');
+      kicker.className = 'r2-tile-kind';
+      kicker.textContent = game.kicker || '';
+      const setBtn = document.createElement('button');
+      setBtn.type = 'button';
+      setBtn.className = 'r2-tile-logo is-custom is-btn';
+      setBtn.setAttribute('aria-label', `Customize ${game.title}`);
+      setBtn.setAttribute('title', `Customize ${game.title}`);
+      setBtn.appendChild(makeSettingsGearSvg());
+      setBtn.addEventListener('click', () => openCustomGameModal(game));
+      top.append(kicker, setBtn);
+
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'r2-tile-title-wrap';
+      const h3 = document.createElement('h3');
+      h3.className = 'r2-tile-name';
+      h3.textContent = game.title;
+      const hot = document.createElement('span');
+      hot.className = 'r2-tile-name is-hot';
+      hot.setAttribute('aria-hidden', 'true');
+      hot.textContent = game.title;
+      titleWrap.append(h3, hot);
+
+      tile.append(top, titleWrap);
+
+      if (game.bio) {
+        const bio = document.createElement('p');
+        bio.className = 'r2-tile-desc is-preline';
+        bio.textContent = game.bio;
+        tile.appendChild(bio);
+      }
+
+      const pills = document.createElement('ul');
+      pills.className = 'r2-pills';
+      const tags = Array.isArray(game.tags) ? game.tags : [];
+      for (const tg of tags) {
+        const li = document.createElement('li');
+        li.textContent = tg;
+        pills.appendChild(li);
+      }
+      const gCount = getCountForGame(game.title);
+      if (gCount > 0 || !tags.length) {
+        const cLi = document.createElement('li');
+        cLi.textContent = State.lang === 'vi' ? `${gCount} ảnh` : `${gCount} screenshots`;
+        pills.appendChild(cLi);
+      }
+      tile.appendChild(pills);
+
+      const foot = document.createElement('div');
+      foot.className = 'r2-tile-foot';
+      const meta = document.createElement('div');
+      meta.className = 'r2-tile-meta';
+      if (game.footer) {
+        const ft = document.createElement('span');
+        ft.className = 'r2-tile-trial';
+        ft.textContent = game.footer;
+        meta.appendChild(ft);
+      }
+      const btns = document.createElement('div');
+      btns.className = 'r2-tile-btns';
+      if (game.linkUrl) {
+        const lnk = document.createElement('a');
+        lnk.className = 'r2-btn r2-btn-sm r2-btn-ghost';
+        lnk.href = game.linkUrl;
+        lnk.target = '_blank';
+        lnk.rel = 'noopener noreferrer';
+        lnk.textContent = game.linkLabel || 'Profile ↗';
+        btns.appendChild(lnk);
+      }
+      const galBtn = document.createElement('button');
+      galBtn.type = 'button';
+      galBtn.className = 'r2-btn r2-btn-sm r2-btn-ghost';
+      galBtn.textContent = t('viewGalleryBtn');
+      galBtn.addEventListener('click', () => {
+        if (!getCountForGame(game.title) && State.isOwner) {
+          openMemoryModal(null, game.title);
+          return;
+        }
+        State.activeGameFilter = game.title;
+        renderGameTabs();
+        renderMemories();
+        const target = $('memories-panel');
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      btns.appendChild(galBtn);
+      foot.append(meta, btns);
+      tile.appendChild(foot);
+
+      grid.appendChild(tile);
+    }
+    bindTileSpotlights();
+  }
+
+  function renderCustomProjects() {
+    const wrap = $('custom-projects-wrap');
+    const grid = $('custom-projects-grid');
+    const emptyBar = $('add-project-empty-bar');
+    if (!wrap || !grid) return;
+    const list = Array.isArray(State.profile.customProjects) ? State.profile.customProjects : [];
+    grid.textContent = '';
+
+    if (!list.length) {
+      wrap.hidden = true;
+      if (emptyBar) emptyBar.hidden = !State.isOwner;
+      return;
+    }
+
+    wrap.hidden = false;
+    if (emptyBar) emptyBar.hidden = true;
+
+    for (const proj of list) {
+      const tile = document.createElement('article');
+      tile.className = 'r2-tile r2-tile-custom';
+      tile.style.setProperty('--tile', proj.color || '#a48dff');
+
+      const top = document.createElement('div');
+      top.className = 'r2-tile-top';
+      const kind = document.createElement('span');
+      kind.className = 'r2-tile-kind';
+      kind.textContent = proj.kind || '';
+      const setBtn = document.createElement('button');
+      setBtn.type = 'button';
+      setBtn.className = 'r2-tile-logo is-custom is-btn';
+      setBtn.setAttribute('aria-label', `Edit ${proj.title}`);
+      setBtn.setAttribute('title', `Edit ${proj.title}`);
+      setBtn.appendChild(makeSettingsGearSvg());
+      setBtn.addEventListener('click', () => openProjectModal(proj));
+      top.append(kind, setBtn);
+
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'r2-tile-title-wrap';
+      const h3 = document.createElement('h3');
+      h3.className = 'r2-tile-name';
+      h3.textContent = proj.title;
+      const hot = document.createElement('span');
+      hot.className = 'r2-tile-name is-hot';
+      hot.setAttribute('aria-hidden', 'true');
+      hot.textContent = proj.title;
+      titleWrap.append(h3, hot);
+
+      tile.append(top, titleWrap);
+
+      if (proj.desc) {
+        const desc = document.createElement('p');
+        desc.className = 'r2-tile-desc is-preline';
+        desc.textContent = proj.desc;
+        tile.appendChild(desc);
+      }
+
+      if (Array.isArray(proj.tags) && proj.tags.length) {
+        const pills = document.createElement('ul');
+        pills.className = 'r2-pills';
+        for (const tg of proj.tags) {
+          const li = document.createElement('li');
+          li.textContent = tg;
+          pills.appendChild(li);
+        }
+        tile.appendChild(pills);
+      }
+
+      const foot = document.createElement('div');
+      foot.className = 'r2-tile-foot';
+      const meta = document.createElement('div');
+      meta.className = 'r2-tile-meta';
+      if (proj.meta) {
+        const sp = document.createElement('span');
+        sp.className = 'r2-tile-trial';
+        sp.textContent = proj.meta;
+        meta.appendChild(sp);
+      }
+      const btns = document.createElement('div');
+      btns.className = 'r2-tile-btns';
+      if (proj.linkUrl) {
+        const a = document.createElement('a');
+        a.className = 'r2-btn r2-btn-sm r2-btn-primary';
+        a.href = proj.linkUrl;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = proj.linkLabel || 'Open ↗';
+        btns.appendChild(a);
+      }
+      if (proj.repoUrl) {
+        const r = document.createElement('a');
+        r.className = 'r2-btn r2-btn-sm r2-btn-ghost';
+        r.href = proj.repoUrl;
+        r.target = '_blank';
+        r.rel = 'noopener noreferrer';
+        r.textContent = 'GitHub';
+        btns.appendChild(r);
+      }
+      foot.append(meta, btns);
+      tile.appendChild(foot);
+      grid.appendChild(tile);
+    }
+    bindTileSpotlights();
+  }
+
   function renderProfile() {
     const p = State.profile;
+    applyThemeAccent(p.themeAccent || 'lavender');
+
     $('profile-name').textContent = p.displayName || 'gkiet';
+    const wm = $('bg-watermark');
+    if (wm) wm.textContent = String(p.displayName || 'GKIET').toUpperCase().slice(0, 12);
+
     const schoolText = State.lang === 'vi'
       ? (p.schoolVi || p.schoolEn || '')
       : (p.schoolEn || p.schoolVi || '');
@@ -293,7 +711,6 @@
       if (ageHint) ageHint.hidden = !State.isOwner;
     }
 
-    // Discord (URL or copyable handle)
     const dc = $('link-discord');
     const dcLbl = $('discord-label');
     const dcHint = $('btn-discord-hint');
@@ -312,7 +729,6 @@
       if (dcHint) dcHint.hidden = !State.isOwner;
     }
 
-    // Telegram
     const tg = $('link-telegram');
     const fTg = $('footer-telegram');
     const tgHint = $('btn-telegram-hint');
@@ -327,7 +743,6 @@
       if (tgHint) tgHint.hidden = !State.isOwner;
     }
 
-    // GitHub & osu!
     const gh = $('link-github');
     const fGh = $('footer-github');
     if (p.githubUrl) {
@@ -345,7 +760,6 @@
     const fOsu = $('footer-osu');
     if (fOsu) fOsu.href = osuUrl;
 
-    // About me section freeform intro
     const aboutSub = $('games-sub');
     const aboutHint = $('btn-about-hint');
     const aboutEdit = $('btn-edit-about');
@@ -359,7 +773,6 @@
       if (aboutEdit) aboutEdit.hidden = true;
     }
 
-    // osu! customizable card fields (keep kicker unhidden so button stays top-right)
     const osuBtn = $('btn-osu-settings');
     if (osuBtn) {
       osuBtn.setAttribute('aria-label', t('osuSettingsTip'));
@@ -378,7 +791,6 @@
     }
     renderOsuCustomTags();
 
-    // Liên Quân customizable card fields (keep kicker unhidden so button stays top-right)
     const aovBtn = $('btn-aov-settings');
     if (aovBtn) {
       aovBtn.setAttribute('aria-label', t('aovSettingsTip'));
@@ -408,11 +820,131 @@
       aovFooter.hidden = !p.aovFooter;
     }
     renderAovPills();
+    renderCustomGameCards();
+    renderCustomProjects();
+  }
+
+  function renderOsuSparkline(o) {
+    const wrap = $('osu-sparkline-wrap');
+    const svg = $('osu-sparkline-svg');
+    const deltaEl = $('osu-delta-pill');
+    if (!wrap || !svg) return;
+    const ranks = Array.isArray(o?.rankHistory) ? o.rankHistory.filter((n) => Number(n) > 0) : [];
+    if (ranks.length < 2) {
+      wrap.hidden = true;
+      return;
+    }
+    wrap.hidden = false;
+    const minR = Math.min(...ranks);
+    const maxR = Math.max(...ranks);
+    const span = Math.max(1, maxR - minR);
+    const w = 240;
+    const h = 40;
+    const padY = 5;
+    // Lower rank number = HIGHER on chart!
+    const pts = ranks.map((r, i) => {
+      const x = (i / (ranks.length - 1)) * w;
+      const norm = (r - minR) / span; // 0 = best rank (top), 1 = worst rank (bottom)
+      const y = padY + norm * (h - padY * 2);
+      return [Number(x.toFixed(1)), Number(y.toFixed(1))];
+    });
+
+    const svgNS = 'http://www.w3.org/2000/svg';
+    svg.textContent = '';
+    const defs = document.createElementNS(svgNS, 'defs');
+    const grad = document.createElementNS(svgNS, 'linearGradient');
+    grad.setAttribute('id', 'osuSparkGrad');
+    grad.setAttribute('x1', '0'); grad.setAttribute('y1', '0');
+    grad.setAttribute('x2', '0'); grad.setAttribute('y2', '1');
+    const s1 = document.createElementNS(svgNS, 'stop');
+    s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#ff66ab'); s1.setAttribute('stop-opacity', '0.32');
+    const s2 = document.createElementNS(svgNS, 'stop');
+    s2.setAttribute('offset', '100%'); s2.setAttribute('stop-color', '#ff66ab'); s2.setAttribute('stop-opacity', '0');
+    grad.append(s1, s2);
+    defs.appendChild(grad);
+    svg.appendChild(defs);
+
+    const lineD = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p[0]},${p[1]}`).join(' ');
+    const areaD = `${lineD} L${w},${h} L0,${h} Z`;
+
+    const area = document.createElementNS(svgNS, 'path');
+    area.setAttribute('d', areaD);
+    area.setAttribute('fill', 'url(#osuSparkGrad)');
+
+    const path = document.createElementNS(svgNS, 'path');
+    path.setAttribute('d', lineD);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', '#ff66ab');
+    path.setAttribute('stroke-width', '2');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+
+    const lastPt = pts[pts.length - 1];
+    const dot = document.createElementNS(svgNS, 'circle');
+    dot.setAttribute('cx', String(lastPt[0]));
+    dot.setAttribute('cy', String(lastPt[1]));
+    dot.setAttribute('r', '3');
+    dot.setAttribute('fill', '#ff66ab');
+
+    svg.append(area, path, dot);
+
+    if (deltaEl) {
+      const parts = [];
+      const rd = Number(o.rankDelta) || 0;
+      const pd = Number(o.ppDelta) || 0;
+      if (rd !== 0) parts.push(`${rd > 0 ? '▲' : '▼'} ${fmtNum(Math.abs(rd))}`);
+      if (pd !== 0) parts.push(`${pd > 0 ? '+' : ''}${Math.round(pd)}pp`);
+      deltaEl.textContent = parts.join(' · ') || `${ranks.length} pts`;
+      deltaEl.classList.toggle('is-up', rd > 0 || pd > 0);
+      deltaEl.classList.toggle('is-down', rd < 0 && pd <= 0);
+    }
+  }
+
+  function stopAudioPreview() {
+    if (State.previewAudio) {
+      try { State.previewAudio.pause(); } catch {}
+      State.previewAudio = null;
+    }
+    if (State.previewPlayBtn) {
+      State.previewPlayBtn.classList.remove('is-playing');
+      State.previewPlayBtn.textContent = '▶';
+      State.previewPlayBtn = null;
+    }
+    State.previewUrl = '';
+  }
+
+  function toggleAudioPreview(url, btn) {
+    if (!url) return;
+    if (State.previewUrl === url && State.previewAudio) {
+      stopAudioPreview();
+      return;
+    }
+    stopAudioPreview();
+    try {
+      const audio = new Audio(url);
+      audio.volume = 0.45;
+      State.previewAudio = audio;
+      State.previewPlayBtn = btn;
+      State.previewUrl = url;
+      btn.classList.add('is-playing');
+      btn.textContent = '❚❚';
+      audio.addEventListener('ended', stopAudioPreview);
+      audio.addEventListener('error', () => {
+        stopAudioPreview();
+        showToast(State.lang === 'vi' ? 'Không phát được nhạc preview.' : 'Audio preview unavailable.');
+      });
+      audio.play().catch(() => stopAudioPreview());
+    } catch {
+      stopAudioPreview();
+    }
   }
 
   function renderOsu() {
     const o = State.osu;
+    const tile = $('tile-osu');
     if (!o) return;
+    if (tile) tile.classList.remove('is-loading');
+
     $('osu-username').textContent = o.username || 'elainababe';
     if (o.profileUrl) $('osu-profile-link').href = o.profileUrl;
     $('osu-stat-rank').textContent = o.globalRank ? `#${fmtNum(o.globalRank)}` : '—';
@@ -425,6 +957,7 @@
       const prefix = State.lang === 'vi' ? 'Cập nhật' : 'Synced';
       $('osu-updated').textContent = `${prefix} ${fmtDateShort(o.fetchedAt)}`;
     }
+    renderOsuSparkline(o);
 
     const grid = $('osu-top-plays');
     grid.textContent = '';
@@ -467,12 +1000,30 @@
         badges.appendChild(mp);
       }
       top.appendChild(badges);
+
+      const topRight = document.createElement('div');
+      topRight.className = 'play-top-right';
       if (play.stars) {
         const st = document.createElement('span');
         st.className = 'play-stars';
         st.textContent = `${Number(play.stars).toFixed(2)}★`;
-        top.appendChild(st);
+        topRight.appendChild(st);
       }
+      if (play.previewUrl) {
+        const pBtn = document.createElement('button');
+        pBtn.type = 'button';
+        pBtn.className = 'play-preview-btn';
+        pBtn.textContent = '▶';
+        pBtn.title = State.lang === 'vi' ? 'Nghe thử 10 giây' : '10s audio preview';
+        pBtn.setAttribute('aria-label', 'Play beatmap audio preview');
+        pBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          toggleAudioPreview(play.previewUrl, pBtn);
+        });
+        topRight.appendChild(pBtn);
+      }
+      top.appendChild(topRight);
 
       const bottom = document.createElement('div');
       bottom.className = 'play-bottom';
@@ -498,13 +1049,22 @@
 
   function getGameBuckets() {
     const counts = new Map();
-    for (const m of State.memories) {
-      const name = String(m.game || 'Other').trim() || 'Other';
-      counts.set(name, (counts.get(name) || 0) + 1);
+    if (State.gameCounts && typeof State.gameCounts === 'object') {
+      for (const [k, v] of Object.entries(State.gameCounts)) {
+        if (Number(v) > 0) counts.set(k, Number(v));
+      }
+    }
+    if (!counts.size) {
+      for (const m of State.memories) {
+        const name = String(m.game || 'Other').trim() || 'Other';
+        counts.set(name, (counts.get(name) || 0) + 1);
+      }
     }
     const base = ['osu!', 'Liên Quân Mobile'];
-    const extras = [...counts.keys()].filter((k) => !base.includes(k)).sort();
-    return [...base, ...extras].map((name) => ({ name, count: counts.get(name) || 0 }));
+    const customNames = (Array.isArray(State.profile.customGames) ? State.profile.customGames : []).map((g) => g.title);
+    const ordered = [...new Set([...base, ...customNames])];
+    const extras = [...counts.keys()].filter((k) => !ordered.includes(k)).sort();
+    return [...ordered, ...extras].map((name) => ({ name, count: counts.get(name) || 0 }));
   }
 
   function renderGameTabs() {
@@ -532,31 +1092,43 @@
       return btn;
     };
 
-    bar.appendChild(makeTab('__all__', t('allGames'), State.memories.length));
+    const totalAll = Math.max(State.totalMemories || 0, State.memories.length);
+    bar.appendChild(makeTab('__all__', t('allGames'), totalAll));
     for (const b of buckets) {
       const cnt = b.name === 'osu!' && State.osu ? Math.max(b.count, (State.osu.topPlays || []).length) : b.count;
       bar.appendChild(makeTab(b.name, b.name, cnt));
     }
   }
 
+  function getFilteredMemories() {
+    const filter = State.activeGameFilter;
+    return filter === '__all__'
+      ? State.memories
+      : State.memories.filter((m) => String(m.game || '').trim() === filter);
+  }
+
   function renderMemories() {
     const osuPanel = $('osu-panel');
     const memPanel = $('memories-panel');
+    const loadMoreWrap = $('memories-load-more-wrap');
     const filter = State.activeGameFilter;
     if (osuPanel) osuPanel.hidden = !(filter === '__all__' || filter === 'osu!');
 
-    const items = filter === '__all__'
-      ? State.memories
-      : State.memories.filter((m) => String(m.game || '').trim() === filter);
+    const items = getFilteredMemories();
 
     const heading = $('memories-heading');
     if (heading) heading.textContent = filter === '__all__' ? t('memoriesHeading') : filter.toUpperCase();
     const countEl = $('memories-count');
-    if (countEl) countEl.textContent = State.lang === 'vi' ? `${items.length} mục` : `${items.length} items`;
+    const shownCount = filter === '__all__' ? Math.max(items.length, State.totalMemories || 0) : getCountForGame(filter);
+    if (countEl) countEl.textContent = State.lang === 'vi' ? `${shownCount} mục` : `${shownCount} items`;
 
     const grid = $('memories-grid');
     if (!grid) return;
     grid.textContent = '';
+
+    if (loadMoreWrap) {
+      loadMoreWrap.hidden = !(State.hasMoreMemories && filter === '__all__');
+    }
 
     if (!items.length) {
       if (filter === 'osu!' && State.osu && (State.osu.topPlays || []).length) {
@@ -582,7 +1154,7 @@
     }
 
     if (memPanel) memPanel.hidden = false;
-    for (const item of items) {
+    items.forEach((item, idx) => {
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'memory-card';
@@ -590,13 +1162,21 @@
       const cover = document.createElement('div');
       cover.className = 'memory-cover';
       const img = document.createElement('img');
-      img.src = item.imageData;
+      img.src = memImgSrc(item);
       img.alt = item.title || item.game || 'Game memory';
       img.loading = 'lazy';
+      img.decoding = 'async';
       const tag = document.createElement('span');
       tag.className = 'game-tag';
       tag.textContent = item.game || 'Game';
       cover.append(img, tag);
+
+      if (item.pinned) {
+        const pinBadge = document.createElement('span');
+        pinBadge.className = 'memory-pin-badge';
+        pinBadge.textContent = `★ ${t('pinnedTag')}`;
+        cover.appendChild(pinBadge);
+      }
 
       const body = document.createElement('div');
       body.className = 'memory-body';
@@ -619,20 +1199,50 @@
         body.appendChild(cap);
       }
       card.append(cover, body);
-      card.addEventListener('click', () => openLightbox(item));
+      card.addEventListener('click', () => openLightbox(items, idx));
       grid.appendChild(card);
+    });
+  }
+
+  function openModal(id) {
+    const el = $(id);
+    if (!el) return;
+    el.hidden = false;
+    const focusable = el.querySelector('input:not([type="hidden"]), textarea, button.r2-btn-primary');
+    if (focusable) setTimeout(() => { try { focusable.focus(); } catch {} }, 30);
+  }
+
+  function closeModal(id) {
+    const el = $(id);
+    if (el) el.hidden = true;
+    if (id === 'lightbox-modal') {
+      const wrap = $('lb-media-wrap');
+      if (wrap) wrap.classList.remove('is-zoomed');
     }
   }
 
-  function openModal(id) { const el = $(id); if (el) el.hidden = false; }
-  function closeModal(id) { const el = $(id); if (el) el.hidden = true; }
-
-  function openLightbox(item) {
+  function renderActiveLightbox() {
+    const list = State.activeLightboxList;
+    const idx = State.activeLightboxIndex;
+    const item = list[idx];
+    if (!item) return;
     State.activeLightboxItem = item;
+
+    const src = memImgSrc(item);
     $('lb-game').textContent = item.game || 'Game';
     $('lb-title').textContent = item.title || '';
-    $('lb-img').src = item.imageData;
-    $('lb-img').alt = item.title || '';
+    $('lb-counter').textContent = list.length > 1 ? `${idx + 1} / ${list.length}` : '';
+    const img = $('lb-img');
+    img.src = src;
+    img.alt = item.title || '';
+    const wrap = $('lb-media-wrap');
+    if (wrap) wrap.classList.remove('is-zoomed');
+
+    const prevBtn = $('lb-prev-btn');
+    const nextBtn = $('lb-next-btn');
+    if (prevBtn) prevBtn.hidden = list.length <= 1;
+    if (nextBtn) nextBtn.hidden = list.length <= 1;
+
     const bd = $('lb-badge');
     if (item.badge) { bd.textContent = item.badge; bd.hidden = false; } else bd.hidden = true;
     $('lb-date').textContent = fmtDateShort(item.createdAt);
@@ -640,13 +1250,50 @@
     if (item.caption) { cap.textContent = item.caption; cap.hidden = false; } else cap.hidden = true;
     const lnk = $('lb-link');
     if (item.linkUrl) { lnk.href = item.linkUrl; lnk.hidden = false; } else lnk.hidden = true;
+
+    const dl = $('lb-download-btn');
+    if (dl) {
+      dl.href = src;
+      const safeName = String(item.title || 'memory').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 48);
+      dl.setAttribute('download', `${safeName}.webp`);
+    }
+
+    const pinBtn = $('lb-pin-btn');
+    if (pinBtn) {
+      pinBtn.hidden = !State.isOwner;
+      pinBtn.textContent = item.pinned ? t('unpinBtn') : t('pinBtn');
+    }
     $('lb-edit-btn').hidden = !State.isOwner;
     $('lb-delete-btn').hidden = !State.isOwner;
+  }
+
+  function openLightbox(items, idx) {
+    State.activeLightboxList = Array.isArray(items) ? items : [items];
+    State.activeLightboxIndex = Math.max(0, Math.min(idx || 0, State.activeLightboxList.length - 1));
+    renderActiveLightbox();
     openModal('lightbox-modal');
+  }
+
+  function stepLightbox(delta) {
+    const len = State.activeLightboxList.length;
+    if (len <= 1) return;
+    State.activeLightboxIndex = (State.activeLightboxIndex + delta + len) % len;
+    renderActiveLightbox();
+  }
+
+  function setSwatchActive(containerId, attr, val) {
+    const box = $(containerId);
+    if (!box) return;
+    box.querySelectorAll('.swatch-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset[attr] === val);
+    });
   }
 
   function openProfileModal() {
     const p = State.profile;
+    $('pf-avatar-preview').src = p.avatarUrl || `https://a.ppy.sh/${p.osuUserId || '30514999'}`;
+    State.selectedThemeDraft = p.themeAccent || 'lavender';
+    setSwatchActive('pf-theme-swatches', 'theme', State.selectedThemeDraft);
     $('pf-name').value = p.displayName || 'gkiet';
     $('pf-age').value = p.age || '';
     $('pf-school-en').value = p.schoolEn || '';
@@ -703,6 +1350,48 @@
     openModal('osu-modal');
   }
 
+  function openCustomGameModal(game = null) {
+    if (!State.isOwner) {
+      openModal('owner-modal');
+      showToast(t('unlockToEditGame'));
+      return;
+    }
+    $('cg-id').value = game ? (game.id || '') : '';
+    $('cg-title').value = game ? (game.title || '') : '';
+    $('cg-kicker').value = game ? (game.kicker || '') : '';
+    $('cg-bio').value = game ? (game.bio || '') : '';
+    $('cg-tags').value = game && Array.isArray(game.tags) ? game.tags.join(', ') : '';
+    $('cg-link').value = game ? (game.linkUrl || '') : '';
+    $('cg-link-label').value = game ? (game.linkLabel || '') : '';
+    $('cg-footer').value = game ? (game.footer || '') : '';
+    State.selectedGameColor = (game && game.color) || '#5cc8ff';
+    setSwatchActive('cg-color-swatches', 'color', State.selectedGameColor);
+    $('cg-delete-btn').hidden = !game;
+    $('cg-error').hidden = true;
+    openModal('custom-game-modal');
+  }
+
+  function openProjectModal(proj = null) {
+    if (!State.isOwner) {
+      openModal('owner-modal');
+      showToast(t('unlockToEditProj'));
+      return;
+    }
+    $('proj-id').value = proj ? (proj.id || '') : '';
+    $('proj-title').value = proj ? (proj.title || '') : '';
+    $('proj-kind').value = proj ? (proj.kind || '') : '';
+    $('proj-desc').value = proj ? (proj.desc || '') : '';
+    $('proj-tags').value = proj && Array.isArray(proj.tags) ? proj.tags.join(', ') : '';
+    $('proj-meta').value = proj ? (proj.meta || '') : '';
+    $('proj-link').value = proj ? (proj.linkUrl || '') : '';
+    $('proj-repo').value = proj ? (proj.repoUrl || '') : '';
+    State.selectedProjColor = (proj && proj.color) || '#a48dff';
+    setSwatchActive('proj-color-swatches', 'color', State.selectedProjColor);
+    $('proj-delete-btn').hidden = !proj;
+    $('proj-error').hidden = true;
+    openModal('project-modal');
+  }
+
   function openMemoryModal(item = null, presetGame = 'Liên Quân Mobile') {
     State.editingMemoryId = item ? item.id : '';
     State.pendingImageDataUrl = '';
@@ -715,12 +1404,14 @@
     $('mem-badge').value = item ? (item.badge || '') : '';
     $('mem-caption').value = item ? (item.caption || '') : '';
     $('mem-link').value = item ? (item.linkUrl || '') : '';
+    $('mem-pinned').checked = Boolean(item && item.pinned);
     $('memory-error').hidden = true;
     $('mem-detect-status').hidden = true;
     const prev = $('mem-preview-img');
     const copy = $('mem-upload-copy');
-    if (item && item.imageData) {
-      prev.src = item.imageData;
+    const src = memImgSrc(item);
+    if (src) {
+      prev.src = src;
       prev.hidden = false;
       copy.hidden = true;
     } else {
@@ -731,7 +1422,7 @@
     openModal('memory-modal');
   }
 
-  function compressScreenshot(file) {
+  function compressImage(file, maxSide = 1600, maxDataLen = 1250000, squareCrop = false) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error('Could not read file.'));
@@ -739,27 +1430,74 @@
         const img = new Image();
         img.onerror = () => reject(new Error('Unsupported image format.'));
         img.onload = () => {
-          const maxSide = 1600;
-          let w = img.naturalWidth || img.width;
-          let h = img.naturalHeight || img.height;
-          if (Math.max(w, h) > maxSide) {
-            const r = maxSide / Math.max(w, h);
-            w = Math.round(w * r);
-            h = Math.round(h * r);
-          }
+          const nw = img.naturalWidth || img.width;
+          const nh = img.naturalHeight || img.height;
           const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          const ctx = canvas.getContext('2d');
+          if (squareCrop) {
+            const side = Math.min(nw, nh);
+            const sx = Math.round((nw - side) / 2);
+            const sy = Math.round((nh - side) / 2);
+            canvas.width = maxSide;
+            canvas.height = maxSide;
+            ctx.drawImage(img, sx, sy, side, side, 0, 0, maxSide, maxSide);
+          } else {
+            let w = nw;
+            let h = nh;
+            if (Math.max(w, h) > maxSide) {
+              const r = maxSide / Math.max(w, h);
+              w = Math.round(w * r);
+              h = Math.round(h * r);
+            }
+            canvas.width = w;
+            canvas.height = h;
+            ctx.drawImage(img, 0, 0, w, h);
+          }
           let out = canvas.toDataURL('image/webp', 0.85);
           if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', 0.85);
-          if (out.length > 1250000) out = canvas.toDataURL('image/jpeg', 0.72);
+          if (out.length > maxDataLen) out = canvas.toDataURL('image/jpeg', 0.72);
           resolve(out);
         };
         img.src = reader.result;
       };
       reader.readAsDataURL(file);
     });
+  }
+
+  async function processSelectedMemoryFile(file) {
+    if (!file || !String(file.type || '').startsWith('image/')) return;
+    const errEl = $('memory-error');
+    errEl.hidden = true;
+    try {
+      const dataUrl = await compressImage(file, 1600, 1250000, false);
+      State.pendingImageDataUrl = dataUrl;
+      $('mem-preview-img').src = dataUrl;
+      $('mem-preview-img').hidden = false;
+      $('mem-upload-copy').hidden = true;
+
+      const st = $('mem-detect-status');
+      st.textContent = t('detecting');
+      st.hidden = false;
+      try {
+        const det = await apiJson('/api/public/detect-game', {
+          method: 'POST',
+          body: { imageDataUrl: dataUrl },
+        });
+        if (det.game) {
+          $('mem-game').value = det.game;
+          st.textContent = `${t('detectedPrefix')} ${det.game}`;
+        } else {
+          st.hidden = true;
+        }
+        if (!$('mem-title').value.trim() && det.suggestedTitle) $('mem-title').value = det.suggestedTitle;
+        if (!$('mem-badge').value.trim() && det.suggestedBadge) $('mem-badge').value = det.suggestedBadge;
+      } catch {
+        st.hidden = true;
+      }
+    } catch (err) {
+      errEl.textContent = err.message || 'Could not load screenshot.';
+      errEl.hidden = false;
+    }
   }
 
   async function apiJson(path, options = {}, keyOverride = '') {
@@ -780,11 +1518,13 @@
 
   async function verifyOwnerKey(key, silent = false) {
     try {
-      const res = await fetch('/api/state?persona=sora', {
+      const res = await fetch('/api/public/auth/verify', {
+        method: 'POST',
         cache: 'no-store',
         headers: { authorization: `Bearer ${key}` },
       });
-      if (!res.ok) throw new Error(res.status === 401 ? 'Sync Key is invalid.' : `HTTP ${res.status}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || (res.status === 401 ? 'Sync Key is invalid.' : `HTTP ${res.status}`));
       State.syncKey = key;
       State.isOwner = true;
       localStorage.setItem(KEY_STORAGE, key);
@@ -796,12 +1536,48 @@
     }
   }
 
-  async function loadPortfolio() {
+  function hydrateFromBootData() {
+    const tag = $('boot-data');
+    if (!tag || !tag.textContent) return false;
     try {
-      const data = await apiJson('/api/public/portfolio');
-      if (data.profile) State.profile = { ...State.profile, ...data.profile };
-      if (Array.isArray(data.memories)) State.memories = data.memories;
+      const boot = JSON.parse(tag.textContent);
+      if (boot.profile) State.profile = { ...State.profile, ...boot.profile };
+      if (Array.isArray(boot.memories)) State.memories = boot.memories;
+      if (typeof boot.totalMemories === 'number') State.totalMemories = boot.totalMemories;
+      if (typeof boot.hasMoreMemories === 'boolean') State.hasMoreMemories = boot.hasMoreMemories;
+      if (boot.gameCounts && typeof boot.gameCounts === 'object') State.gameCounts = boot.gameCounts;
+      if (boot.osu) State.osu = boot.osu;
+      if (boot.release) State.release = boot.release;
+      if (boot.nowPlaying) State.nowPlaying = boot.nowPlaying;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function loadPortfolio(append = false) {
+    try {
+      const offset = append ? State.memories.length : 0;
+      const data = await apiJson(`/api/public/portfolio?limit=${PAGE_SIZE}&offset=${offset}`);
+      if (!append && data.profile) State.profile = { ...State.profile, ...data.profile };
+      if (Array.isArray(data.memories)) {
+        if (append) {
+          const seen = new Set(State.memories.map((m) => m.id));
+          for (const item of data.memories) {
+            if (!seen.has(item.id)) State.memories.push(item);
+          }
+        } else {
+          State.memories = data.memories;
+        }
+      }
+      if (typeof data.totalMemories === 'number') State.totalMemories = data.totalMemories;
+      State.hasMoreMemories = Boolean(data.hasMoreMemories);
+      if (data.gameCounts && typeof data.gameCounts === 'object') State.gameCounts = data.gameCounts;
+      if (!append && data.release) State.release = data.release;
+      if (!append) State.nowPlaying = data.nowPlaying || null;
       renderProfile();
+      renderNowPlaying();
+      renderRelease();
       renderGameTabs();
       renderMemories();
     } catch (_e) {}
@@ -815,10 +1591,27 @@
         renderOsu();
         renderGameTabs();
       }
-    } catch (_e) {}
+    } catch (_e) {
+      const tile = $('tile-osu');
+      if (tile) tile.classList.remove('is-loading');
+    }
   }
 
-  /* Ambient osu!-inspired geometric canvas (circles, triangles, diamonds, crosses) */
+  function bindTileSpotlights() {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || window.matchMedia('(hover: none)').matches) {
+      return;
+    }
+    document.querySelectorAll('.r2-tile').forEach((tile) => {
+      if (tile.dataset.spotBound === '1') return;
+      tile.dataset.spotBound = '1';
+      tile.addEventListener('pointermove', (e) => {
+        const rect = tile.getBoundingClientRect();
+        tile.style.setProperty('--spot-x', `${(e.clientX - rect.left).toFixed(1)}px`);
+        tile.style.setProperty('--spot-y', `${(e.clientY - rect.top).toFixed(1)}px`);
+      }, { passive: true });
+    });
+  }
+
   function startBackdropShapes() {
     const canvas = $('bg-shapes');
     if (!canvas || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -964,6 +1757,20 @@
       applyLanguage();
     });
 
+    $('btn-share-site').addEventListener('click', async () => {
+      const url = window.location.origin + '/';
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: document.title, url });
+          return;
+        }
+        await navigator.clipboard.writeText(url);
+        showToast(t('shareCopied'));
+      } catch {
+        showToast(url);
+      }
+    });
+
     $('link-discord').addEventListener('click', async (e) => {
       const el = $('link-discord');
       if (el.dataset.mode === 'copy' && el.dataset.val) {
@@ -977,8 +1784,12 @@
       }
     });
 
+    document.querySelectorAll('#velodesk-preview-tabs .r2-ptab').forEach((btn) => {
+      btn.addEventListener('click', () => renderVeloDeskPreview(btn.dataset.ptab || 'calendar'));
+    });
+
     $('btn-filter-aov').addEventListener('click', () => {
-      const aovCount = State.memories.filter((m) => String(m.game || '').trim() === 'Liên Quân Mobile').length;
+      const aovCount = getCountForGame('Liên Quân Mobile');
       if (!aovCount && State.isOwner) {
         openMemoryModal(null, 'Liên Quân Mobile');
         return;
@@ -993,6 +1804,24 @@
     $('btn-owner-toggle').addEventListener('click', () => openModal('owner-modal'));
     $('owner-open-profile-btn').addEventListener('click', () => { closeModal('owner-modal'); openProfileModal(); });
     $('owner-open-memory-btn').addEventListener('click', () => { closeModal('owner-modal'); openMemoryModal(); });
+    $('owner-export-btn').addEventListener('click', async () => {
+      try {
+        const data = await apiJson('/api/public/backup');
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `gkiet-portfolio-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast(State.lang === 'vi' ? 'Đã xuất file backup JSON.' : 'Backup JSON exported.');
+      } catch (err) {
+        showToast(err.message || 'Export failed.');
+      }
+    });
+
     $('btn-edit-profile').addEventListener('click', openProfileModal);
     $('btn-age-hint').addEventListener('click', openProfileModal);
     $('btn-discord-hint').addEventListener('click', openProfileModal);
@@ -1003,7 +1832,72 @@
     $('btn-aov-bio-hint').addEventListener('click', openAovModal);
     $('btn-osu-settings').addEventListener('click', openOsuModal);
     $('btn-osu-bio-hint').addEventListener('click', openOsuModal);
+    $('btn-add-game-card').addEventListener('click', () => openCustomGameModal(null));
+    $('btn-add-project').addEventListener('click', () => openProjectModal(null));
+    $('btn-add-project-inline').addEventListener('click', () => openProjectModal(null));
     $('btn-add-memory').addEventListener('click', () => openMemoryModal(null, State.activeGameFilter !== '__all__' ? State.activeGameFilter : 'Liên Quân Mobile'));
+    $('btn-load-more-memories').addEventListener('click', async () => {
+      const btn = $('btn-load-more-memories');
+      btn.disabled = true;
+      await loadPortfolio(true);
+      btn.disabled = false;
+    });
+
+    // Swatch selectors
+    document.querySelectorAll('#pf-theme-swatches .swatch-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        State.selectedThemeDraft = btn.dataset.theme || 'lavender';
+        setSwatchActive('pf-theme-swatches', 'theme', State.selectedThemeDraft);
+        applyThemeAccent(State.selectedThemeDraft);
+      });
+    });
+    document.querySelectorAll('#cg-color-swatches .swatch-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        State.selectedGameColor = btn.dataset.color || '#5cc8ff';
+        setSwatchActive('cg-color-swatches', 'color', State.selectedGameColor);
+      });
+    });
+    document.querySelectorAll('#proj-color-swatches .swatch-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        State.selectedProjColor = btn.dataset.color || '#a48dff';
+        setSwatchActive('proj-color-swatches', 'color', State.selectedProjColor);
+      });
+    });
+
+    // Custom avatar upload / reset
+    $('pf-avatar-input').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      const errEl = $('profile-error');
+      errEl.hidden = true;
+      try {
+        const dataUrl = await compressImage(file, 320, 320000, true);
+        const res = await apiJson('/api/public/avatar', { method: 'POST', body: { imageDataUrl: dataUrl } });
+        if (res.profile) State.profile = res.profile;
+        $('pf-avatar-preview').src = State.profile.avatarUrl;
+        renderProfile();
+        showToast(State.lang === 'vi' ? 'Đã cập nhật avatar riêng.' : 'Custom avatar updated.');
+      } catch (err) {
+        errEl.textContent = err.message || 'Could not upload avatar.';
+        errEl.hidden = false;
+      }
+    });
+
+    $('pf-avatar-reset').addEventListener('click', async () => {
+      const errEl = $('profile-error');
+      errEl.hidden = true;
+      try {
+        const res = await apiJson('/api/public/avatar', { method: 'POST', body: { clear: true } });
+        if (res.profile) State.profile = res.profile;
+        $('pf-avatar-preview').src = State.profile.avatarUrl;
+        renderProfile();
+        showToast(State.lang === 'vi' ? 'Đã chuyển về avatar osu!.' : 'Switched back to osu! avatar.');
+      } catch (err) {
+        errEl.textContent = err.message || 'Could not reset avatar.';
+        errEl.hidden = false;
+      }
+    });
 
     $('owner-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1038,6 +1932,7 @@
       errEl.hidden = true;
       $('profile-save-btn').disabled = true;
       try {
+        const prevOsuId = State.profile.osuUserId;
         const res = await apiJson('/api/public/profile', {
           method: 'POST',
           body: {
@@ -1051,13 +1946,14 @@
             osuUserId: $('pf-osu').value.trim(),
             bioEn: $('pf-bio-en').value.trim(),
             bioVi: $('pf-bio-vi').value.trim(),
+            themeAccent: State.selectedThemeDraft,
           },
         });
         if (res.profile) State.profile = res.profile;
         renderProfile();
         closeModal('profile-modal');
         showToast(State.lang === 'vi' ? 'Đã lưu giới thiệu.' : 'Intro saved.');
-        loadOsu(true);
+        if (State.profile.osuUserId !== prevOsuId) loadOsu(true);
       } catch (err) {
         errEl.textContent = err.message || 'Could not save profile.';
         errEl.hidden = false;
@@ -1145,39 +2041,151 @@
       }
     });
 
+    // Custom Game Card CRUD
+    $('cg-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = $('cg-error');
+      errEl.hidden = true;
+      $('cg-save-btn').disabled = true;
+      try {
+        const id = $('cg-id').value.trim() || `game_${Date.now()}`;
+        const entry = {
+          id,
+          title: $('cg-title').value.trim(),
+          kicker: $('cg-kicker').value.trim(),
+          bio: $('cg-bio').value.trim(),
+          tags: $('cg-tags').value,
+          color: State.selectedGameColor,
+          linkUrl: $('cg-link').value.trim(),
+          linkLabel: $('cg-link-label').value.trim(),
+          footer: $('cg-footer').value.trim(),
+        };
+        const cur = Array.isArray(State.profile.customGames) ? [...State.profile.customGames] : [];
+        const idx = cur.findIndex((g) => g.id === id);
+        if (idx >= 0) cur[idx] = entry;
+        else cur.push(entry);
+        const res = await apiJson('/api/public/profile', { method: 'POST', body: { customGames: cur } });
+        if (res.profile) State.profile = res.profile;
+        renderProfile();
+        renderGameTabs();
+        closeModal('custom-game-modal');
+        showToast(State.lang === 'vi' ? 'Đã lưu thẻ game.' : 'Game card saved.');
+      } catch (err) {
+        errEl.textContent = err.message || 'Could not save game card.';
+        errEl.hidden = false;
+      } finally {
+        $('cg-save-btn').disabled = false;
+      }
+    });
+
+    $('cg-delete-btn').addEventListener('click', async () => {
+      const id = $('cg-id').value.trim();
+      if (!id) return;
+      try {
+        const next = (State.profile.customGames || []).filter((g) => g.id !== id);
+        const res = await apiJson('/api/public/profile', { method: 'POST', body: { customGames: next } });
+        if (res.profile) State.profile = res.profile;
+        renderProfile();
+        renderGameTabs();
+        closeModal('custom-game-modal');
+        showToast(State.lang === 'vi' ? 'Đã xóa thẻ game.' : 'Game card deleted.');
+      } catch (err) {
+        showToast(err.message || 'Delete failed.');
+      }
+    });
+
+    // Custom Project CRUD
+    $('proj-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = $('proj-error');
+      errEl.hidden = true;
+      $('proj-save-btn').disabled = true;
+      try {
+        const id = $('proj-id').value.trim() || `proj_${Date.now()}`;
+        const entry = {
+          id,
+          title: $('proj-title').value.trim(),
+          kind: $('proj-kind').value.trim(),
+          desc: $('proj-desc').value.trim(),
+          tags: $('proj-tags').value,
+          meta: $('proj-meta').value.trim(),
+          linkUrl: $('proj-link').value.trim(),
+          repoUrl: $('proj-repo').value.trim(),
+          color: State.selectedProjColor,
+        };
+        const cur = Array.isArray(State.profile.customProjects) ? [...State.profile.customProjects] : [];
+        const idx = cur.findIndex((x) => x.id === id);
+        if (idx >= 0) cur[idx] = entry;
+        else cur.push(entry);
+        const res = await apiJson('/api/public/profile', { method: 'POST', body: { customProjects: cur } });
+        if (res.profile) State.profile = res.profile;
+        renderProfile();
+        closeModal('project-modal');
+        showToast(State.lang === 'vi' ? 'Đã lưu dự án.' : 'Project saved.');
+      } catch (err) {
+        errEl.textContent = err.message || 'Could not save project.';
+        errEl.hidden = false;
+      } finally {
+        $('proj-save-btn').disabled = false;
+      }
+    });
+
+    $('proj-delete-btn').addEventListener('click', async () => {
+      const id = $('proj-id').value.trim();
+      if (!id) return;
+      try {
+        const next = (State.profile.customProjects || []).filter((x) => x.id !== id);
+        const res = await apiJson('/api/public/profile', { method: 'POST', body: { customProjects: next } });
+        if (res.profile) State.profile = res.profile;
+        renderProfile();
+        closeModal('project-modal');
+        showToast(State.lang === 'vi' ? 'Đã xóa dự án.' : 'Project deleted.');
+      } catch (err) {
+        showToast(err.message || 'Delete failed.');
+      }
+    });
+
+    // Memory Upload: File picker + Drag & Drop + Ctrl+V Paste
     $('mem-file-input').addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
       e.target.value = '';
-      if (!file) return;
-      const errEl = $('memory-error');
-      errEl.hidden = true;
-      try {
-        const dataUrl = await compressScreenshot(file);
-        State.pendingImageDataUrl = dataUrl;
-        $('mem-preview-img').src = dataUrl;
-        $('mem-preview-img').hidden = false;
-        $('mem-upload-copy').hidden = true;
+      if (file) await processSelectedMemoryFile(file);
+    });
 
-        const st = $('mem-detect-status');
-        st.textContent = t('detecting');
-        st.hidden = false;
-        try {
-          const det = await apiJson('/api/public/detect-game', {
-            method: 'POST',
-            body: { imageDataUrl: dataUrl },
-          });
-          if (det.game) {
-            $('mem-game').value = det.game;
-            st.textContent = `${t('detectedPrefix')} ${det.game}`;
+    const dropZone = $('mem-upload-zone');
+    if (dropZone) {
+      ['dragenter', 'dragover'].forEach((evt) => {
+        dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dropZone.classList.add('is-dragover');
+        });
+      });
+      ['dragleave', 'drop'].forEach((evt) => {
+        dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dropZone.classList.remove('is-dragover');
+        });
+      });
+      dropZone.addEventListener('drop', async (e) => {
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) await processSelectedMemoryFile(file);
+      });
+    }
+
+    document.addEventListener('paste', async (e) => {
+      const memModal = $('memory-modal');
+      if (!memModal || memModal.hidden) return;
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type && item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            await processSelectedMemoryFile(file);
+            break;
           }
-          if (!$('mem-title').value.trim() && det.suggestedTitle) $('mem-title').value = det.suggestedTitle;
-          if (!$('mem-badge').value.trim() && det.suggestedBadge) $('mem-badge').value = det.suggestedBadge;
-        } catch {
-          st.hidden = true;
         }
-      } catch (err) {
-        errEl.textContent = err.message || 'Could not load screenshot.';
-        errEl.hidden = false;
       }
     });
 
@@ -1190,7 +2198,7 @@
       const errEl = $('memory-error');
       errEl.hidden = true;
       if (!State.editingMemoryId && !State.pendingImageDataUrl) {
-        errEl.textContent = State.lang === 'vi' ? 'Vui lòng chọn 1 tấm ảnh chụp màn hình.' : 'Please choose a screenshot.';
+        errEl.textContent = State.lang === 'vi' ? 'Vui lòng chọn hoặc dán (Ctrl+V) 1 tấm ảnh.' : 'Please choose or paste a screenshot.';
         errEl.hidden = false;
         return;
       }
@@ -1203,10 +2211,14 @@
           badge: $('mem-badge').value.trim(),
           caption: $('mem-caption').value.trim(),
           linkUrl: $('mem-link').value.trim(),
+          pinned: $('mem-pinned').checked,
         };
         if (State.pendingImageDataUrl) body.imageDataUrl = State.pendingImageDataUrl;
         const res = await apiJson('/api/public/memories', { method: 'POST', body });
         if (Array.isArray(res.memories)) State.memories = res.memories;
+        if (typeof res.totalMemories === 'number') State.totalMemories = res.totalMemories;
+        State.hasMoreMemories = Boolean(res.hasMoreMemories);
+        if (res.gameCounts) State.gameCounts = res.gameCounts;
         renderGameTabs();
         renderMemories();
         closeModal('memory-modal');
@@ -1216,6 +2228,56 @@
         errEl.hidden = false;
       } finally {
         $('memory-save-btn').disabled = false;
+      }
+    });
+
+    // Lightbox actions: Prev / Next / Swipe / 1:1 Zoom / Pin / Edit / Delete
+    $('lb-prev-btn').addEventListener('click', () => stepLightbox(-1));
+    $('lb-next-btn').addEventListener('click', () => stepLightbox(1));
+    $('lb-zoom-btn').addEventListener('click', () => {
+      const wrap = $('lb-media-wrap');
+      if (wrap) wrap.classList.toggle('is-zoomed');
+    });
+    $('lb-img').addEventListener('click', () => {
+      const wrap = $('lb-media-wrap');
+      if (wrap) wrap.classList.toggle('is-zoomed');
+    });
+
+    let touchStartX = 0;
+    const lbWrap = $('lb-media-wrap');
+    if (lbWrap) {
+      lbWrap.addEventListener('touchstart', (e) => {
+        if (e.touches && e.touches[0]) touchStartX = e.touches[0].clientX;
+      }, { passive: true });
+      lbWrap.addEventListener('touchend', (e) => {
+        if (!touchStartX || !e.changedTouches || !e.changedTouches[0]) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        touchStartX = 0;
+        if (Math.abs(dx) > 48) stepLightbox(dx > 0 ? -1 : 1);
+      }, { passive: true });
+    }
+
+    $('lb-pin-btn').addEventListener('click', async () => {
+      const item = State.activeLightboxItem;
+      if (!item) return;
+      try {
+        const res = await apiJson('/api/public/memories/pin', {
+          method: 'POST',
+          body: { id: item.id, pinned: !item.pinned },
+        });
+        if (Array.isArray(res.memories)) State.memories = res.memories;
+        if (typeof res.totalMemories === 'number') State.totalMemories = res.totalMemories;
+        if (res.gameCounts) State.gameCounts = res.gameCounts;
+        State.activeLightboxList = getFilteredMemories();
+        const nextIdx = State.activeLightboxList.findIndex((x) => x.id === item.id);
+        if (nextIdx >= 0) State.activeLightboxIndex = nextIdx;
+        renderMemories();
+        renderActiveLightbox();
+        showToast(res.pinned
+          ? (State.lang === 'vi' ? 'Đã ghim lên đầu.' : 'Pinned to top.')
+          : (State.lang === 'vi' ? 'Đã bỏ ghim.' : 'Unpinned.'));
+      } catch (err) {
+        showToast(err.message || 'Pin failed.');
       }
     });
 
@@ -1229,8 +2291,12 @@
       const item = State.activeLightboxItem;
       if (!item) return;
       try {
-        await apiJson('/api/public/memories/delete', { method: 'POST', body: { id: item.id } });
-        State.memories = State.memories.filter((m) => m.id !== item.id);
+        const res = await apiJson('/api/public/memories/delete', { method: 'POST', body: { id: item.id } });
+        if (Array.isArray(res.memories)) State.memories = res.memories;
+        else State.memories = State.memories.filter((m) => m.id !== item.id);
+        if (typeof res.totalMemories === 'number') State.totalMemories = res.totalMemories;
+        State.hasMoreMemories = Boolean(res.hasMoreMemories);
+        if (res.gameCounts) State.gameCounts = res.gameCounts;
         closeModal('lightbox-modal');
         renderGameTabs();
         renderMemories();
@@ -1274,14 +2340,27 @@
       btn.addEventListener('click', () => closeModal(btn.dataset.close));
     });
     document.querySelectorAll('.modal-overlay').forEach((overlay) => {
-      overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.hidden = true; });
+      overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) closeModal(overlay.id);
+      });
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') document.querySelectorAll('.modal-overlay').forEach((el) => { el.hidden = true; });
+      if (e.key === 'Escape') {
+        document.querySelectorAll('.modal-overlay').forEach((el) => {
+          if (!el.hidden) closeModal(el.id);
+        });
+        return;
+      }
+      const lb = $('lightbox-modal');
+      if (lb && !lb.hidden) {
+        if (e.key === 'ArrowLeft') { e.preventDefault(); stepLightbox(-1); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); stepLightbox(1); }
+      }
     });
   }
 
   function boot() {
+    const hydrated = hydrateFromBootData();
     try {
       const savedLang = localStorage.getItem(LANG_STORAGE);
       if (savedLang === 'vi' || savedLang === 'en') State.lang = savedLang;
@@ -1291,11 +2370,22 @@
 
     applyLanguage();
     applyOwnerUi();
+    renderNowPlaying();
+    renderRelease();
+    renderVeloDeskPreview('calendar');
+    if (State.osu) renderOsu();
     bindEvents();
+    bindTileSpotlights();
     startBackdropShapes();
     setupScrollEffects();
-    loadPortfolio();
-    loadOsu(false);
+
+    // If edge-hydrated, still refresh osu! if missing; otherwise load live API
+    if (!hydrated) {
+      loadPortfolio(false);
+    }
+    if (!State.osu) {
+      loadOsu(false);
+    }
   }
 
   document.addEventListener('DOMContentLoaded', boot);

@@ -7,6 +7,9 @@ const TelegramModule = {
   chatIdKey: 'ls_telegram_allowed_chat_id',
   cloudUrlKey: 'ls_telegram_cloud_url',
   cloudConsentKey: 'ls_telegram_cloud_consent',
+  nowPlayingShareKey: 'ls_cloud_share_now_playing',
+  _lastNowPlayingKey: '',
+  _lastNowPlayingSentAt: 0,
   updateIdKey: 'ls_telegram_last_update_id',
   commandQueue: Promise.resolve(),
   pendingNaturalRequest: null,
@@ -138,6 +141,8 @@ const TelegramModule = {
     document.getElementById('telegram-cloud-key').value = '';
     document.getElementById('telegram-cloud-consent').checked =
       localStorage.getItem(this.cloudConsentKey) === '1';
+    const npShareEl = document.getElementById('telegram-now-playing-share');
+    if (npShareEl) npShareEl.checked = localStorage.getItem(this.nowPlayingShareKey) === '1';
     document.getElementById('telegram-cloud-key').placeholder = config.cloudUrl
       ? 'Đã lưu an toàn trên máy — để trống nếu giữ khóa hiện tại'
       : 'Nhập SYNC_SECRET nếu chưa lưu trong Windows Credential Manager';
@@ -146,6 +151,48 @@ const TelegramModule = {
 
   closeSettings() {
     document.getElementById('telegram-modal-overlay').classList.remove('open');
+  },
+
+  setNowPlayingShare(enabled) {
+    try {
+      localStorage.setItem(this.nowPlayingShareKey, enabled ? '1' : '0');
+      this._lastNowPlayingKey = '';
+      this._lastNowPlayingSentAt = 0;
+      const cfg = this.readConfig();
+      if (!cfg.cloudUrl) return;
+      if (!enabled) {
+        this.cloudRequest('/api/public/now-playing', { method: 'POST', body: { isPlaying: false, track: '' } }).catch(() => {});
+      } else if (typeof MusicStage !== 'undefined' && MusicStage && MusicStage.state) {
+        this.publishNowPlaying({
+          track: MusicStage.state.found ? MusicStage.state.track : '',
+          artist: MusicStage.state.found ? MusicStage.state.artist : '',
+          album: MusicStage.state.found ? MusicStage.state.album : '',
+          isPlaying: Boolean(MusicStage.state.found && MusicStage.state.playing),
+        });
+      }
+    } catch (_e) {}
+  },
+
+  publishNowPlaying(media) {
+    try {
+      if (localStorage.getItem(this.nowPlayingShareKey) !== '1') return;
+      const cfg = this.readConfig();
+      if (!cfg.cloudUrl || !media) return;
+      const isPlaying = Boolean(media.isPlaying && media.track);
+      const track = isPlaying ? String(media.track || '').trim() : '';
+      const artist = isPlaying ? String(media.artist || '').trim() : '';
+      const album = isPlaying ? String(media.album || '').trim() : '';
+      const stateKey = `${isPlaying ? 1 : 0}::${track}::${artist}`;
+      const nowMs = Date.now();
+      const unchanged = stateKey === this._lastNowPlayingKey;
+      if (unchanged && (!isPlaying || (nowMs - this._lastNowPlayingSentAt) < 90000)) return;
+      this._lastNowPlayingKey = stateKey;
+      this._lastNowPlayingSentAt = nowMs;
+      this.cloudRequest('/api/public/now-playing', {
+        method: 'POST',
+        body: { track, artist, album, isPlaying, source: 'Spotify' },
+      }).catch(() => {});
+    } catch (_e) {}
   },
 
   async copySavedCloudKey() {

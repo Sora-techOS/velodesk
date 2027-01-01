@@ -958,4 +958,164 @@ test('Public portfolio serves live osu! stats + memories while Owner Sync Key ga
   assert.doesNotMatch(portfolioHtml, /IGN\s*·\s*tuilaKiet\./);
   assert.doesNotMatch(portfolioHtml, /Profiles &amp; Highlights/);
   assert.doesNotMatch(portfolioHtml, /\sonclick=|\sonchange=|\soninput=|\sonsubmit=/i);
+
+  // 6. Phase 1-4 full verification: Binary image cache + ETag 304, Pinning & Pagination,
+  //    osu! SWR + Sparkline, HEAD 200, Edge Boot Hydration, Auth Verify + 429 Rate Limit,
+  //    Custom Avatar, Custom Game/Project cards, Now Playing, and JSON Backup
+  testUtils.resetAuthRateLimitForTests();
+  const mockAssets = {
+    fetch: async (req) => {
+      const p = new URL(req.url).pathname;
+      const diskPath = `cloud/worker/public${p}`;
+      if (!fs.existsSync(diskPath)) return new Response(null, { status: 404 });
+      return new Response(fs.readFileSync(diskPath), { status: 200 });
+    },
+  };
+  const fullEnv = { ...env, ASSETS: mockAssets };
+
+  // 6a. Upload 2 memories -> /api/public/portfolio returns lightweight imageUrl (NO raw imageData Base64!)
+  const m1 = await worker.fetch(new Request('https://worker.example/api/public/memories', {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({ game: 'Liên Quân Mobile', title: 'First Shot', imageDataUrl: fakeImg }),
+  }), fullEnv).then((r) => r.json());
+  const m2 = await worker.fetch(new Request('https://worker.example/api/public/memories', {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({ game: 'Valorant', title: 'Ace Clutch', imageDataUrl: fakeImg }),
+  }), fullEnv).then((r) => r.json());
+  assert.equal(m2.totalMemories, 2);
+  assert.equal(m2.item.imageData, undefined, 'Metadata response must not inline Base64 imageData');
+  assert.match(m2.item.imageUrl, /^\/api\/public\/memories\/.+\/image\?v=\d+$/);
+
+  // Binary image endpoint serves decoded PNG bytes with immutable Cache-Control + ETag 304
+  const imgUrl = `https://worker.example${m1.item.imageUrl}`;
+  const imgRes = await worker.fetch(new Request(imgUrl), fullEnv);
+  assert.equal(imgRes.status, 200);
+  assert.equal(imgRes.headers.get('content-type'), 'image/png');
+  assert.match(imgRes.headers.get('cache-control') || '', /immutable/);
+  const etag = imgRes.headers.get('etag');
+  assert.ok(etag);
+  const imgBytes = new Uint8Array(await imgRes.arrayBuffer());
+  assert.equal(imgBytes.byteLength, 32);
+
+  const notMod = await worker.fetch(new Request(imgUrl, { headers: { 'if-none-match': etag } }), fullEnv);
+  assert.equal(notMod.status, 304);
+
+  // Pinning floats m1 above newer m2, and pagination (?limit=1&offset=0) sets hasMoreMemories=true
+  const pinRes = await worker.fetch(new Request('https://worker.example/api/public/memories/pin', {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({ id: m1.item.id, pinned: true }),
+  }), fullEnv).then((r) => r.json());
+  assert.equal(pinRes.pinned, true);
+  assert.equal(pinRes.memories[0].id, m1.item.id);
+  assert.equal(pinRes.memories[0].pinned, true);
+
+  const page1 = await worker.fetch(new Request('https://worker.example/api/public/portfolio?limit=1&offset=0'), fullEnv).then((r) => r.json());
+  assert.equal(page1.memories.length, 1);
+  assert.equal(page1.totalMemories, 2);
+  assert.equal(page1.hasMoreMemories, true);
+
+  // 6b. HEAD requests return HTTP 200 (never 404) + robots.txt & sitemap.xml
+  for (const hp of ['/', '/api/public/portfolio', '/api/public/osu', '/robots.txt', '/sitemap.xml']) {
+    const hRes = await worker.fetch(new Request(`https://worker.example${hp}`, { method: 'HEAD' }), fullEnv);
+    assert.equal(hRes.status, 200, `HEAD ${hp} must return 200`);
+  }
+
+  // 6c. Custom Avatar, Custom Game Cards, Custom Projects, Theme Accent & Live Now Playing
+  await worker.fetch(new Request('https://worker.example/api/public/avatar', {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({ imageDataUrl: fakeImg }),
+  }), fullEnv);
+  const avImg = await worker.fetch(new Request('https://worker.example/api/public/avatar/image'), fullEnv);
+  assert.equal(avImg.status, 200);
+  assert.equal(avImg.headers.get('content-type'), 'image/png');
+
+  await worker.fetch(new Request('https://worker.example/api/public/profile', {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({
+      bioEn: 'Custom bio for OG',
+      themeAccent: 'sakura',
+      customGames: [{ title: 'Hollow Knight', kicker: 'Metroidvania', tags: '112%, Pantheon 5', color: '#5cc8ff' }],
+      customProjects: [{ title: 'MiniCLI', kind: 'Rust', tags: 'CLI, Fast', linkUrl: 'https://example.com/cli' }],
+    }),
+  }), fullEnv);
+
+  await worker.fetch(new Request('https://worker.example/api/public/now-playing', {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({ track: 'Harumachi Clover', artist: 'Will Stetson', isPlaying: true }),
+  }), fullEnv);
+
+  // 6d. Edge Boot Hydration on GET / injects dynamic OG tags + #boot-data JSON
+  const hydratedRes = await worker.fetch(new Request('https://worker.example/'), fullEnv);
+  assert.equal(hydratedRes.status, 200);
+  const hydratedHtml = await hydratedRes.text();
+  assert.match(hydratedHtml, /Custom bio for OG/);
+  assert.match(hydratedHtml, /og-card\.png/);
+  assert.match(hydratedHtml, /id="boot-data"/);
+  assert.match(hydratedHtml, /Harumachi Clover/);
+  assert.match(hydratedHtml, /Hollow Knight/);
+
+  // 6e. osu! sparkline series extractor + SWR background waitUntil
+  const series = testUtils.extractOsuHistorySeries([
+    { pp_rank: 150000, pp_raw: 4200 },
+    { pp_rank: 142000, pp_raw: 4450 },
+    { pp_rank: 137586, pp_raw: 4657.86 },
+  ]);
+  assert.deepEqual(series.rankHistory, [150000, 142000, 137586]);
+  assert.equal(series.rankDelta, 12414);
+  assert.equal(series.ppDelta, 457.9);
+
+  // Expire osu! cache timestamp and verify SWR returns cached immediately while queueing waitUntil
+  const staleEntry = kv.get('osu_cache_30514999');
+  kv.set('osu_cache_30514999', { value: staleEntry.value, updated_at: Date.now() - 3600 * 1000 });
+  const waited = [];
+  const origF2 = globalThis.fetch;
+  globalThis.fetch = async () => new Promise((resolve) => setTimeout(() => resolve(new Response('slow', { status: 503 })), 50));
+  try {
+    const swrRes = await worker.fetch(
+      new Request('https://worker.example/api/public/osu'),
+      fullEnv,
+      { waitUntil: (p) => waited.push(p) }
+    ).then((r) => r.json());
+    assert.equal(swrRes.osu.username, 'elainababe');
+    assert.equal(waited.length, 1, 'Stale cache must trigger background waitUntil refresh');
+    await Promise.allSettled(waited);
+  } finally {
+    globalThis.fetch = origF2;
+  }
+
+  // 6f. Dedicated Owner Auth Verify + Brute-Force 429 Rate Limiter + JSON Backup Export
+  const okVerify = await worker.fetch(new Request('https://worker.example/api/public/auth/verify', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${syncSecret}` },
+  }), fullEnv);
+  assert.equal(okVerify.status, 200);
+
+  const backupRes = await worker.fetch(new Request('https://worker.example/api/public/backup', {
+    headers: { authorization: `Bearer ${syncSecret}` },
+  }), fullEnv);
+  assert.equal(backupRes.status, 200);
+  assert.match(backupRes.headers.get('content-disposition') || '', /gkiet-portfolio-backup/);
+  const backupJson = await backupRes.json();
+  assert.equal(backupJson.memories.length, 2);
+  assert.equal(backupJson.profile.themeAccent, 'sakura');
+
+  for (let i = 0; i < 8; i += 1) {
+    const bad = await worker.fetch(new Request('https://worker.example/api/public/auth/verify', {
+      method: 'POST',
+      headers: { authorization: 'Bearer wrong-key', 'cf-connecting-ip': '203.0.113.99' },
+    }), fullEnv);
+    assert.equal(bad.status, 401);
+  }
+  const throttled = await worker.fetch(new Request('https://worker.example/api/public/auth/verify', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${syncSecret}`, 'cf-connecting-ip': '203.0.113.99' },
+  }), fullEnv);
+  assert.equal(throttled.status, 429, 'Repeated failed auth from same IP must trigger 429 cooldown');
+  testUtils.resetAuthRateLimitForTests();
 });

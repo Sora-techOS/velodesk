@@ -2197,6 +2197,10 @@ body.music-mode #sora-art-layer {
       <input id="telegram-cloud-consent" type="checkbox" style="margin-top:2px">
       Đồng ý đồng bộ lịch/task/môn học lên Worker riêng để bot hoạt động khi máy tính tắt.
     </label>
+    <label class="form-row" style="display:flex;align-items:flex-start;gap:8px;font-size:0.72rem;color:var(--text-soft);line-height:1.5">
+      <input id="telegram-now-playing-share" type="checkbox" style="margin-top:2px" onchange="TelegramModule.setNowPlayingShare(this.checked)">
+      Hiện thanh bài hát Spotify đang nghe trên web cá nhân (tùy chọn, tự ẩn sau 5 phút khi dừng phát).
+    </label>
     <div class="form-row" style="font-size:0.72rem;color:var(--text-soft);line-height:1.55">
       Chỉ tin nhắn từ chat riêng đúng Chat ID này được xử lý. Khi dùng Worker, bot token được mã hóa trong D1; khóa đồng bộ lưu trong Windows Credential Manager. Không đưa token hoặc khóa lên GitHub hay gửi trong chat.
     </div>

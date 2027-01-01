@@ -2,6 +2,23 @@ import '../../ui/js/natural-language.js';
 import '../../ui/js/sora-persona.js';
 import '../../ui/js/ayaka-persona.js';
 import { isValidPushSubscription, sendWebPushNotification } from './web-push.mjs';
+import {
+  PORTFOLIO_CSP,
+  decodeOsuMods,
+  extractOsuHistorySeries,
+  fallbackStatusPageResponse,
+  handlePublicApi,
+  normalizeTelegramUrl,
+  resetAuthRateLimitForTests,
+  robotsTxtResponse,
+  sanitizeCustomGames,
+  sanitizeCustomProjects,
+  sanitizeDiscordValue,
+  sanitizePublicProfile,
+  sanitizeTagList,
+  serveHydratedPortfolioPage,
+  sitemapXmlResponse,
+} from './modules/portfolio.mjs';
 
 const MAX_REQUEST_BYTES = 2 * 1024 * 1024;
 const MAX_PHOTO_REQUEST_BYTES = 9 * 1024 * 1024;
@@ -45,624 +62,8 @@ function jsonResponse(body, status = 200, headers = {}) {
   });
 }
 
-const PORTFOLIO_CSP = "default-src 'self'; img-src 'self' data: blob: https://a.ppy.sh https://assets.ppy.sh; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self'; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-
-function statusPageResponse() {
-  const html = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0a0a0b">
-  <meta name="description" content="gkiet — UIT student, creator of VeloDesk, Ayaka Mobile PWA, Sora Cloud Bot, osu! player and Arena of Valor archive.">
-  <meta property="og:title" content="gkiet.dev — VeloDesk &amp; Game Archive">
-  <meta property="og:description" content="Personal site of gkiet: VeloDesk v3.5.0, Ayaka PWA, Sora Cloud Bot 24/7, live osu! ranking &amp; Arena of Valor archive.">
-  <meta property="og:type" content="website">
-  <link rel="icon" type="image/jpeg" href="/images/sora-honda-favicon.jpg">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/portfolio.css">
-  <title>gkiet.dev — VeloDesk &amp; About</title>
-  <style>
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="r2-progress" aria-hidden="true"><div id="scroll-progress"></div></div>
-
-  <!-- Atmospheric osu!-inspired backdrop -->
-  <div class="r2-backdrop" aria-hidden="true">
-    <canvas id="bg-shapes" class="r2-shapes"></canvas>
-    <div class="r2-dots"></div>
-    <div id="bg-watermark" class="r2-watermark">GKIET</div>
-  </div>
-
-  <!-- Centered Auto-Hiding Header -->
-  <header id="site-header" class="r2-header">
-    <div class="r2-header-inner">
-      <nav class="r2-nav" aria-label="Primary navigation">
-        <a href="#profile" class="active" data-i18n="navIntro">Intro</a>
-        <a href="#projects">VeloDesk</a>
-        <a href="#games" data-i18n="navAbout">About</a>
-        <a href="/app">Ayaka PWA</a>
-      </nav>
-      <div class="r2-header-actions">
-        <button type="button" id="btn-lang-toggle" class="r2-btn r2-btn-sm r2-btn-ghost" aria-label="Toggle language">EN</button>
-        <button type="button" id="btn-owner-toggle" class="r2-btn r2-btn-sm r2-btn-ghost" aria-label="Owner mode">
-          <span id="owner-btn-label" data-i18n="ownerBtn">Sign in</span>
-        </button>
-      </div>
-    </div>
-  </header>
-
-  <main class="r2-wrap">
-    <!-- ==================== 1. INTRO MASTHEAD ==================== -->
-    <section id="profile" class="r2-mast">
-      <div class="r2-avatar-chip r2-in" style="--d:40ms">
-        <img id="profile-avatar" src="https://a.ppy.sh/30514999" alt="gkiet avatar" loading="eager">
-      </div>
-
-      <h1 class="r2-word r2-in" style="--d:110ms">
-        <span id="profile-name">gkiet</span><span class="r2-tld">.dev</span>
-      </h1>
-
-      <div class="r2-lead r2-in" style="--d:210ms">
-        <p class="r2-lead-main">
-          <span id="profile-school"></span>
-          <span id="profile-age" class="r2-inline-pill" hidden></span>
-          <button type="button" id="btn-age-hint" class="r2-inline-pill is-dashed owner-only" hidden data-i18n="addAge">+ Add age</button>
-        </p>
-        <p id="profile-bio" class="r2-lead-sub is-preline" hidden></p>
-      </div>
-
-      <div class="r2-social-row r2-in" style="--d:290ms">
-        <a id="link-osu" class="r2-social-pill is-osu" href="https://osu.ppy.sh/users/30514999" target="_blank" rel="noopener noreferrer">
-          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.4"/></svg>
-          <span>osu!</span>
-        </a>
-
-        <a id="link-discord" class="r2-social-pill is-discord" href="#" target="_blank" rel="noopener noreferrer" hidden>
-          <svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
-          <span id="discord-label">Discord</span>
-        </a>
-        <button type="button" id="btn-discord-hint" class="r2-social-pill is-dashed owner-only" hidden data-i18n="addDiscord">+ Discord</button>
-
-        <a id="link-telegram" class="r2-social-pill is-telegram" href="https://t.me/" target="_blank" rel="noopener noreferrer" hidden>
-          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
-          <span>Telegram</span>
-        </a>
-        <button type="button" id="btn-telegram-hint" class="r2-social-pill is-dashed owner-only" hidden data-i18n="addTelegram">+ Telegram</button>
-
-        <a id="link-github" class="r2-social-pill" href="https://github.com/Sora-techOS" target="_blank" rel="noopener noreferrer">
-          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg>
-          <span>GitHub</span>
-        </a>
-
-        <button type="button" id="btn-edit-profile" class="r2-social-pill is-edit owner-only" hidden data-i18n="editProfile">Edit intro</button>
-      </div>
-    </section>
-
-    <!-- ==================== 2. VELODESK FRAME ==================== -->
-    <section id="projects" class="r2-sec">
-      <article class="r2-tile r2-tile-velodesk" data-reveal>
-        <div class="r2-tile-bg" aria-hidden="true">
-          <div class="bg-ui">
-            <div class="bg-ui-head"><span>January 2027</span><span>Week · Synced</span></div>
-            <div class="bg-ui-row"><i class="on"></i><strong>IT001 · Exam Radar</strong><em>09:30</em></div>
-            <div class="bg-ui-row"><i></i><strong>KaTeX 3-Tier Bank</strong><em>Offline</em></div>
-            <div class="bg-ui-row"><i class="on"></i><strong>3-Line Synced Lyrics</strong><em>Live</em></div>
-            <div class="bg-ui-row"><i></i><strong>Sora Cloud Bot 24/7</strong><em>AES-GCM</em></div>
-          </div>
-        </div>
-
-        <div class="r2-tile-top">
-          <span class="r2-tile-kind" data-i18n="veloKind">Desktop &amp; Cloud Ecosystem · Tauri v2 + Rust</span>
-          <span class="r2-tile-logo is-velo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/></svg>
-          </span>
-        </div>
-
-        <div class="r2-tile-title-wrap">
-          <h2 class="r2-tile-name">VeloDesk</h2>
-          <span class="r2-tile-name is-hot" aria-hidden="true">VeloDesk</span>
-        </div>
-
-        <p id="velodesk-desc" class="r2-tile-desc" data-i18n="veloDesc">Personalized study planner, native Spotify lyrics stage, offline KaTeX exercise bank, and 24/7 cloud assistant synced between Windows and Android.</p>
-
-        <ul class="r2-pills">
-          <li>UIT .ics Timetable</li>
-          <li>Exam Countdown Radar</li>
-          <li>Offline KaTeX 3-Tier</li>
-          <li>3-Line Synced Lyrics</li>
-          <li>Ayaka Mobile PWA</li>
-          <li>Cloud HD Upscaler</li>
-          <li>AES-GCM Sync</li>
-        </ul>
-
-        <div class="r2-tile-foot">
-          <div class="r2-tile-meta">
-            <b>Free</b>
-            <span class="r2-tile-sep" aria-hidden="true"></span>
-            <span class="r2-tile-trial">v3.5.0 · Windows x64 (4.5 MB)</span>
-            <button type="button" id="health-check-btn" class="r2-ping-pill">
-              <span id="nav-live-dot" class="live-dot"></span>
-              <span id="health-check-status">/health</span>
-            </button>
-          </div>
-          <div class="r2-tile-btns">
-            <a class="r2-btn r2-btn-primary" href="https://github.com/Sora-techOS/velodesk/releases/latest">
-              <span data-i18n="downloadBtn">Download .exe</span>
-            </a>
-            <a class="r2-btn r2-btn-ghost" href="/app">
-              <span data-i18n="mobilePwaBtn">Mobile PWA</span>
-            </a>
-            <a class="r2-btn r2-btn-ghost" href="https://github.com/Sora-techOS/velodesk" target="_blank" rel="noopener noreferrer">
-              GitHub
-            </a>
-          </div>
-        </div>
-      </article>
-
-      <h2 class="r2-h" data-reveal data-i18n="specHeading">In every build</h2>
-      <dl class="r2-spec" data-reveal>
-        <div class="r2-spec-row">
-          <dt data-i18n="spec1Title">4.5 MB Rust Core</dt>
-          <dd data-i18n="spec1Desc">Native Tauri v2 installer, tray mode, signed auto-updater, and zero bloat.</dd>
-        </div>
-        <div class="r2-spec-row">
-          <dt data-i18n="spec2Title">Sora Cloud 24/7</dt>
-          <dd data-i18n="spec2Desc">Encrypted AES-GCM D1 sync, exam OCR, and 30-min reminders while PC is off.</dd>
-        </div>
-        <div class="r2-spec-row">
-          <dt data-i18n="spec3Title">Ayaka Mobile PWA</dt>
-          <dd data-i18n="spec3Desc">Obsidian Tech Android web app with VAPID Web Push and separate 7-day memory.</dd>
-        </div>
-        <div class="r2-spec-row">
-          <dt data-i18n="spec4Title">ZeroGPU Upscaler</dt>
-          <dd data-i18n="spec4Desc">Cloud 2x/4x UltraMix &amp; Nature enhancement with live 60 FPS before/after blend.</dd>
-        </div>
-      </dl>
-    </section>
-
-    <!-- ==================== 3. ABOUT ME · GAMES ==================== -->
-    <section id="games" class="r2-sec">
-      <div class="r2-sec-head" data-reveal>
-        <div>
-          <div class="r2-sec-title-row">
-            <h2 class="r2-h" data-i18n="gamesHeading">About me · Games</h2>
-            <button type="button" id="btn-edit-about" class="r2-inline-pill is-edit-pill owner-only" hidden data-i18n="editAboutBtn">✎ Edit intro</button>
-          </div>
-          <p id="games-sub" class="r2-sec-sub is-preline" hidden></p>
-          <button type="button" id="btn-about-hint" class="r2-inline-pill is-dashed r2-sec-hint owner-only" hidden data-i18n="addAboutHint">+ Write your About me intro</button>
-        </div>
-        <button type="button" id="btn-add-memory" class="r2-btn r2-btn-sm r2-btn-primary owner-only" hidden>
-          <span data-i18n="postMemoryBtn">+ Post memory</span>
-        </button>
-      </div>
-
-      <!-- 2-Column Signature osurise Game Tiles -->
-      <div class="r2-tiles" data-reveal>
-        <!-- Left: osu! (#ff66ab) -->
-        <article id="tile-osu" class="r2-tile r2-tile-osu">
-          <div class="r2-tile-bg" aria-hidden="true">
-            <div class="bg-osu-ring"></div>
-            <div class="bg-osu-ring r2"></div>
-          </div>
-
-          <div class="r2-tile-top">
-            <span id="osu-kicker" class="r2-tile-kind"></span>
-            <button type="button" id="btn-osu-settings" class="r2-tile-logo is-osu is-btn" aria-label="Customize osu! card" title="Customize osu! card">osu!</button>
-          </div>
-
-          <div class="r2-tile-title-wrap">
-            <h3 class="r2-tile-name">osu!</h3>
-            <span class="r2-tile-name is-hot" aria-hidden="true">osu!</span>
-          </div>
-
-          <p id="osu-bio" class="r2-tile-desc is-preline" hidden></p>
-          <button type="button" id="btn-osu-bio-hint" class="r2-inline-pill is-dashed r2-card-hint owner-only" hidden data-i18n="addOsuBioHint">+ Write osu! intro</button>
-
-          <ul id="osu-pills" class="r2-pills">
-            <li id="osu-stat-rank">#137,586</li>
-            <li id="osu-stat-pp">4,658pp</li>
-            <li id="osu-stat-acc">97.81%</li>
-            <li id="osu-stat-plays">1,214 plays</li>
-            <li id="osu-stat-level">Lv 70.17</li>
-            <li id="osu-stat-grades">29 SS · 49 S · 250 A</li>
-          </ul>
-
-          <div class="r2-tile-foot">
-            <div class="r2-tile-meta">
-              <b id="osu-username">elainababe</b>
-              <span class="r2-tile-sep" aria-hidden="true"></span>
-              <span id="osu-updated" class="r2-tile-trial">Auto-synced</span>
-            </div>
-            <div class="r2-tile-btns">
-              <button type="button" id="btn-refresh-osu" class="r2-btn r2-btn-sm r2-btn-ghost owner-only" hidden data-i18n="refreshBtn">Refresh</button>
-              <a id="osu-profile-link" class="r2-btn r2-btn-sm r2-btn-ghost" href="https://osu.ppy.sh/users/30514999" target="_blank" rel="noopener noreferrer">osu.ppy.sh ↗</a>
-            </div>
-          </div>
-        </article>
-
-        <!-- Right: Liên Quân (#f2a23a) -->
-        <article id="tile-aov" class="r2-tile r2-tile-aov">
-          <div class="r2-tile-bg" aria-hidden="true">
-            <div class="bg-aov-diamond"></div>
-            <div class="bg-aov-diamond d2"></div>
-          </div>
-
-          <div class="r2-tile-top">
-            <span id="aov-kicker" class="r2-tile-kind"></span>
-            <button type="button" id="btn-aov-settings" class="r2-tile-logo is-aov is-btn" aria-label="Customize Liên Quân card" title="Customize Liên Quân card">
-              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><circle cx="12" cy="12" r="3"/></svg>
-            </button>
-          </div>
-
-          <div class="r2-tile-title-wrap">
-            <h3 id="aov-title" class="r2-tile-name">Liên Quân</h3>
-            <span id="aov-title-hot" class="r2-tile-name is-hot" aria-hidden="true">Liên Quân</span>
-          </div>
-
-          <p id="aov-bio" class="r2-tile-desc is-preline" hidden></p>
-          <button type="button" id="btn-aov-bio-hint" class="r2-inline-pill is-dashed r2-card-hint owner-only" hidden data-i18n="addAovBioHint">+ Write Liên Quân intro</button>
-
-          <ul id="aov-pills" class="r2-pills"></ul>
-
-          <div class="r2-tile-foot">
-            <div id="aov-foot-meta" class="r2-tile-meta">
-              <span id="aov-footer-text" class="r2-tile-trial" hidden></span>
-            </div>
-            <div class="r2-tile-btns">
-              <button type="button" id="btn-filter-aov" class="r2-btn r2-btn-sm r2-btn-ghost" data-i18n="viewGalleryBtn">View gallery</button>
-            </div>
-          </div>
-        </article>
-      </div>
-
-      <!-- Dynamic Per-Game Filter Tabs -->
-      <div id="game-filter-tabs" class="r2-filters" role="tablist" aria-label="Filter by game" data-reveal></div>
-
-      <!-- osu! Top 6 PP Plays -->
-      <div id="osu-panel" class="r2-sub-block" data-reveal>
-        <div class="r2-sub-head">
-          <span class="r2-mono" data-i18n="topPlaysLabel">TOP PP PLAYS</span>
-          <span id="osu-plays-count" class="r2-mono muted">6 scores</span>
-        </div>
-        <div id="osu-top-plays" class="osu-plays-grid"></div>
-      </div>
-
-      <!-- Game Memories & Profiles Gallery -->
-      <div id="memories-panel" class="r2-sub-block" data-reveal>
-        <div class="r2-sub-head">
-          <span id="memories-heading" class="r2-mono" data-i18n="memoriesHeading">GAME MEMORIES &amp; PROFILES</span>
-          <span id="memories-count" class="r2-mono muted">0 items</span>
-        </div>
-        <div id="memories-grid" class="memories-grid"></div>
-      </div>
-    </section>
-
-    <footer class="r2-footer">
-      <div class="r2-footer-brand">
-        <strong class="r2-logo">gkiet<span class="r2-tld">.dev</span></strong>
-        <p data-i18n="footerTag">Built with Rust, Tauri v2 &amp; Cloudflare Workers. Hosting VeloDesk, Ayaka PWA, and Sora 24/7.</p>
-        <small>© 2027 gkiet</small>
-      </div>
-      <div class="r2-footer-col">
-        <h4 data-i18n="footerCol1">Site</h4>
-        <a href="#profile" data-i18n="navIntro">Intro</a>
-        <a href="#projects">VeloDesk</a>
-        <a href="#games" data-i18n="navAbout">About</a>
-      </div>
-      <div class="r2-footer-col">
-        <h4 data-i18n="footerCol2">Apps</h4>
-        <a href="https://github.com/Sora-techOS/velodesk/releases/latest">Windows .exe</a>
-        <a href="/app">Ayaka PWA</a>
-        <a href="/health?format=json">/health</a>
-      </div>
-      <div class="r2-footer-col">
-        <h4 data-i18n="footerCol3">Social</h4>
-        <a id="footer-osu" href="https://osu.ppy.sh/users/30514999" target="_blank" rel="noopener noreferrer">osu!</a>
-        <a id="footer-github" href="https://github.com/Sora-techOS" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a id="footer-telegram" href="https://t.me/" target="_blank" rel="noopener noreferrer" hidden>Telegram</a>
-      </div>
-    </footer>
-  </main>
-
-  <!-- ==================== OWNER UNLOCK MODAL ==================== -->
-  <div id="owner-modal" class="modal-overlay" hidden>
-    <div class="modal-card modal-sm" role="dialog" aria-modal="true" aria-labelledby="owner-modal-title">
-      <div class="modal-head">
-        <h3 id="owner-modal-title" data-i18n="ownerModalTitle">Owner Mode</h3>
-        <button type="button" class="icon-btn modal-close" data-close="owner-modal" aria-label="Close">✕</button>
-      </div>
-      <div id="owner-locked-view" class="modal-body">
-        <p class="modal-note" data-i18n="ownerModalNote">Enter your VeloDesk Cloud Sync Key to edit your profile, add Discord/Telegram, refresh live osu! stats, and upload game memories with AI auto-detection.</p>
-        <form id="owner-form" class="form-stack" autocomplete="off">
-          <label class="field-label" for="owner-key-input">Cloud Sync Key</label>
-          <input id="owner-key-input" type="password" placeholder="Paste your sync key (Ctrl+V)..." required>
-          <div id="owner-error" class="form-error" hidden></div>
-          <button type="submit" id="owner-submit-btn" class="r2-btn r2-btn-primary btn-full" data-i18n="unlockBtn">Unlock Owner Mode</button>
-        </form>
-      </div>
-      <div id="owner-unlocked-view" class="modal-body" hidden>
-        <p class="modal-note" data-i18n="ownerActiveNote">Owner Mode is active on this browser. Edit your intro, upload screenshots, or lock when done.</p>
-        <div class="form-stack">
-          <button type="button" id="owner-open-profile-btn" class="r2-btn r2-btn-ghost btn-full" data-i18n="editProfile">Edit intro</button>
-          <button type="button" id="owner-open-memory-btn" class="r2-btn r2-btn-primary btn-full" data-i18n="postMemoryBtn">+ Post memory</button>
-          <button type="button" id="owner-lock-btn" class="btn-danger btn-full" data-i18n="lockBtn">Lock Owner Mode</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ==================== EDIT PROFILE MODAL ==================== -->
-  <div id="profile-modal" class="modal-overlay" hidden>
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
-      <div class="modal-head">
-        <h3 id="profile-modal-title" data-i18n="editProfile">Edit intro</h3>
-        <button type="button" class="icon-btn modal-close" data-close="profile-modal" aria-label="Close">✕</button>
-      </div>
-      <form id="profile-form" class="modal-body form-stack" autocomplete="off">
-        <div class="two-col">
-          <div>
-            <label class="field-label" for="pf-name">Display name</label>
-            <input id="pf-name" type="text" maxlength="40" required>
-          </div>
-          <div>
-            <label class="field-label" for="pf-age">Age (optional)</label>
-            <input id="pf-age" type="text" maxlength="16" placeholder="e.g. 18">
-          </div>
-        </div>
-        <div class="two-col">
-          <div>
-            <label class="field-label" for="pf-school-en">School (EN)</label>
-            <input id="pf-school-en" type="text" maxlength="120">
-          </div>
-          <div>
-            <label class="field-label" for="pf-school-vi">Trường (VI)</label>
-            <input id="pf-school-vi" type="text" maxlength="120">
-          </div>
-        </div>
-        <div class="two-col">
-          <div>
-            <label class="field-label" for="pf-discord">Discord (username or invite URL)</label>
-            <input id="pf-discord" type="text" maxlength="120" placeholder="gkiet or https://discord.gg/...">
-          </div>
-          <div>
-            <label class="field-label" for="pf-telegram">Telegram (@handle or URL)</label>
-            <input id="pf-telegram" type="text" maxlength="200" placeholder="@username">
-          </div>
-        </div>
-        <div class="two-col">
-          <div>
-            <label class="field-label" for="pf-github">GitHub URL</label>
-            <input id="pf-github" type="url" maxlength="200" placeholder="https://github.com/...">
-          </div>
-          <div>
-            <label class="field-label" for="pf-osu">osu! User ID</label>
-            <input id="pf-osu" type="text" maxlength="20" placeholder="30514999">
-          </div>
-        </div>
-        <p class="modal-note" data-i18n="profileBioHint">Write freely in either box — if only one is filled, it shows across both EN/VI. Leave any optional field blank to hide it.</p>
-        <div>
-          <label class="field-label" for="pf-bio-en">Bio (EN)</label>
-          <textarea id="pf-bio-en" rows="3" maxlength="600" placeholder="Write whatever you want..."></textarea>
-        </div>
-        <div>
-          <label class="field-label" for="pf-bio-vi">Giới thiệu (VI)</label>
-          <textarea id="pf-bio-vi" rows="3" maxlength="600" placeholder="Tự viết giới thiệu của bạn..."></textarea>
-        </div>
-        <div id="profile-error" class="form-error" hidden></div>
-        <div class="modal-footer">
-          <button type="button" class="r2-btn r2-btn-sm r2-btn-ghost modal-close" data-close="profile-modal">Cancel</button>
-          <button type="submit" id="profile-save-btn" class="r2-btn r2-btn-sm r2-btn-primary">Save</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ==================== EDIT ABOUT ME MODAL ==================== -->
-  <div id="about-modal" class="modal-overlay" hidden>
-    <div class="modal-card modal-sm" role="dialog" aria-modal="true" aria-labelledby="about-modal-title">
-      <div class="modal-head">
-        <h3 id="about-modal-title" data-i18n="aboutModalTitle">About me intro</h3>
-        <button type="button" class="icon-btn modal-close" data-close="about-modal" aria-label="Close">✕</button>
-      </div>
-      <form id="about-form" class="modal-body form-stack" autocomplete="off">
-        <div>
-          <label class="field-label" for="ab-bio-input" data-i18n="aboutBioLabel">Intro text (leave blank to hide)</label>
-          <textarea id="ab-bio-input" rows="4" maxlength="600" placeholder="Write your own About me paragraph..."></textarea>
-        </div>
-        <div id="about-error" class="form-error" hidden></div>
-        <div class="modal-footer">
-          <button type="button" class="r2-btn r2-btn-sm r2-btn-ghost modal-close" data-close="about-modal" data-i18n="cancelBtn">Cancel</button>
-          <button type="submit" id="about-save-btn" class="r2-btn r2-btn-sm r2-btn-primary" data-i18n="saveBtn">Save</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ==================== CUSTOMIZE LIÊN QUÂN CARD MODAL ==================== -->
-  <div id="aov-modal" class="modal-overlay" hidden>
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="aov-modal-title">
-      <div class="modal-head">
-        <h3 id="aov-modal-title" data-i18n="aovModalTitle">Customize Liên Quân card</h3>
-        <button type="button" class="icon-btn modal-close" data-close="aov-modal" aria-label="Close">✕</button>
-      </div>
-      <form id="aov-form" class="modal-body form-stack" autocomplete="off">
-        <div class="two-col">
-          <div>
-            <label class="field-label" for="aov-title-input" data-i18n="cardTitleLabel">Card title</label>
-            <input id="aov-title-input" type="text" maxlength="60" placeholder="Liên Quân">
-          </div>
-          <div>
-            <label class="field-label" for="aov-kicker-input" data-i18n="cardKickerLabel">Top subtitle (optional)</label>
-            <input id="aov-kicker-input" type="text" maxlength="80" placeholder="Leave blank to hide">
-          </div>
-        </div>
-        <div>
-          <label class="field-label" for="aov-bio-input" data-i18n="cardBioLabel">Your intro / description</label>
-          <textarea id="aov-bio-input" rows="4" maxlength="600" placeholder="Write whatever you want about your profile, heroes, or memories..."></textarea>
-        </div>
-        <div>
-          <label class="field-label" for="aov-tags-input" data-i18n="cardTagsLabel">Tags (comma-separated, shown exactly as typed)</label>
-          <input id="aov-tags-input" type="text" maxlength="320" placeholder="e.g. Aoi, Mid / Jungle, my nickname">
-        </div>
-        <div>
-          <label class="field-label" for="aov-footer-input" data-i18n="cardFooterLabel">Footer note (optional)</label>
-          <input id="aov-footer-input" type="text" maxlength="80" placeholder="Leave blank to hide">
-        </div>
-        <div id="aov-error" class="form-error" hidden></div>
-        <div class="modal-footer">
-          <button type="button" class="r2-btn r2-btn-sm r2-btn-ghost modal-close" data-close="aov-modal" data-i18n="cancelBtn">Cancel</button>
-          <button type="submit" id="aov-save-btn" class="r2-btn r2-btn-sm r2-btn-primary" data-i18n="saveBtn">Save</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ==================== CUSTOMIZE OSU! CARD MODAL ==================== -->
-  <div id="osu-modal" class="modal-overlay" hidden>
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="osu-modal-title">
-      <div class="modal-head">
-        <h3 id="osu-modal-title" data-i18n="osuModalTitle">Customize osu! card</h3>
-        <button type="button" class="icon-btn modal-close" data-close="osu-modal" aria-label="Close">✕</button>
-      </div>
-      <form id="osu-form" class="modal-body form-stack" autocomplete="off">
-        <div class="two-col">
-          <div>
-            <label class="field-label" for="osu-id-input">osu! User ID</label>
-            <input id="osu-id-input" type="text" maxlength="20" placeholder="30514999">
-          </div>
-          <div>
-            <label class="field-label" for="osu-kicker-input" data-i18n="cardKickerLabel">Top subtitle (optional)</label>
-            <input id="osu-kicker-input" type="text" maxlength="80" placeholder="Leave blank to hide">
-          </div>
-        </div>
-        <div>
-          <label class="field-label" for="osu-bio-input" data-i18n="cardBioLabel">Your intro / description</label>
-          <textarea id="osu-bio-input" rows="4" maxlength="500" placeholder="Write your playstyle, tablet/keyboard, or note..."></textarea>
-        </div>
-        <div>
-          <label class="field-label" for="osu-tags-input" data-i18n="cardTagsLabel">Tags (comma-separated, shown exactly as typed)</label>
-          <input id="osu-tags-input" type="text" maxlength="320" placeholder="e.g. Tablet, HD enjoyer">
-        </div>
-        <div id="osu-error" class="form-error" hidden></div>
-        <div class="modal-footer">
-          <button type="button" class="r2-btn r2-btn-sm r2-btn-ghost modal-close" data-close="osu-modal" data-i18n="cancelBtn">Cancel</button>
-          <button type="submit" id="osu-save-btn" class="r2-btn r2-btn-sm r2-btn-primary" data-i18n="saveBtn">Save</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ==================== POST / EDIT MEMORY MODAL ==================== -->
-  <div id="memory-modal" class="modal-overlay" hidden>
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="memory-modal-title">
-      <div class="modal-head">
-        <h3 id="memory-modal-title" data-i18n="postMemoryBtn">+ Post memory</h3>
-        <button type="button" class="icon-btn modal-close" data-close="memory-modal" aria-label="Close">✕</button>
-      </div>
-      <form id="memory-form" class="modal-body form-stack" autocomplete="off">
-        <input type="hidden" id="mem-id">
-        <label class="upload-zone" id="mem-upload-zone">
-          <input id="mem-file-input" type="file" accept="image/*" hidden>
-          <img id="mem-preview-img" alt="Screenshot preview" hidden>
-          <div id="mem-upload-copy" class="upload-copy">
-            <strong data-i18n="pickShotLabel">Choose a game screenshot</strong>
-            <small data-i18n="pickShotHint">AI detects the game automatically &amp; compresses to crisp WebP</small>
-          </div>
-        </label>
-        <div id="mem-detect-status" class="detect-status" hidden></div>
-
-        <div>
-          <label class="field-label" for="mem-game">Game (auto-detected)</label>
-          <input id="mem-game" type="text" maxlength="60" placeholder="Liên Quân Mobile" required>
-          <div class="quick-game-chips" id="mem-game-chips">
-            <button type="button" class="mini-chip" data-game="Liên Quân Mobile">Liên Quân Mobile</button>
-            <button type="button" class="mini-chip" data-game="osu!">osu!</button>
-            <button type="button" class="mini-chip" data-game="Valorant">Valorant</button>
-            <button type="button" class="mini-chip" data-game="Hollow Knight">Hollow Knight</button>
-            <button type="button" class="mini-chip" data-game="Hades">Hades</button>
-          </div>
-        </div>
-
-        <div class="two-col">
-          <div>
-            <label class="field-label" for="mem-title">Title / Moment</label>
-            <input id="mem-title" type="text" maxlength="140" placeholder="Aoi · Đại chiến đỉnh cao" required>
-          </div>
-          <div>
-            <label class="field-label" for="mem-badge">Badge (Rank / IGN / Score)</label>
-            <input id="mem-badge" type="text" maxlength="60" placeholder="tuilaKiet. · Cao Thủ">
-          </div>
-        </div>
-
-        <div>
-          <label class="field-label" for="mem-caption">Caption (optional)</label>
-          <textarea id="mem-caption" rows="2" maxlength="600" placeholder="Short story or date of the match..."></textarea>
-        </div>
-
-        <div>
-          <label class="field-label" for="mem-link">Profile / Clip URL (optional https://)</label>
-          <input id="mem-link" type="url" maxlength="300" placeholder="https://...">
-        </div>
-
-        <div id="memory-error" class="form-error" hidden></div>
-        <div class="modal-footer">
-          <button type="button" class="r2-btn r2-btn-sm r2-btn-ghost modal-close" data-close="memory-modal">Cancel</button>
-          <button type="submit" id="memory-save-btn" class="r2-btn r2-btn-sm r2-btn-primary">Publish</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ==================== LIGHTBOX MODAL ==================== -->
-  <div id="lightbox-modal" class="modal-overlay" hidden>
-    <div class="modal-card modal-lightbox" role="dialog" aria-modal="true" aria-labelledby="lb-title">
-      <div class="modal-head">
-        <div class="lb-head-info">
-          <span id="lb-game" class="game-tag">Game</span>
-          <h3 id="lb-title">Memory</h3>
-        </div>
-        <button type="button" class="icon-btn modal-close" data-close="lightbox-modal" aria-label="Close">✕</button>
-      </div>
-      <div class="lb-media">
-        <img id="lb-img" alt="">
-      </div>
-      <div class="modal-body lb-meta">
-        <div class="lb-badges">
-          <span id="lb-badge" class="r2-inline-pill" hidden></span>
-          <span id="lb-date" class="r2-mono muted"></span>
-        </div>
-        <p id="lb-caption" class="lb-caption" hidden></p>
-        <div class="lb-actions">
-          <a id="lb-link" class="r2-btn r2-btn-sm r2-btn-ghost" href="#" target="_blank" rel="noopener noreferrer" hidden>Open link ↗</a>
-          <button type="button" id="lb-edit-btn" class="r2-btn r2-btn-sm r2-btn-ghost owner-only" hidden>Edit</button>
-          <button type="button" id="lb-delete-btn" class="btn-danger owner-only" hidden>Delete</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div id="toast" class="toast" hidden></div>
-
-  <script src="/assets/portfolio.js" defer></script>
-</body>
-</html>
-`;
-  return new Response(html, {
-    headers: {
-      'content-type': 'text/html; charset=utf-8',
-      'cache-control': 'no-store',
-      'content-security-policy': PORTFOLIO_CSP,
-      'x-content-type-options': 'nosniff',
-      'referrer-policy': 'no-referrer',
-    },
-  });
+function statusPageResponse(isHead = false) {
+  return fallbackStatusPageResponse(isHead);
 }
 
 function constantTimeEqual(left, right) {
@@ -4621,622 +4022,105 @@ async function fetchPwaAsset(request, env, assetPath, extraHeaders = {}) {
   return new Response(assetRes.body, { status: assetRes.status, headers });
 }
 
-/* ==================== PUBLIC PORTFOLIO, LIVE OSU! & AI GAME ARCHIVE ==================== */
-const DEFAULT_PUBLIC_PROFILE = {
-  displayName: 'gkiet',
-  schoolEn: '',
-  schoolVi: '',
-  age: '',
-  bioEn: '',
-  bioVi: '',
-  aboutBio: '',
-  githubUrl: 'https://github.com/Sora-techOS',
-  discord: '',
-  telegramUrl: '',
-  osuUserId: '30514999',
-  osuKicker: '',
-  osuBio: '',
-  osuTags: [],
-  aovKicker: '',
-  aovTitle: 'Liên Quân',
-  aovBio: '',
-  aovTags: [],
-  aovFooter: '',
-  aovIgn: '',
-  avatarUrl: 'https://a.ppy.sh/30514999',
-};
-
-const OSU_CACHE_TTL_MS = 15 * 60 * 1000;
-const OSU_FALLBACK_SEED = {
-  userId: '30514999',
-  username: 'elainababe',
-  profileUrl: 'https://osu.ppy.sh/users/30514999',
-  avatarUrl: 'https://a.ppy.sh/30514999',
-  globalRank: 137586,
-  pp: 4657.86,
-  accuracy: 97.81,
-  playcount: 1214,
-  level: 70.17,
-  countSS: 29,
-  countS: 49,
-  countA: 250,
-  fetchedAt: Date.parse('2026-12-31T21:44:13Z'),
-  topPlays: [
-    {
-      beatmapId: 5258382,
-      title: 'Power of the Dragonflame',
-      artist: 'Rhapsody',
-      version: "Uri's Extreme",
-      stars: 7.09,
-      pp: 356.48,
-      rank: 'A',
-      mods: ['HD'],
-      coverUrl: 'https://assets.ppy.sh/beatmaps/2401111/covers/card.jpg',
-      url: 'https://osu.ppy.sh/beatmaps/5258382',
-    },
-  ],
-};
-
-const MAX_PUBLIC_MEMORIES = 120;
-const MAX_PUBLIC_IMAGE_BYTES = 950 * 1024;
-let portfolioSchemaReady = false;
-
-async function ensurePortfolioTables(env) {
-  if (portfolioSchemaReady || !env?.DB || typeof env.DB.prepare !== 'function') return;
-  try {
-    await env.DB.prepare(
-      'CREATE TABLE IF NOT EXISTS public_kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'
-    ).run();
-    await env.DB.prepare(
-      "CREATE TABLE IF NOT EXISTS public_memories (id TEXT PRIMARY KEY, game TEXT NOT NULL, title TEXT NOT NULL, badge TEXT NOT NULL DEFAULT '', caption TEXT NOT NULL DEFAULT '', link_url TEXT NOT NULL DEFAULT '', image_data TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"
-    ).run();
-    await env.DB.prepare(
-      'CREATE INDEX IF NOT EXISTS idx_public_memories_created ON public_memories(created_at DESC)'
-    ).run();
-    portfolioSchemaReady = true;
-  } catch {
-    // Allow mock DBs without DDL support or pre-migrated schemas to continue cleanly.
-  }
-}
-
-function normalizeTelegramUrl(raw) {
-  const s = String(raw || '').trim();
-  if (!s) return '';
-  if (/^@?[A-Za-z0-9_]{4,32}$/.test(s)) {
-    return `https://t.me/${s.replace(/^@/, '')}`;
-  }
-  const tmeMatch = s.match(/^(?:https?:\/\/)?(?:www\.)?t\.me\/([A-Za-z0-9_]{4,32})\/?$/i);
-  if (tmeMatch) return `https://t.me/${tmeMatch[1]}`;
-  return '';
-}
-
-function sanitizeDiscordValue(raw) {
-  const s = String(raw || '').trim();
-  if (!s) return '';
-  const inviteMatch = s.match(/^(?:https?:\/\/)?(?:www\.)?(discord\.gg|discord\.com\/(?:users|invite))\/([A-Za-z0-9_-]+)\/?$/i);
-  if (inviteMatch) return `https://${inviteMatch[1].toLowerCase()}/${inviteMatch[2]}`;
-  if (s.includes(':') || s.includes('/')) return '';
-  return cleanString(s.replace(/^@/, ''), 40);
-}
-
-function cleanHttpsUrl(raw, maxLen = 300) {
-  const s = String(raw || '').trim();
-  if (!s) return '';
-  try {
-    const u = new URL(s);
-    if (u.protocol !== 'https:' || u.username || u.password) return '';
-    return u.toString().slice(0, maxLen);
-  } catch {
-    return '';
-  }
-}
-
-function cleanMultilineText(raw, maxLen) {
-  return typeof raw === 'string'
-    ? raw.replace(/\r\n/g, '\n').trim().slice(0, maxLen)
-    : '';
-}
-
-function sanitizeTagList(raw, fallbackList = []) {
-  if (raw === undefined) {
-    return Array.isArray(fallbackList)
-      ? fallbackList.map((item) => cleanString(String(item || '').replace(/\s+/g, ' ').trim(), 40)).filter(Boolean).slice(0, 10)
-      : [];
-  }
-  const parts = Array.isArray(raw)
-    ? raw
-    : (typeof raw === 'string' ? raw.split(/[,;\n]+/) : []);
-  const out = [];
-  const seen = new Set();
-  for (const part of parts) {
-    const tag = cleanString(String(part || '').replace(/\s+/g, ' ').trim(), 40);
-    if (!tag || seen.has(tag)) continue;
-    seen.add(tag);
-    out.push(tag);
-    if (out.length >= 10) break;
-  }
-  return out;
-}
-
-function sanitizePublicProfile(input, fallback = DEFAULT_PUBLIC_PROFILE) {
-  const src = input && typeof input === 'object' ? input : {};
-  const pick = (key) => (src[key] !== undefined ? src[key] : fallback[key]);
-  const osuRaw = String(pick('osuUserId') ?? '30514999').trim();
-  const osuUserId = /^\d{1,12}$/.test(osuRaw) ? osuRaw : '30514999';
-  return {
-    displayName: cleanString(String(pick('displayName') ?? '').trim(), 40) || 'gkiet',
-    schoolEn: cleanString(String(pick('schoolEn') ?? '').trim(), 120),
-    schoolVi: cleanString(String(pick('schoolVi') ?? '').trim(), 120),
-    age: cleanString(String(pick('age') ?? '').trim(), 16),
-    bioEn: cleanMultilineText(String(pick('bioEn') ?? ''), 600),
-    bioVi: cleanMultilineText(String(pick('bioVi') ?? ''), 600),
-    aboutBio: cleanMultilineText(String(pick('aboutBio') ?? ''), 600),
-    githubUrl: cleanHttpsUrl(pick('githubUrl'), 200),
-    discord: sanitizeDiscordValue(pick('discord')),
-    telegramUrl: normalizeTelegramUrl(pick('telegramUrl')),
-    osuUserId,
-    osuKicker: cleanString(String(pick('osuKicker') ?? '').trim(), 80),
-    osuBio: cleanMultilineText(String(pick('osuBio') ?? ''), 500),
-    osuTags: sanitizeTagList(src.osuTags, fallback.osuTags),
-    aovKicker: cleanString(String(pick('aovKicker') ?? '').trim(), 80),
-    aovTitle: cleanString(String(pick('aovTitle') ?? '').trim(), 60) || 'Liên Quân',
-    aovBio: cleanMultilineText(String(pick('aovBio') ?? ''), 600),
-    aovTags: sanitizeTagList(src.aovTags, fallback.aovTags),
-    aovFooter: cleanString(String(pick('aovFooter') ?? '').trim(), 80),
-    aovIgn: cleanString(String(src.aovIgn !== undefined ? src.aovIgn : '').trim(), 60),
-    avatarUrl: `https://a.ppy.sh/${osuUserId}`,
-  };
-}
-
-function decodeOsuMods(bitmask) {
-  const mask = Number(bitmask) || 0;
-  const table = [
-    [1, 'NF'],
-    [2, 'EZ'],
-    [8, 'HD'],
-    [16, 'HR'],
-    [32, 'SD'],
-    [64, 'DT'],
-    [256, 'HT'],
-    [512, 'NC'],
-    [1024, 'FL'],
-    [4096, 'SO'],
-    [16384, 'PF'],
-  ];
-  const mods = [];
-  for (const [flag, name] of table) {
-    if ((mask & flag) === flag) mods.push(name);
-  }
-  const out = [];
-  for (const m of mods) {
-    if (m === 'DT' && mods.includes('NC')) continue;
-    if (m === 'SD' && mods.includes('PF')) continue;
-    out.push(m);
-  }
-  return out;
-}
-
-async function fetchWithTimeout(url, init = {}, ms = 4500) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ms);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function fetchLiveOsuProfile(userId = '30514999') {
-  const cleanId = /^\d{1,12}$/.test(String(userId || '')) ? String(userId) : '30514999';
-  const [updRes, histRes, hiRes] = await Promise.all([
-    fetchWithTimeout(`https://osutrack-api.ameo.dev/update?user=${cleanId}&mode=0`, { method: 'POST' }, 4500).catch(() => null),
-    fetchWithTimeout(`https://osutrack-api.ameo.dev/stats_history?user=${cleanId}&mode=0`, {}, 4500),
-    fetchWithTimeout(`https://osutrack-api.ameo.dev/hiscores?user=${cleanId}&mode=0`, {}, 4500),
-  ]);
-
-  let username = cleanId === '30514999' ? 'elainababe' : `user_${cleanId}`;
-  if (updRes && updRes.ok) {
-    const updJson = await updRes.json().catch(() => null);
-    if (updJson && typeof updJson.username === 'string' && updJson.username.trim()) {
-      username = updJson.username.trim();
-    }
-  }
-  if (!histRes.ok) throw new Error(`osutrack stats failed (${histRes.status})`);
-  const history = await histRes.json();
-  const latest = Array.isArray(history) && history.length ? history[history.length - 1] : null;
-  if (!latest) throw new Error('osutrack stats empty');
-
-  const rawHiscores = hiRes.ok ? await hiRes.json().catch(() => []) : [];
-  const topRaw = Array.isArray(rawHiscores)
-    ? [...rawHiscores]
-      .filter((x) => x && x.beatmap_id)
-      .sort((a, b) => (Number(b.pp) || 0) - (Number(a.pp) || 0))
-      .slice(0, 6)
-    : [];
-
-  const topPlays = await Promise.all(topRaw.map(async (item) => {
-    const beatmapId = Number(item.beatmap_id);
-    let title = `Beatmap #${beatmapId}`;
-    let artist = '';
-    let version = '';
-    let stars = 0;
-    let coverUrl = '';
-    try {
-      const bmRes = await fetchWithTimeout(
-        `https://catboy.best/api/v2/b/${beatmapId}`,
-        { headers: { 'user-agent': 'VeloDeskPortfolio/3.5 (+https://github.com/Sora-techOS/velodesk)' } },
-        3500
-      );
-      if (bmRes.ok) {
-        const bm = await bmRes.json();
-        title = cleanString(String(bm?.set?.title || title), 120);
-        artist = cleanString(String(bm?.set?.artist || ''), 100);
-        version = cleanString(String(bm?.version || ''), 80);
-        stars = Number(bm?.difficulty_rating) || 0;
-        const setId = Number(bm?.beatmapset_id || bm?.set?.id) || 0;
-        if (setId > 0) coverUrl = `https://assets.ppy.sh/beatmaps/${setId}/covers/card.jpg`;
-      }
-    } catch {
-      // Keep minimal play entry if beatmap mirror times out.
-    }
-    return {
-      beatmapId,
-      title,
-      artist,
-      version,
-      stars: Number(stars.toFixed(2)),
-      pp: Number((Number(item.pp) || 0).toFixed(2)),
-      rank: String(item.rank || 'A').toUpperCase(),
-      mods: decodeOsuMods(item.mods),
-      coverUrl,
-      url: `https://osu.ppy.sh/beatmaps/${beatmapId}`,
-    };
-  }));
-
-  return {
-    userId: cleanId,
-    username,
-    profileUrl: `https://osu.ppy.sh/users/${cleanId}`,
-    avatarUrl: `https://a.ppy.sh/${cleanId}`,
-    globalRank: Number(latest.pp_rank) || 0,
-    pp: Number((Number(latest.pp_raw) || 0).toFixed(2)),
-    accuracy: Number((Number(latest.accuracy) || 0).toFixed(2)),
-    playcount: Number(latest.playcount) || 0,
-    level: Number((Number(latest.level) || 0).toFixed(2)),
-    countSS: Number(latest.count_rank_ss) || 0,
-    countS: Number(latest.count_rank_s) || 0,
-    countA: Number(latest.count_rank_a) || 0,
-    topPlays,
-    fetchedAt: Date.now(),
-  };
-}
-
-async function readPublicKv(env, key) {
-  if (!env?.DB || typeof env.DB.prepare !== 'function') return null;
-  try {
-    const row = await env.DB.prepare('SELECT value, updated_at FROM public_kv WHERE key = ?').bind(key).first();
-    if (!row || !row.value) return null;
-    return { value: JSON.parse(row.value), updatedAt: Number(row.updated_at) || 0 };
-  } catch {
-    return null;
-  }
-}
-
-async function writePublicKv(env, key, value, nowMs = Date.now()) {
-  if (!env?.DB || typeof env.DB.prepare !== 'function') return;
-  await env.DB.prepare(
-    'INSERT INTO public_kv (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at'
-  ).bind(key, JSON.stringify(value), nowMs).run();
-}
-
-async function loadPublicProfile(env) {
-  const saved = await readPublicKv(env, 'profile');
-  return sanitizePublicProfile(saved?.value || {}, DEFAULT_PUBLIC_PROFILE);
-}
-
-async function listPublicMemories(env, limit = 60) {
-  if (!env?.DB || typeof env.DB.prepare !== 'function') return [];
-  try {
-    const res = await env.DB.prepare(
-      'SELECT id, game, title, badge, caption, link_url, image_data, created_at, updated_at FROM public_memories ORDER BY created_at DESC LIMIT ?'
-    ).bind(limit).all();
-    const rows = Array.isArray(res?.results) ? res.results : [];
-    return rows.map((r) => ({
-      id: r.id,
-      game: r.game,
-      title: r.title,
-      badge: r.badge || '',
-      caption: r.caption || '',
-      linkUrl: r.link_url || '',
-      imageData: r.image_data,
-      createdAt: Number(r.created_at) || 0,
-      updatedAt: Number(r.updated_at) || 0,
-    }));
-  } catch {
-    return [];
-  }
-}
-
-async function getPublicOsuData(env, userId = '30514999', forceRefresh = false) {
-  const cleanId = /^\d{1,12}$/.test(String(userId || '')) ? String(userId) : '30514999';
-  const cacheKey = `osu_cache_${cleanId}`;
-  const cached = await readPublicKv(env, cacheKey);
-  if (!forceRefresh && cached && cached.value && (Date.now() - cached.updatedAt) < OSU_CACHE_TTL_MS) {
-    return cached.value;
-  }
-  try {
-    const fresh = await fetchLiveOsuProfile(cleanId);
-    await writePublicKv(env, cacheKey, fresh, Date.now()).catch(() => {});
-    return fresh;
-  } catch {
-    if (cached && cached.value) return cached.value;
-    if (cleanId === '30514999') return OSU_FALLBACK_SEED;
-    return {
-      ...OSU_FALLBACK_SEED,
-      userId: cleanId,
-      username: `user_${cleanId}`,
-      profileUrl: `https://osu.ppy.sh/users/${cleanId}`,
-      avatarUrl: `https://a.ppy.sh/${cleanId}`,
-      topPlays: [],
-    };
-  }
-}
-
-async function detectGameFromScreenshot(env, imageDataUrl) {
-  if (!env?.AI || typeof env.AI.run !== 'function') {
-    return { game: '', suggestedTitle: '', suggestedBadge: '' };
-  }
-  const prompt = [
-    'Identify the exact video game shown in this screenshot.',
-    'Prefer canonical names such as: "Liên Quân Mobile", "osu!", "Valorant", "League of Legends", "Genshin Impact", "Honkai: Star Rail", "Hollow Knight", "Hades", "Stardew Valley", "Minecraft".',
-    'Return ONLY a compact JSON object with keys: game, suggestedTitle, suggestedBadge.',
-    'For Liên Quân Mobile / Arena of Valor loading screens, include the hero and skin name in suggestedTitle and the visible IGN or rank in suggestedBadge.',
-    'If unsure, return empty strings.',
-  ].join(' ');
-
-  for (const model of VISION_MODELS) {
-    try {
-      const result = await Promise.race([
-        env.AI.run(model, {
-          messages: [{
-            role: 'user',
-            content: [
-              { type: 'text', text: prompt },
-              { type: 'image_url', image_url: { url: imageDataUrl } },
-            ],
-          }],
-          max_tokens: 180,
-          temperature: 0.1,
-        }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 7000)),
-      ]);
-      const rawText = typeof result === 'string' ? result : (result?.response || '');
-      const parsed = extractJsonPayload(rawText);
-      if (parsed && typeof parsed === 'object') {
-        return {
-          game: cleanString(String(parsed.game || '').trim(), 60),
-          suggestedTitle: cleanString(String(parsed.suggestedTitle || '').trim(), 140),
-          suggestedBadge: cleanString(String(parsed.suggestedBadge || '').trim(), 60),
-        };
-      }
-    } catch {
-      // Try next vision model.
-    }
-  }
-  return { game: '', suggestedTitle: '', suggestedBadge: '' };
-}
-
-function parsePublicImageDataUrl(dataUrl) {
-  if (typeof dataUrl !== 'string') return null;
-  const match = dataUrl.trim().match(/^data:(image\/(?:webp|jpeg|jpg|png));base64,([A-Za-z0-9+/=\s]+)$/i);
-  if (!match) return null;
-  const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
-  const b64 = match[2].replace(/\s+/g, '');
-  const approxBytes = Math.floor((b64.length * 3) / 4);
-  if (!approxBytes) return null;
-  if (approxBytes > MAX_PUBLIC_IMAGE_BYTES) return { tooLarge: true };
-  return { dataUrl: `data:${mime};base64,${b64}`, mime, bytes: approxBytes };
-}
-
-async function handlePublicApi(request, env, cors) {
+async function handleRequest(request, env, ctx) {
   const url = new URL(request.url);
-  const path = url.pathname;
-  await ensurePortfolioTables(env);
+  const isGetOrHead = request.method === 'GET' || request.method === 'HEAD';
+  const isHead = request.method === 'HEAD';
+  const origin = `${url.protocol}//${url.host}`;
 
-  if (path === '/api/public/portfolio' && request.method === 'GET') {
-    const [profile, memories] = await Promise.all([
-      loadPublicProfile(env),
-      listPublicMemories(env, 60),
-    ]);
-    return jsonResponse({ ok: true, profile, memories }, 200, cors);
+  if (url.pathname === '/robots.txt' && isGetOrHead) {
+    return robotsTxtResponse(origin, isHead);
   }
-
-  if (path === '/api/public/osu' && request.method === 'GET') {
-    const profile = await loadPublicProfile(env);
-    const wantsRefresh = url.searchParams.get('refresh') === '1';
-    const allowForce = wantsRefresh && authorizedSync(request, env);
-    const osu = await getPublicOsuData(env, profile.osuUserId, allowForce);
-    return jsonResponse({ ok: true, osu }, 200, cors);
+  if (url.pathname === '/sitemap.xml' && isGetOrHead) {
+    return sitemapXmlResponse(origin, isHead);
   }
-
-  if (request.method === 'POST') {
-    if (!requireHttps(request) && url.hostname !== 'localhost') {
-      return jsonResponse({ error: 'HTTPS required.' }, 400, cors);
-    }
-    if (!authorizedSync(request, env)) {
-      return jsonResponse({ error: 'Unauthorized.' }, 401, cors);
-    }
-  }
-
-  if (path === '/api/public/profile' && request.method === 'POST') {
-    let input;
-    try {
-      input = await readJson(request);
-    } catch {
-      return jsonResponse({ error: 'Invalid profile payload.' }, 400, cors);
-    }
-    const current = await loadPublicProfile(env);
-    const profile = sanitizePublicProfile(input, current);
-    await writePublicKv(env, 'profile', profile, Date.now());
-    return jsonResponse({ ok: true, profile }, 200, cors);
-  }
-
-  if (path === '/api/public/detect-game' && request.method === 'POST') {
-    let input;
-    try {
-      input = await readJson(request, MAX_PHOTO_REQUEST_BYTES);
-    } catch {
-      return jsonResponse({ error: 'Invalid image payload.' }, 400, cors);
-    }
-    const parsedImg = parseDataUrlImage(input?.imageDataUrl || '');
-    if (!parsedImg || parsedImg.tooLarge) {
-      return jsonResponse({ error: 'Invalid or oversized image.' }, 400, cors);
-    }
-    const detected = await detectGameFromScreenshot(env, parsedImg.dataUrl);
-    return jsonResponse({ ok: true, ...detected }, 200, cors);
-  }
-
-  if (path === '/api/public/memories' && request.method === 'POST') {
-    let input;
-    try {
-      input = await readJson(request, 2 * 1024 * 1024);
-    } catch {
-      return jsonResponse({ error: 'Invalid memory payload.' }, 400, cors);
-    }
-    const id = cleanId(input?.id) || crypto.randomUUID();
-    const game = cleanString(String(input?.game || '').trim(), 60);
-    const title = cleanString(String(input?.title || '').trim(), 140);
-    const badge = cleanString(String(input?.badge || '').trim(), 60);
-    const caption = cleanString(String(input?.caption || '').trim(), 600);
-    const linkUrl = cleanHttpsUrl(input?.linkUrl || '', 300);
-    if (!game || !title) {
-      return jsonResponse({ error: 'Game and title are required.' }, 400, cors);
-    }
-
-    const existing = await env.DB.prepare(
-      'SELECT id, image_data, created_at FROM public_memories WHERE id = ?'
-    ).bind(id).first();
-
-    let imageData = existing?.image_data || '';
-    if (input?.imageDataUrl) {
-      const parsedImg = parsePublicImageDataUrl(input.imageDataUrl);
-      if (!parsedImg) return jsonResponse({ error: 'Unsupported image format (use WebP, JPEG, or PNG).' }, 400, cors);
-      if (parsedImg.tooLarge) return jsonResponse({ error: 'Compressed image exceeds 950 KB limit.' }, 413, cors);
-      imageData = parsedImg.dataUrl;
-    }
-    if (!imageData) {
-      return jsonResponse({ error: 'Screenshot image is required.' }, 400, cors);
-    }
-
-    const nowMs = Date.now();
-    const createdAt = Number(existing?.created_at) || nowMs;
-    await env.DB.prepare(
-      'INSERT INTO public_memories (id, game, title, badge, caption, link_url, image_data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET game = excluded.game, title = excluded.title, badge = excluded.badge, caption = excluded.caption, link_url = excluded.link_url, image_data = excluded.image_data, updated_at = excluded.updated_at'
-    ).bind(id, game, title, badge, caption, linkUrl, imageData, createdAt, nowMs).run();
-
-    await env.DB.prepare(
-      'DELETE FROM public_memories WHERE id NOT IN (SELECT id FROM public_memories ORDER BY created_at DESC LIMIT ?)'
-    ).bind(MAX_PUBLIC_MEMORIES).run().catch(() => {});
-
-    const memories = await listPublicMemories(env, 60);
-    return jsonResponse({
-      ok: true,
-      item: { id, game, title, badge, caption, linkUrl, imageData, createdAt, updatedAt: nowMs },
-      memories,
-    }, 200, cors);
-  }
-
-  if (path === '/api/public/memories/delete' && request.method === 'POST') {
-    let input;
-    try {
-      input = await readJson(request);
-    } catch {
-      return jsonResponse({ error: 'Invalid request.' }, 400, cors);
-    }
-    const id = cleanId(input?.id);
-    if (!id) return jsonResponse({ error: 'Missing memory id.' }, 400, cors);
-    await env.DB.prepare('DELETE FROM public_memories WHERE id = ?').bind(id).run();
-    return jsonResponse({ ok: true, id }, 200, cors);
-  }
-
-  return jsonResponse({ error: 'Not found.' }, 404, cors);
-}
-
-async function handleRequest(request, env) {
-  const url = new URL(request.url);
-  if (url.pathname === '/manifest.webmanifest' && request.method === 'GET') {
-    return fetchPwaAsset(request, env, '/manifest.webmanifest', {
+  if (url.pathname === '/manifest.webmanifest' && isGetOrHead) {
+    const res = await fetchPwaAsset(request, env, '/manifest.webmanifest', {
       'content-type': 'application/manifest+json; charset=utf-8',
       'cache-control': 'no-cache',
     });
+    return isHead ? new Response(null, { status: res.status, headers: res.headers }) : res;
   }
-  if (url.pathname === '/sw.js' && request.method === 'GET') {
-    return fetchPwaAsset(request, env, '/sw.js', {
+  if (url.pathname === '/sw.js' && isGetOrHead) {
+    const res = await fetchPwaAsset(request, env, '/sw.js', {
       'content-type': 'application/javascript; charset=utf-8',
       'service-worker-allowed': '/',
       'cache-control': 'no-store, no-cache, must-revalidate',
     });
+    return isHead ? new Response(null, { status: res.status, headers: res.headers }) : res;
   }
-  if ((url.pathname === '/app' || url.pathname === '/app/') && request.method === 'GET') {
-    return fetchPwaAsset(request, env, '/app/index.html', {
+  if ((url.pathname === '/app' || url.pathname === '/app/') && isGetOrHead) {
+    const res = await fetchPwaAsset(request, env, '/app/index.html', {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-cache, must-revalidate',
       'content-security-policy': PWA_CSP,
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'no-referrer',
     });
+    return isHead ? new Response(null, { status: res.status, headers: res.headers }) : res;
   }
   if (url.pathname.startsWith('/api/public/')) {
-    return handlePublicApi(request, env, corsHeaders(request));
-  }
-  if (url.pathname.startsWith('/app/') && request.method === 'GET') {
-    return fetchPwaAsset(request, env, url.pathname, {
-      'cache-control': 'no-cache, must-revalidate',
+    return handlePublicApi(request, env, corsHeaders(request), ctx, {
+      authorizedSync,
+      requireHttps,
+      readJson,
+      jsonResponse,
+      parseDataUrlImage,
+      maxPhotoRequestBytes: MAX_PHOTO_REQUEST_BYTES,
+      visionModels: VISION_MODELS,
+      extractJsonPayload,
     });
   }
-  if (url.pathname.startsWith('/assets/') && env.ASSETS) {
-    const assetRes = await env.ASSETS.fetch(request);
+  if (url.pathname.startsWith('/app/') && isGetOrHead) {
+    const res = await fetchPwaAsset(request, env, url.pathname, {
+      'cache-control': 'no-cache, must-revalidate',
+    });
+    return isHead ? new Response(null, { status: res.status, headers: res.headers }) : res;
+  }
+  if (url.pathname.startsWith('/assets/') && env.ASSETS && isGetOrHead) {
+    const assetReq = isHead ? new Request(request.url, { method: 'GET', headers: request.headers }) : request;
+    const assetRes = await env.ASSETS.fetch(assetReq);
     if (!assetRes.ok) return assetRes;
     const headers = new Headers(assetRes.headers);
-    headers.set('cache-control', 'no-cache, must-revalidate');
-    return new Response(assetRes.body, { status: assetRes.status, headers });
+    const hasVersion = Boolean(url.searchParams.get('v'));
+    headers.set('cache-control', hasVersion ? 'public, max-age=31536000, immutable' : 'no-cache, must-revalidate');
+    return new Response(isHead ? null : assetRes.body, { status: assetRes.status, headers });
   }
-  if ((url.pathname.startsWith('/images/') || url.pathname.startsWith('/vendor/')) && env.ASSETS) {
-    return env.ASSETS.fetch(request);
+  if ((url.pathname.startsWith('/images/') || url.pathname.startsWith('/vendor/')) && env.ASSETS && isGetOrHead) {
+    const assetReq = isHead ? new Request(request.url, { method: 'GET', headers: request.headers }) : request;
+    const assetRes = await env.ASSETS.fetch(assetReq);
+    if (!assetRes.ok) return assetRes;
+    const headers = new Headers(assetRes.headers);
+    const hasVersion = Boolean(url.searchParams.get('v'));
+    headers.set('cache-control', hasVersion ? 'public, max-age=31536000, immutable' : 'public, max-age=86400');
+    return new Response(isHead ? null : assetRes.body, { status: assetRes.status, headers });
   }
   if (request.method === 'OPTIONS' && url.pathname.startsWith('/api/')) {
     return new Response(null, { status: 204, headers: corsHeaders(request) });
   }
-  if (url.pathname === '/' && request.method === 'GET') {
+  if (url.pathname === '/' && isGetOrHead) {
     if (env?.ASSETS && typeof env.ASSETS.fetch === 'function') {
-      const res = await fetchPwaAsset(request, env, '/index.html', {
-        'content-type': 'text/html; charset=utf-8',
-        'cache-control': 'no-cache, must-revalidate',
-        'content-security-policy': PORTFOLIO_CSP,
-        'x-content-type-options': 'nosniff',
-        'referrer-policy': 'no-referrer',
-      });
-      if (res.ok) return res;
+      const assetRes = await fetchPwaAsset(request, env, '/index.html');
+      if (assetRes.ok) {
+        return serveHydratedPortfolioPage(request, env, ctx, assetRes, 'no-cache, must-revalidate');
+      }
     }
-    return statusPageResponse();
+    return statusPageResponse(isHead);
   }
-  if (url.pathname === '/health' && request.method === 'GET') {
+  if (url.pathname === '/health' && isGetOrHead) {
     if (
       url.searchParams.get('format') !== 'json'
       && (request.headers.get('accept') || '').toLowerCase().includes('text/html')
     ) {
       if (env?.ASSETS && typeof env.ASSETS.fetch === 'function') {
-        const res = await fetchPwaAsset(request, env, '/index.html', {
-          'content-type': 'text/html; charset=utf-8',
-          'cache-control': 'no-store',
-          'content-security-policy': PORTFOLIO_CSP,
-          'x-content-type-options': 'nosniff',
-          'referrer-policy': 'no-referrer',
-        });
-        if (res.ok) return res;
+        const assetRes = await fetchPwaAsset(request, env, '/index.html');
+        if (assetRes.ok) {
+          return serveHydratedPortfolioPage(request, env, ctx, assetRes, 'no-store');
+        }
       }
-      return statusPageResponse();
+      return statusPageResponse(isHead);
     }
+    if (isHead) return new Response(null, { status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
     return jsonResponse({ ok: true });
   }
   if (url.pathname === '/telegram/webhook' && request.method === 'POST') {
@@ -5446,7 +4330,11 @@ export const testUtils = {
   pruneChatMemory,
   recordDeviceHandoff,
   resolveUpscaleModel,
+  extractOsuHistorySeries,
+  resetAuthRateLimitForTests,
   runScheduled,
+  sanitizeCustomGames,
+  sanitizeCustomProjects,
   sanitizeDiscordValue,
   sanitizePublicProfile,
   sanitizeSnapshot,
@@ -5456,9 +4344,9 @@ export const testUtils = {
 };
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     try {
-      return await handleRequest(request, env);
+      return await handleRequest(request, env, ctx);
     } catch {
       return jsonResponse({ error: 'Request could not be processed.' }, 500);
     }

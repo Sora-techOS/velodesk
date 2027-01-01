@@ -4,10 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a0a0b">
-  <meta name="description" content="gkiet — UIT student, creator of VeloDesk, Ayaka Mobile PWA, Sora Cloud Bot, osu! player and Arena of Valor archive.">
-  <meta property="og:title" content="gkiet.dev — VeloDesk &amp; Game Archive">
-  <meta property="og:description" content="Personal site of gkiet: VeloDesk v3.5.0, Ayaka PWA, Sora Cloud Bot 24/7, live osu! ranking &amp; Arena of Valor archive.">
+  <meta name="description" content="gkiet.dev — VeloDesk &amp; game archive.">
+  <meta property="og:title" content="gkiet.dev — VeloDesk &amp; About">
+  <meta property="og:description" content="gkiet.dev — VeloDesk, live osu! stats &amp; game archive.">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://gkietsosad.pages.dev/">
+  <meta property="og:image" content="https://gkietsosad.pages.dev/images/og-card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="gkiet.dev — VeloDesk &amp; About">
+  <meta name="twitter:description" content="gkiet.dev — VeloDesk, live osu! stats &amp; game archive.">
+  <meta name="twitter:image" content="https://gkietsosad.pages.dev/images/og-card.png">
+  <link rel="canonical" href="https://gkietsosad.pages.dev/">
   <link rel="icon" type="image/jpeg" href="/images/sora-honda-favicon.jpg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -55,6 +62,13 @@
         <img id="profile-avatar" src="https://a.ppy.sh/30514999" alt="gkiet avatar" loading="eager">
       </div>
 
+      <div id="now-playing-pill" class="r2-np-pill r2-in" style="--d:80ms" hidden>
+        <span class="np-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="np-label" data-i18n="listeningTo">Listening</span>
+        <strong id="np-track"></strong>
+        <span id="np-artist" class="np-artist"></span>
+      </div>
+
       <h1 class="r2-word r2-in" style="--d:110ms">
         <span id="profile-name">gkiet</span><span class="r2-tld">.dev</span>
       </h1>
@@ -91,20 +105,30 @@
           <span>GitHub</span>
         </a>
 
+        <button type="button" id="btn-share-site" class="r2-social-pill" title="Copy profile link">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <span data-i18n="shareBtn">Share</span>
+        </button>
+
         <button type="button" id="btn-edit-profile" class="r2-social-pill is-edit owner-only" hidden data-i18n="editProfile">Edit intro</button>
       </div>
     </section>
 
-    <!-- ==================== 2. VELODESK FRAME ==================== -->
+    <!-- ==================== 2. VELODESK & PROJECTS FRAME ==================== -->
     <section id="projects" class="r2-sec">
       <article class="r2-tile r2-tile-velodesk" data-reveal>
         <div class="r2-tile-bg" aria-hidden="true">
-          <div class="bg-ui">
-            <div class="bg-ui-head"><span>January 2027</span><span>Week · Synced</span></div>
-            <div class="bg-ui-row"><i class="on"></i><strong>IT001 · Exam Radar</strong><em>09:30</em></div>
-            <div class="bg-ui-row"><i></i><strong>KaTeX 3-Tier Bank</strong><em>Offline</em></div>
-            <div class="bg-ui-row"><i class="on"></i><strong>3-Line Synced Lyrics</strong><em>Live</em></div>
-            <div class="bg-ui-row"><i></i><strong>Sora Cloud Bot 24/7</strong><em>AES-GCM</em></div>
+          <div class="bg-ui" id="velodesk-preview-box">
+            <div class="bg-ui-head">
+              <span id="bg-ui-title">VeloDesk · Calendar</span>
+              <span id="bg-ui-badge">Synced</span>
+            </div>
+            <div id="bg-ui-rows" class="bg-ui-rows">
+              <div class="bg-ui-row"><i class="on"></i><strong>IT001 · Exam Radar</strong><em>09:30</em></div>
+              <div class="bg-ui-row"><i></i><strong>KaTeX 3-Tier Bank</strong><em>Offline</em></div>
+              <div class="bg-ui-row"><i class="on"></i><strong>3-Line Synced Lyrics</strong><em>Live</em></div>
+              <div class="bg-ui-row"><i></i><strong>Sora Cloud Bot 24/7</strong><em>AES-GCM</em></div>
+            </div>
           </div>
         </div>
 
@@ -122,6 +146,14 @@
 
         <p id="velodesk-desc" class="r2-tile-desc" data-i18n="veloDesc">Personalized study planner, native Spotify lyrics stage, offline KaTeX exercise bank, and 24/7 cloud assistant synced between Windows and Android.</p>
 
+        <!-- Interactive 4-Tab Mini Preview Selector -->
+        <div class="r2-preview-tabs" id="velodesk-preview-tabs" role="tablist" aria-label="VeloDesk features preview">
+          <button type="button" class="r2-ptab active" data-ptab="calendar" role="tab">Calendar</button>
+          <button type="button" class="r2-ptab" data-ptab="lyrics" role="tab">Lyrics Stage</button>
+          <button type="button" class="r2-ptab" data-ptab="katex" role="tab">KaTeX Bank</button>
+          <button type="button" class="r2-ptab" data-ptab="pwa" role="tab">Ayaka PWA</button>
+        </div>
+
         <ul class="r2-pills">
           <li>UIT .ics Timetable</li>
           <li>Exam Countdown Radar</li>
@@ -136,14 +168,14 @@
           <div class="r2-tile-meta">
             <b>Free</b>
             <span class="r2-tile-sep" aria-hidden="true"></span>
-            <span class="r2-tile-trial">v3.5.0 · Windows x64 (4.5 MB)</span>
+            <span id="velodesk-release-meta" class="r2-tile-trial">v3.5.0 · Windows x64 (4.5 MB)</span>
             <button type="button" id="health-check-btn" class="r2-ping-pill">
               <span id="nav-live-dot" class="live-dot"></span>
               <span id="health-check-status">/health</span>
             </button>
           </div>
           <div class="r2-tile-btns">
-            <a class="r2-btn r2-btn-primary" href="https://github.com/Sora-techOS/velodesk/releases/latest">
+            <a id="velodesk-download-link" class="r2-btn r2-btn-primary" href="https://github.com/Sora-techOS/velodesk/releases/latest">
               <span data-i18n="downloadBtn">Download .exe</span>
             </a>
             <a class="r2-btn r2-btn-ghost" href="/app">
@@ -155,6 +187,18 @@
           </div>
         </div>
       </article>
+
+      <!-- Dynamic Extra Projects Grid -->
+      <div id="custom-projects-wrap" class="r2-custom-proj-wrap" hidden>
+        <div class="r2-sec-head r2-sec-head-compact">
+          <h2 class="r2-h" data-i18n="moreProjectsHeading">More projects</h2>
+          <button type="button" id="btn-add-project" class="r2-btn r2-btn-sm r2-btn-ghost owner-only" hidden data-i18n="addProjectBtn">+ Add project</button>
+        </div>
+        <div id="custom-projects-grid" class="r2-tiles"></div>
+      </div>
+      <div class="r2-owner-inline-bar owner-only" id="add-project-empty-bar" hidden>
+        <button type="button" id="btn-add-project-inline" class="r2-inline-pill is-dashed" data-i18n="addProjectBtn">+ Add project</button>
+      </div>
 
       <h2 class="r2-h" data-reveal data-i18n="specHeading">In every build</h2>
       <dl class="r2-spec" data-reveal>
@@ -188,15 +232,18 @@
           <p id="games-sub" class="r2-sec-sub is-preline" hidden></p>
           <button type="button" id="btn-about-hint" class="r2-inline-pill is-dashed r2-sec-hint owner-only" hidden data-i18n="addAboutHint">+ Write your About me intro</button>
         </div>
-        <button type="button" id="btn-add-memory" class="r2-btn r2-btn-sm r2-btn-primary owner-only" hidden>
-          <span data-i18n="postMemoryBtn">+ Post memory</span>
-        </button>
+        <div class="r2-sec-actions">
+          <button type="button" id="btn-add-game-card" class="r2-btn r2-btn-sm r2-btn-ghost owner-only" hidden data-i18n="addGameCardBtn">+ Add game</button>
+          <button type="button" id="btn-add-memory" class="r2-btn r2-btn-sm r2-btn-primary owner-only" hidden>
+            <span data-i18n="postMemoryBtn">+ Post memory</span>
+          </button>
+        </div>
       </div>
 
-      <!-- 2-Column Signature osurise Game Tiles -->
-      <div class="r2-tiles" data-reveal>
+      <!-- 2-Column Signature osurise Game Tiles (+ Dynamic Custom Game Cards) -->
+      <div id="games-tiles-grid" class="r2-tiles" data-reveal>
         <!-- Left: osu! (#ff66ab) -->
-        <article id="tile-osu" class="r2-tile r2-tile-osu">
+        <article id="tile-osu" class="r2-tile r2-tile-osu is-loading">
           <div class="r2-tile-bg" aria-hidden="true">
             <div class="bg-osu-ring"></div>
             <div class="bg-osu-ring r2"></div>
@@ -216,13 +263,22 @@
           <button type="button" id="btn-osu-bio-hint" class="r2-inline-pill is-dashed r2-card-hint owner-only" hidden data-i18n="addOsuBioHint">+ Write osu! intro</button>
 
           <ul id="osu-pills" class="r2-pills">
-            <li id="osu-stat-rank">#137,586</li>
-            <li id="osu-stat-pp">4,658pp</li>
-            <li id="osu-stat-acc">97.81%</li>
-            <li id="osu-stat-plays">1,214 plays</li>
-            <li id="osu-stat-level">Lv 70.17</li>
-            <li id="osu-stat-grades">29 SS · 49 S · 250 A</li>
+            <li id="osu-stat-rank" class="sk-pill">#—</li>
+            <li id="osu-stat-pp" class="sk-pill">—pp</li>
+            <li id="osu-stat-acc" class="sk-pill">—%</li>
+            <li id="osu-stat-plays" class="sk-pill">— plays</li>
+            <li id="osu-stat-level" class="sk-pill">Lv —</li>
+            <li id="osu-stat-grades" class="sk-pill">—</li>
           </ul>
+
+          <!-- Free Rank/PP History Sparkline (from osutrack stats_history) -->
+          <div id="osu-sparkline-wrap" class="osu-spark-wrap" hidden>
+            <div class="osu-spark-head">
+              <span class="r2-mono" data-i18n="osuTrendLabel">RANK TREND</span>
+              <span id="osu-delta-pill" class="osu-delta-pill"></span>
+            </div>
+            <svg id="osu-sparkline-svg" class="osu-spark-svg" viewBox="0 0 240 44" preserveAspectRatio="none" aria-label="osu! rank trend"></svg>
+          </div>
 
           <div class="r2-tile-foot">
             <div class="r2-tile-meta">
@@ -291,6 +347,9 @@
           <span id="memories-count" class="r2-mono muted">0 items</span>
         </div>
         <div id="memories-grid" class="memories-grid"></div>
+        <div id="memories-load-more-wrap" class="load-more-wrap" hidden>
+          <button type="button" id="btn-load-more-memories" class="r2-btn r2-btn-sm r2-btn-ghost" data-i18n="loadMoreBtn">Load more</button>
+        </div>
       </div>
     </section>
 
@@ -329,7 +388,7 @@
         <button type="button" class="icon-btn modal-close" data-close="owner-modal" aria-label="Close">✕</button>
       </div>
       <div id="owner-locked-view" class="modal-body">
-        <p class="modal-note" data-i18n="ownerModalNote">Enter your VeloDesk Cloud Sync Key to edit your profile, add Discord/Telegram, refresh live osu! stats, and upload game memories with AI auto-detection.</p>
+        <p class="modal-note" data-i18n="ownerModalNote">Enter your VeloDesk Cloud Sync Key to edit your profile, customize cards, refresh osu!, and upload game memories.</p>
         <form id="owner-form" class="form-stack" autocomplete="off">
           <label class="field-label" for="owner-key-input">Cloud Sync Key</label>
           <input id="owner-key-input" type="password" placeholder="Paste your sync key (Ctrl+V)..." required>
@@ -338,10 +397,11 @@
         </form>
       </div>
       <div id="owner-unlocked-view" class="modal-body" hidden>
-        <p class="modal-note" data-i18n="ownerActiveNote">Owner Mode is active on this browser. Edit your intro, upload screenshots, or lock when done.</p>
+        <p class="modal-note" data-i18n="ownerActiveNote">Owner Mode is active on this browser. Edit your intro, upload screenshots, export a backup, or lock when done.</p>
         <div class="form-stack">
           <button type="button" id="owner-open-profile-btn" class="r2-btn r2-btn-ghost btn-full" data-i18n="editProfile">Edit intro</button>
           <button type="button" id="owner-open-memory-btn" class="r2-btn r2-btn-primary btn-full" data-i18n="postMemoryBtn">+ Post memory</button>
+          <button type="button" id="owner-export-btn" class="r2-btn r2-btn-ghost btn-full" data-i18n="exportBackupBtn">Export backup (.json)</button>
           <button type="button" id="owner-lock-btn" class="btn-danger btn-full" data-i18n="lockBtn">Lock Owner Mode</button>
         </div>
       </div>
@@ -356,6 +416,29 @@
         <button type="button" class="icon-btn modal-close" data-close="profile-modal" aria-label="Close">✕</button>
       </div>
       <form id="profile-form" class="modal-body form-stack" autocomplete="off">
+        <!-- Custom Avatar & Accent Theme -->
+        <div class="pf-avatar-row">
+          <img id="pf-avatar-preview" class="pf-avatar-thumb" src="https://a.ppy.sh/30514999" alt="Avatar preview">
+          <div class="pf-avatar-actions">
+            <label class="r2-btn r2-btn-sm r2-btn-ghost">
+              <input id="pf-avatar-input" type="file" accept="image/*" hidden>
+              <span data-i18n="uploadAvatarBtn">Upload avatar</span>
+            </label>
+            <button type="button" id="pf-avatar-reset" class="r2-btn r2-btn-sm r2-btn-ghost" data-i18n="resetAvatarBtn">Use osu! avatar</button>
+          </div>
+        </div>
+
+        <div>
+          <span class="field-label" data-i18n="themeAccentLabel">Accent theme</span>
+          <div id="pf-theme-swatches" class="color-swatches">
+            <button type="button" class="swatch-btn" data-theme="lavender" title="Lavender" aria-label="Lavender"></button>
+            <button type="button" class="swatch-btn" data-theme="sakura" title="Sakura" aria-label="Sakura"></button>
+            <button type="button" class="swatch-btn" data-theme="amber" title="Amber" aria-label="Amber"></button>
+            <button type="button" class="swatch-btn" data-theme="ice" title="Ice" aria-label="Ice"></button>
+            <button type="button" class="swatch-btn" data-theme="mono" title="Mono" aria-label="Mono"></button>
+          </div>
+        </div>
+
         <div class="two-col">
           <div>
             <label class="field-label" for="pf-name">Display name</label>
@@ -407,8 +490,8 @@
         </div>
         <div id="profile-error" class="form-error" hidden></div>
         <div class="modal-footer">
-          <button type="button" class="r2-btn r2-btn-sm r2-btn-ghost modal-close" data-close="profile-modal">Cancel</button>
-          <button type="submit" id="profile-save-btn" class="r2-btn r2-btn-sm r2-btn-primary">Save</button>
+          <button type="button" class="r2-btn r2-btn-sm r2-btn-ghost modal-close" data-close="profile-modal" data-i18n="cancelBtn">Cancel</button>
+          <button type="submit" id="profile-save-btn" class="r2-btn r2-btn-sm r2-btn-primary" data-i18n="saveBtn">Save</button>
         </div>
       </form>
     </div>
@@ -509,6 +592,136 @@
     </div>
   </div>
 
+  <!-- ==================== CUSTOM GAME CARD MODAL ==================== -->
+  <div id="custom-game-modal" class="modal-overlay" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="cg-modal-title">
+      <div class="modal-head">
+        <h3 id="cg-modal-title" data-i18n="cgModalTitle">Game card</h3>
+        <button type="button" class="icon-btn modal-close" data-close="custom-game-modal" aria-label="Close">✕</button>
+      </div>
+      <form id="cg-form" class="modal-body form-stack" autocomplete="off">
+        <input type="hidden" id="cg-id">
+        <div class="two-col">
+          <div>
+            <label class="field-label" for="cg-title" data-i18n="cardTitleLabel">Card title</label>
+            <input id="cg-title" type="text" maxlength="60" placeholder="Valorant / Hollow Knight..." required>
+          </div>
+          <div>
+            <label class="field-label" for="cg-kicker" data-i18n="cardKickerLabel">Top subtitle (optional)</label>
+            <input id="cg-kicker" type="text" maxlength="80" placeholder="e.g. FPS / Roguelike">
+          </div>
+        </div>
+        <div>
+          <span class="field-label" data-i18n="cardColorLabel">Glow accent color</span>
+          <div id="cg-color-swatches" class="color-swatches">
+            <button type="button" class="swatch-btn" data-color="#a48dff" aria-label="Lavender"></button>
+            <button type="button" class="swatch-btn" data-color="#ff66ab" aria-label="Sakura"></button>
+            <button type="button" class="swatch-btn" data-color="#f2a23a" aria-label="Amber"></button>
+            <button type="button" class="swatch-btn" data-color="#5cc8ff" aria-label="Sky"></button>
+            <button type="button" class="swatch-btn" data-color="#4ade80" aria-label="Mint"></button>
+            <button type="button" class="swatch-btn" data-color="#fb7185" aria-label="Rose"></button>
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="cg-bio" data-i18n="cardBioLabel">Your intro / description</label>
+          <textarea id="cg-bio" rows="3" maxlength="600" placeholder="Write whatever you want..."></textarea>
+        </div>
+        <div>
+          <label class="field-label" for="cg-tags" data-i18n="cardTagsLabel">Tags (comma-separated, shown exactly as typed)</label>
+          <input id="cg-tags" type="text" maxlength="320" placeholder="e.g. Peak Ascendant, Main Jett">
+        </div>
+        <div class="two-col">
+          <div>
+            <label class="field-label" for="cg-link">Profile URL (optional https://)</label>
+            <input id="cg-link" type="url" maxlength="300" placeholder="https://tracker.gg/...">
+          </div>
+          <div>
+            <label class="field-label" for="cg-link-label">Button text</label>
+            <input id="cg-link-label" type="text" maxlength="40" placeholder="Profile ↗">
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="cg-footer" data-i18n="cardFooterLabel">Footer note (optional)</label>
+          <input id="cg-footer" type="text" maxlength="80" placeholder="Leave blank to hide">
+        </div>
+        <div id="cg-error" class="form-error" hidden></div>
+        <div class="modal-footer modal-footer-split">
+          <button type="button" id="cg-delete-btn" class="btn-danger" hidden data-i18n="deleteBtn">Delete</button>
+          <div class="modal-footer-right">
+            <button type="button" class="r2-btn r2-btn-sm r2-btn-ghost modal-close" data-close="custom-game-modal" data-i18n="cancelBtn">Cancel</button>
+            <button type="submit" id="cg-save-btn" class="r2-btn r2-btn-sm r2-btn-primary" data-i18n="saveBtn">Save</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== CUSTOM PROJECT MODAL ==================== -->
+  <div id="project-modal" class="modal-overlay" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="proj-modal-title">
+      <div class="modal-head">
+        <h3 id="proj-modal-title" data-i18n="projModalTitle">Project card</h3>
+        <button type="button" class="icon-btn modal-close" data-close="project-modal" aria-label="Close">✕</button>
+      </div>
+      <form id="proj-form" class="modal-body form-stack" autocomplete="off">
+        <input type="hidden" id="proj-id">
+        <div class="two-col">
+          <div>
+            <label class="field-label" for="proj-title">Project name</label>
+            <input id="proj-title" type="text" maxlength="60" placeholder="My awesome tool" required>
+          </div>
+          <div>
+            <label class="field-label" for="proj-kind">Stack / Category</label>
+            <input id="proj-kind" type="text" maxlength="80" placeholder="Rust · CLI / Web">
+          </div>
+        </div>
+        <div>
+          <span class="field-label" data-i18n="cardColorLabel">Glow accent color</span>
+          <div id="proj-color-swatches" class="color-swatches">
+            <button type="button" class="swatch-btn" data-color="#a48dff" aria-label="Lavender"></button>
+            <button type="button" class="swatch-btn" data-color="#ff66ab" aria-label="Sakura"></button>
+            <button type="button" class="swatch-btn" data-color="#f2a23a" aria-label="Amber"></button>
+            <button type="button" class="swatch-btn" data-color="#5cc8ff" aria-label="Sky"></button>
+            <button type="button" class="swatch-btn" data-color="#4ade80" aria-label="Mint"></button>
+            <button type="button" class="swatch-btn" data-color="#fb7185" aria-label="Rose"></button>
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="proj-desc">Description</label>
+          <textarea id="proj-desc" rows="3" maxlength="500" placeholder="What it does..."></textarea>
+        </div>
+        <div class="two-col">
+          <div>
+            <label class="field-label" for="proj-tags">Tags (comma-separated)</label>
+            <input id="proj-tags" type="text" maxlength="240" placeholder="TypeScript, Workers, D1">
+          </div>
+          <div>
+            <label class="field-label" for="proj-meta">Meta / Status</label>
+            <input id="proj-meta" type="text" maxlength="80" placeholder="v1.0 · Open source">
+          </div>
+        </div>
+        <div class="two-col">
+          <div>
+            <label class="field-label" for="proj-link">Live / Download URL (https://)</label>
+            <input id="proj-link" type="url" maxlength="300" placeholder="https://...">
+          </div>
+          <div>
+            <label class="field-label" for="proj-repo">GitHub Repo URL (https://)</label>
+            <input id="proj-repo" type="url" maxlength="300" placeholder="https://github.com/...">
+          </div>
+        </div>
+        <div id="proj-error" class="form-error" hidden></div>
+        <div class="modal-footer modal-footer-split">
+          <button type="button" id="proj-delete-btn" class="btn-danger" hidden data-i18n="deleteBtn">Delete</button>
+          <div class="modal-footer-right">
+            <button type="button" class="r2-btn r2-btn-sm r2-btn-ghost modal-close" data-close="project-modal" data-i18n="cancelBtn">Cancel</button>
+            <button type="submit" id="proj-save-btn" class="r2-btn r2-btn-sm r2-btn-primary" data-i18n="saveBtn">Save</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- ==================== POST / EDIT MEMORY MODAL ==================== -->
   <div id="memory-modal" class="modal-overlay" hidden>
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="memory-modal-title">
@@ -522,7 +735,7 @@
           <input id="mem-file-input" type="file" accept="image/*" hidden>
           <img id="mem-preview-img" alt="Screenshot preview" hidden>
           <div id="mem-upload-copy" class="upload-copy">
-            <strong data-i18n="pickShotLabel">Choose a game screenshot</strong>
+            <strong data-i18n="pickShotLabel">Drop, paste (Ctrl+V), or choose a screenshot</strong>
             <small data-i18n="pickShotHint">AI detects the game automatically &amp; compresses to crisp WebP</small>
           </div>
         </label>
@@ -543,11 +756,11 @@
         <div class="two-col">
           <div>
             <label class="field-label" for="mem-title">Title / Moment</label>
-            <input id="mem-title" type="text" maxlength="140" placeholder="Aoi · Đại chiến đỉnh cao" required>
+            <input id="mem-title" type="text" maxlength="140" placeholder="Title of screenshot..." required>
           </div>
           <div>
-            <label class="field-label" for="mem-badge">Badge (Rank / IGN / Score)</label>
-            <input id="mem-badge" type="text" maxlength="60" placeholder="tuilaKiet. · Cao Thủ">
+            <label class="field-label" for="mem-badge">Badge (optional)</label>
+            <input id="mem-badge" type="text" maxlength="60" placeholder="Optional badge...">
           </div>
         </div>
 
@@ -556,14 +769,20 @@
           <textarea id="mem-caption" rows="2" maxlength="600" placeholder="Short story or date of the match..."></textarea>
         </div>
 
-        <div>
-          <label class="field-label" for="mem-link">Profile / Clip URL (optional https://)</label>
-          <input id="mem-link" type="url" maxlength="300" placeholder="https://...">
+        <div class="two-col">
+          <div>
+            <label class="field-label" for="mem-link">Profile / Clip URL (optional https://)</label>
+            <input id="mem-link" type="url" maxlength="300" placeholder="https://...">
+          </div>
+          <label class="check-row" for="mem-pinned">
+            <input id="mem-pinned" type="checkbox">
+            <span data-i18n="pinMemoryLabel">Pin to top of gallery</span>
+          </label>
         </div>
 
         <div id="memory-error" class="form-error" hidden></div>
         <div class="modal-footer">
-          <button type="button" class="r2-btn r2-btn-sm r2-btn-ghost modal-close" data-close="memory-modal">Cancel</button>
+          <button type="button" class="r2-btn r2-btn-sm r2-btn-ghost modal-close" data-close="memory-modal" data-i18n="cancelBtn">Cancel</button>
           <button type="submit" id="memory-save-btn" class="r2-btn r2-btn-sm r2-btn-primary">Publish</button>
         </div>
       </form>
@@ -577,11 +796,17 @@
         <div class="lb-head-info">
           <span id="lb-game" class="game-tag">Game</span>
           <h3 id="lb-title">Memory</h3>
+          <span id="lb-counter" class="r2-mono muted"></span>
         </div>
-        <button type="button" class="icon-btn modal-close" data-close="lightbox-modal" aria-label="Close">✕</button>
+        <div class="lb-head-btns">
+          <button type="button" id="lb-zoom-btn" class="icon-btn" title="Toggle 1:1 zoom" aria-label="Toggle zoom">⊕</button>
+          <button type="button" class="icon-btn modal-close" data-close="lightbox-modal" aria-label="Close">✕</button>
+        </div>
       </div>
-      <div class="lb-media">
+      <div id="lb-media-wrap" class="lb-media">
+        <button type="button" id="lb-prev-btn" class="lb-nav-btn is-prev" aria-label="Previous">‹</button>
         <img id="lb-img" alt="">
+        <button type="button" id="lb-next-btn" class="lb-nav-btn is-next" aria-label="Next">›</button>
       </div>
       <div class="modal-body lb-meta">
         <div class="lb-badges">
@@ -590,7 +815,9 @@
         </div>
         <p id="lb-caption" class="lb-caption" hidden></p>
         <div class="lb-actions">
+          <a id="lb-download-btn" class="r2-btn r2-btn-sm r2-btn-ghost" href="#" download>Download</a>
           <a id="lb-link" class="r2-btn r2-btn-sm r2-btn-ghost" href="#" target="_blank" rel="noopener noreferrer" hidden>Open link ↗</a>
+          <button type="button" id="lb-pin-btn" class="r2-btn r2-btn-sm r2-btn-ghost owner-only" hidden>Pin</button>
           <button type="button" id="lb-edit-btn" class="r2-btn r2-btn-sm r2-btn-ghost owner-only" hidden>Edit</button>
           <button type="button" id="lb-delete-btn" class="btn-danger owner-only" hidden>Delete</button>
         </div>
@@ -598,7 +825,7 @@
     </div>
   </div>
 
-  <div id="toast" class="toast" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="/assets/portfolio.js" defer></script>
 </body>

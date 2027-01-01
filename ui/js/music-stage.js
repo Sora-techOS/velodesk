@@ -559,6 +559,15 @@
       } else {
         this.stopTicker();
       }
+
+      if (typeof TelegramModule !== 'undefined' && TelegramModule && typeof TelegramModule.publishNowPlaying === 'function') {
+        TelegramModule.publishNowPlaying({
+          track: this.state.found ? this.state.track : '',
+          artist: this.state.found ? this.state.artist : '',
+          album: this.state.found ? this.state.album : '',
+          isPlaying: Boolean(this.state.found && this.state.playing),
+        });
+      }
     },
 
     startTicker() {
