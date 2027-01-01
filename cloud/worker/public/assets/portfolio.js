@@ -28,11 +28,29 @@
       spec4Title: 'ZeroGPU Upscaler',
       spec4Desc: 'Cloud 2x/4x UltraMix & Nature enhancement with live 60 FPS before/after blend.',
       gamesHeading: 'About me · Games',
-      gamesSub: 'Live osu! ranking alongside Arena of Valor profiles and AI-sorted screenshots.',
+      editAboutBtn: '✎ Edit intro',
+      addAboutHint: '+ Write your About me intro',
+      addOsuBioHint: '+ Write osu! intro',
+      addAovBioHint: '+ Write Liên Quân intro',
+      profileBioHint: 'Write freely in either box — if only one is filled, it shows across both EN/VI. Leave any optional field blank to hide it.',
+      aboutModalTitle: 'About me intro',
+      aboutBioLabel: 'Intro text (leave blank to hide)',
+      aovModalTitle: 'Customize Liên Quân card',
+      osuModalTitle: 'Customize osu! card',
+      cardTitleLabel: 'Card title',
+      cardKickerLabel: 'Top subtitle (optional)',
+      cardBioLabel: 'Your intro / description',
+      cardTagsLabel: 'Tags (comma-separated, shown exactly as typed)',
+      cardFooterLabel: 'Footer note (optional)',
+      cancelBtn: 'Cancel',
+      saveBtn: 'Save',
+      aovSettingsTip: 'Customize Liên Quân card',
+      osuSettingsTip: 'Customize osu! card',
+      unlockToEditAov: 'Unlock Owner Mode to customize the Liên Quân card.',
+      unlockToEditOsu: 'Unlock Owner Mode to customize the osu! card.',
+      unlockToEditAbout: 'Unlock Owner Mode to edit About me.',
       postMemoryBtn: '+ Post memory',
       refreshBtn: 'Refresh',
-      aovTag2: 'Profiles & Highlights',
-      aovSub: 'AI-sorted memories',
       viewGalleryBtn: 'View gallery',
       topPlaysLabel: 'TOP PP PLAYS',
       memoriesHeading: 'GAME MEMORIES & PROFILES',
@@ -78,11 +96,29 @@
       spec4Title: 'ZeroGPU Upscaler',
       spec4Desc: 'Làm nét ảnh Cloud 2x/4x UltraMix & Nature, kéo so sánh trực tiếp 60 FPS.',
       gamesHeading: 'About me · Game',
-      gamesSub: 'Tự động cập nhật rank osu!, lưu ảnh profile Liên Quân và kỷ niệm game do AI tự phân loại.',
+      editAboutBtn: '✎ Sửa giới thiệu',
+      addAboutHint: '+ Tự viết lời giới thiệu About me',
+      addOsuBioHint: '+ Tự viết giới thiệu osu!',
+      addAovBioHint: '+ Tự viết giới thiệu Liên Quân',
+      profileBioHint: 'Viết tự do ở 1 trong 2 ô — nếu chỉ điền 1 ô sẽ tự hiện cho cả EN/VI. Để trống ô nào thì sẽ ẩn ô đó.',
+      aboutModalTitle: 'Lời giới thiệu About me',
+      aboutBioLabel: 'Nội dung tự viết (để trống để ẩn)',
+      aovModalTitle: 'Tùy chỉnh thẻ Liên Quân',
+      osuModalTitle: 'Tùy chỉnh thẻ osu!',
+      cardTitleLabel: 'Tiêu đề thẻ',
+      cardKickerLabel: 'Dòng phụ góc trên (tùy chọn)',
+      cardBioLabel: 'Giới thiệu / mô tả tự viết',
+      cardTagsLabel: 'Thẻ tag (cách nhau bằng dấu phẩy, giữ nguyên chữ bạn gõ)',
+      cardFooterLabel: 'Ghi chú góc dưới trái (tùy chọn)',
+      cancelBtn: 'Hủy',
+      saveBtn: 'Lưu',
+      aovSettingsTip: 'Tùy chỉnh thẻ Liên Quân',
+      osuSettingsTip: 'Tùy chỉnh thẻ osu!',
+      unlockToEditAov: 'Mở khóa Chủ nhà để chỉnh sửa thẻ Liên Quân.',
+      unlockToEditOsu: 'Mở khóa Chủ nhà để chỉnh sửa thẻ osu!.',
+      unlockToEditAbout: 'Mở khóa Chủ nhà để sửa giới thiệu About me.',
       postMemoryBtn: '+ Đăng kỷ niệm',
       refreshBtn: 'Làm mới',
-      aovTag2: 'Ảnh profile & Highlight',
-      aovSub: 'AI tự phân loại',
       viewGalleryBtn: 'Xem ảnh',
       topPlaysLabel: 'TOP PP PLAYS',
       memoriesHeading: 'KỶ NIỆM & ẢNH PROFILE GAME',
@@ -114,16 +150,25 @@
     activeGameFilter: '__all__',
     profile: {
       displayName: 'gkiet',
-      schoolEn: 'University of Information Technology (UIT — VNU-HCM)',
-      schoolVi: 'ĐH Công nghệ Thông tin (UIT — ĐHQG-HCM)',
+      schoolEn: '',
+      schoolVi: '',
       age: '',
-      bioEn: 'CS student building lightweight desktop & cloud tools with Rust, Tauri, and Workers AI. Off hours on osu! and Arena of Valor.',
-      bioVi: 'Sinh viên UIT thích tự dựng ứng dụng desktop & cloud gọn nhẹ bằng Rust, Tauri và Workers AI. Rảnh tay là cày osu! với Liên Quân.',
+      bioEn: '',
+      bioVi: '',
+      aboutBio: '',
       githubUrl: 'https://github.com/Sora-techOS',
       discord: '',
       telegramUrl: '',
       osuUserId: '30514999',
-      aovIgn: 'tuilaKiet.',
+      osuKicker: '',
+      osuBio: '',
+      osuTags: [],
+      aovKicker: '',
+      aovTitle: 'Liên Quân',
+      aovBio: '',
+      aovTags: [],
+      aovFooter: '',
+      aovIgn: '',
       avatarUrl: 'https://a.ppy.sh/30514999',
     },
     memories: [],
@@ -174,6 +219,7 @@
   }
 
   function applyOwnerUi() {
+    document.body.classList.toggle('is-owner', State.isOwner);
     document.querySelectorAll('.owner-only').forEach((el) => {
       el.hidden = !State.isOwner;
     });
@@ -187,15 +233,53 @@
     renderMemories();
   }
 
+  function renderAovPills() {
+    const list = $('aov-pills');
+    if (!list) return;
+    list.textContent = '';
+    const tags = Array.isArray(State.profile.aovTags) ? State.profile.aovTags : [];
+    for (const tag of tags) {
+      const li = document.createElement('li');
+      li.textContent = tag;
+      list.appendChild(li);
+    }
+    const aovCount = State.memories.filter((m) => String(m.game || '').trim() === 'Liên Quân Mobile').length;
+    const countLi = document.createElement('li');
+    countLi.id = 'aov-mem-count-pill';
+    countLi.textContent = State.lang === 'vi' ? `${aovCount} ảnh` : `${aovCount} screenshots`;
+    list.appendChild(countLi);
+  }
+
+  function renderOsuCustomTags() {
+    const list = $('osu-pills');
+    if (!list) return;
+    list.querySelectorAll('li[data-custom-osu-tag="1"]').forEach((el) => el.remove());
+    const tags = Array.isArray(State.profile.osuTags) ? State.profile.osuTags : [];
+    for (const tag of tags) {
+      const li = document.createElement('li');
+      li.dataset.customOsuTag = '1';
+      li.textContent = tag;
+      list.appendChild(li);
+    }
+  }
+
   function renderProfile() {
     const p = State.profile;
     $('profile-name').textContent = p.displayName || 'gkiet';
-    $('profile-school').textContent = State.lang === 'vi'
+    const schoolText = State.lang === 'vi'
       ? (p.schoolVi || p.schoolEn || '')
       : (p.schoolEn || p.schoolVi || '');
-    $('profile-bio').textContent = State.lang === 'vi'
+    const schoolEl = $('profile-school');
+    schoolEl.textContent = schoolText;
+    schoolEl.hidden = !schoolText;
+
+    const bioText = State.lang === 'vi'
       ? (p.bioVi || p.bioEn || '')
       : (p.bioEn || p.bioVi || '');
+    const bioEl = $('profile-bio');
+    bioEl.textContent = bioText;
+    bioEl.hidden = !bioText;
+
     if (p.avatarUrl) $('profile-avatar').src = p.avatarUrl;
 
     const ageEl = $('profile-age');
@@ -261,8 +345,69 @@
     const fOsu = $('footer-osu');
     if (fOsu) fOsu.href = osuUrl;
 
-    const aovChip = $('aov-ign-chip');
-    if (aovChip) aovChip.textContent = p.aovIgn ? `IGN · ${p.aovIgn}` : 'Arena of Valor';
+    // About me section freeform intro
+    const aboutSub = $('games-sub');
+    const aboutHint = $('btn-about-hint');
+    const aboutEdit = $('btn-edit-about');
+    if (p.aboutBio) {
+      if (aboutSub) { aboutSub.textContent = p.aboutBio; aboutSub.hidden = false; }
+      if (aboutHint) aboutHint.hidden = true;
+      if (aboutEdit) aboutEdit.hidden = !State.isOwner;
+    } else {
+      if (aboutSub) { aboutSub.textContent = ''; aboutSub.hidden = true; }
+      if (aboutHint) aboutHint.hidden = !State.isOwner;
+      if (aboutEdit) aboutEdit.hidden = true;
+    }
+
+    // osu! customizable card fields (keep kicker unhidden so button stays top-right)
+    const osuBtn = $('btn-osu-settings');
+    if (osuBtn) {
+      osuBtn.setAttribute('aria-label', t('osuSettingsTip'));
+      osuBtn.setAttribute('title', t('osuSettingsTip'));
+    }
+    const osuKicker = $('osu-kicker');
+    if (osuKicker) osuKicker.textContent = p.osuKicker || '';
+    const osuBio = $('osu-bio');
+    const osuBioHint = $('btn-osu-bio-hint');
+    if (p.osuBio) {
+      if (osuBio) { osuBio.textContent = p.osuBio; osuBio.hidden = false; }
+      if (osuBioHint) osuBioHint.hidden = true;
+    } else {
+      if (osuBio) { osuBio.textContent = ''; osuBio.hidden = true; }
+      if (osuBioHint) osuBioHint.hidden = !State.isOwner;
+    }
+    renderOsuCustomTags();
+
+    // Liên Quân customizable card fields (keep kicker unhidden so button stays top-right)
+    const aovBtn = $('btn-aov-settings');
+    if (aovBtn) {
+      aovBtn.setAttribute('aria-label', t('aovSettingsTip'));
+      aovBtn.setAttribute('title', t('aovSettingsTip'));
+    }
+    const aovKicker = $('aov-kicker');
+    if (aovKicker) aovKicker.textContent = p.aovKicker || '';
+    const aovTitleText = p.aovTitle || 'Liên Quân';
+    const aovTitle = $('aov-title');
+    const aovTitleHot = $('aov-title-hot');
+    if (aovTitle) aovTitle.textContent = aovTitleText;
+    if (aovTitleHot) aovTitleHot.textContent = aovTitleText;
+
+    const aovBio = $('aov-bio');
+    const aovBioHint = $('btn-aov-bio-hint');
+    if (p.aovBio) {
+      if (aovBio) { aovBio.textContent = p.aovBio; aovBio.hidden = false; }
+      if (aovBioHint) aovBioHint.hidden = true;
+    } else {
+      if (aovBio) { aovBio.textContent = ''; aovBio.hidden = true; }
+      if (aovBioHint) aovBioHint.hidden = !State.isOwner;
+    }
+
+    const aovFooter = $('aov-footer-text');
+    if (aovFooter) {
+      aovFooter.textContent = p.aovFooter || '';
+      aovFooter.hidden = !p.aovFooter;
+    }
+    renderAovPills();
   }
 
   function renderOsu() {
@@ -367,9 +512,7 @@
     if (!bar) return;
     bar.textContent = '';
     const buckets = getGameBuckets();
-    const aovCount = State.memories.filter((m) => String(m.game || '').trim() === 'Liên Quân Mobile').length;
-    const aovPill = $('aov-mem-count-pill');
-    if (aovPill) aovPill.textContent = `${aovCount} screenshots`;
+    renderAovPills();
 
     const makeTab = (id, label, count) => {
       const btn = document.createElement('button');
@@ -512,11 +655,52 @@
     $('pf-telegram').value = p.telegramUrl || '';
     $('pf-github').value = p.githubUrl || '';
     $('pf-osu').value = p.osuUserId || '30514999';
-    $('pf-aov').value = p.aovIgn || '';
     $('pf-bio-en').value = p.bioEn || '';
     $('pf-bio-vi').value = p.bioVi || '';
     $('profile-error').hidden = true;
     openModal('profile-modal');
+  }
+
+  function openAboutModal() {
+    if (!State.isOwner) {
+      openModal('owner-modal');
+      showToast(t('unlockToEditAbout'));
+      return;
+    }
+    $('ab-bio-input').value = State.profile.aboutBio || '';
+    $('about-error').hidden = true;
+    openModal('about-modal');
+  }
+
+  function openAovModal() {
+    if (!State.isOwner) {
+      openModal('owner-modal');
+      showToast(t('unlockToEditAov'));
+      return;
+    }
+    const p = State.profile;
+    $('aov-title-input').value = p.aovTitle || 'Liên Quân';
+    $('aov-kicker-input').value = p.aovKicker || '';
+    $('aov-bio-input').value = p.aovBio || '';
+    $('aov-tags-input').value = Array.isArray(p.aovTags) ? p.aovTags.join(', ') : '';
+    $('aov-footer-input').value = p.aovFooter || '';
+    $('aov-error').hidden = true;
+    openModal('aov-modal');
+  }
+
+  function openOsuModal() {
+    if (!State.isOwner) {
+      openModal('owner-modal');
+      showToast(t('unlockToEditOsu'));
+      return;
+    }
+    const p = State.profile;
+    $('osu-id-input').value = p.osuUserId || '30514999';
+    $('osu-kicker-input').value = p.osuKicker || '';
+    $('osu-bio-input').value = p.osuBio || '';
+    $('osu-tags-input').value = Array.isArray(p.osuTags) ? p.osuTags.join(', ') : '';
+    $('osu-error').hidden = true;
+    openModal('osu-modal');
   }
 
   function openMemoryModal(item = null, presetGame = 'Liên Quân Mobile') {
@@ -813,6 +997,12 @@
     $('btn-age-hint').addEventListener('click', openProfileModal);
     $('btn-discord-hint').addEventListener('click', openProfileModal);
     $('btn-telegram-hint').addEventListener('click', openProfileModal);
+    $('btn-edit-about').addEventListener('click', openAboutModal);
+    $('btn-about-hint').addEventListener('click', openAboutModal);
+    $('btn-aov-settings').addEventListener('click', openAovModal);
+    $('btn-aov-bio-hint').addEventListener('click', openAovModal);
+    $('btn-osu-settings').addEventListener('click', openOsuModal);
+    $('btn-osu-bio-hint').addEventListener('click', openOsuModal);
     $('btn-add-memory').addEventListener('click', () => openMemoryModal(null, State.activeGameFilter !== '__all__' ? State.activeGameFilter : 'Liên Quân Mobile'));
 
     $('owner-form').addEventListener('submit', async (e) => {
@@ -859,7 +1049,6 @@
             telegramUrl: $('pf-telegram').value.trim(),
             githubUrl: $('pf-github').value.trim(),
             osuUserId: $('pf-osu').value.trim(),
-            aovIgn: $('pf-aov').value.trim(),
             bioEn: $('pf-bio-en').value.trim(),
             bioVi: $('pf-bio-vi').value.trim(),
           },
@@ -874,6 +1063,85 @@
         errEl.hidden = false;
       } finally {
         $('profile-save-btn').disabled = false;
+      }
+    });
+
+    $('about-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = $('about-error');
+      errEl.hidden = true;
+      $('about-save-btn').disabled = true;
+      try {
+        const res = await apiJson('/api/public/profile', {
+          method: 'POST',
+          body: { aboutBio: $('ab-bio-input').value.trim() },
+        });
+        if (res.profile) State.profile = res.profile;
+        renderProfile();
+        closeModal('about-modal');
+        showToast(State.lang === 'vi' ? 'Đã lưu phần About me.' : 'About me saved.');
+      } catch (err) {
+        errEl.textContent = err.message || 'Could not save.';
+        errEl.hidden = false;
+      } finally {
+        $('about-save-btn').disabled = false;
+      }
+    });
+
+    $('aov-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = $('aov-error');
+      errEl.hidden = true;
+      $('aov-save-btn').disabled = true;
+      try {
+        const res = await apiJson('/api/public/profile', {
+          method: 'POST',
+          body: {
+            aovTitle: $('aov-title-input').value.trim(),
+            aovKicker: $('aov-kicker-input').value.trim(),
+            aovBio: $('aov-bio-input').value.trim(),
+            aovTags: $('aov-tags-input').value,
+            aovFooter: $('aov-footer-input').value.trim(),
+          },
+        });
+        if (res.profile) State.profile = res.profile;
+        renderProfile();
+        closeModal('aov-modal');
+        showToast(State.lang === 'vi' ? 'Đã lưu thẻ Liên Quân.' : 'Liên Quân card saved.');
+      } catch (err) {
+        errEl.textContent = err.message || 'Could not save.';
+        errEl.hidden = false;
+      } finally {
+        $('aov-save-btn').disabled = false;
+      }
+    });
+
+    $('osu-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = $('osu-error');
+      errEl.hidden = true;
+      $('osu-save-btn').disabled = true;
+      try {
+        const prevOsuId = State.profile.osuUserId;
+        const res = await apiJson('/api/public/profile', {
+          method: 'POST',
+          body: {
+            osuUserId: $('osu-id-input').value.trim(),
+            osuKicker: $('osu-kicker-input').value.trim(),
+            osuBio: $('osu-bio-input').value.trim(),
+            osuTags: $('osu-tags-input').value,
+          },
+        });
+        if (res.profile) State.profile = res.profile;
+        renderProfile();
+        closeModal('osu-modal');
+        showToast(State.lang === 'vi' ? 'Đã lưu thẻ osu!.' : 'osu! card saved.');
+        if (State.profile.osuUserId !== prevOsuId) loadOsu(true);
+      } catch (err) {
+        errEl.textContent = err.message || 'Could not save.';
+        errEl.hidden = false;
+      } finally {
+        $('osu-save-btn').disabled = false;
       }
     });
 

@@ -111,11 +111,11 @@ function statusPageResponse() {
 
       <div class="r2-lead r2-in" style="--d:210ms">
         <p class="r2-lead-main">
-          <span id="profile-school">University of Information Technology (UIT — VNU-HCM)</span>
+          <span id="profile-school"></span>
           <span id="profile-age" class="r2-inline-pill" hidden></span>
           <button type="button" id="btn-age-hint" class="r2-inline-pill is-dashed owner-only" hidden data-i18n="addAge">+ Add age</button>
         </p>
-        <p id="profile-bio" class="r2-lead-sub">CS student building lightweight desktop &amp; cloud tools with Rust, Tauri, and Workers AI. Off hours on osu! and Arena of Valor.</p>
+        <p id="profile-bio" class="r2-lead-sub is-preline" hidden></p>
       </div>
 
       <div class="r2-social-row r2-in" style="--d:290ms">
@@ -231,8 +231,12 @@ function statusPageResponse() {
     <section id="games" class="r2-sec">
       <div class="r2-sec-head" data-reveal>
         <div>
-          <h2 class="r2-h" data-i18n="gamesHeading">About me · Games</h2>
-          <p class="r2-sec-sub" data-i18n="gamesSub">Live osu! ranking alongside Arena of Valor profiles and AI-sorted screenshots.</p>
+          <div class="r2-sec-title-row">
+            <h2 class="r2-h" data-i18n="gamesHeading">About me · Games</h2>
+            <button type="button" id="btn-edit-about" class="r2-inline-pill is-edit-pill owner-only" hidden data-i18n="editAboutBtn">✎ Edit intro</button>
+          </div>
+          <p id="games-sub" class="r2-sec-sub is-preline" hidden></p>
+          <button type="button" id="btn-about-hint" class="r2-inline-pill is-dashed r2-sec-hint owner-only" hidden data-i18n="addAboutHint">+ Write your About me intro</button>
         </div>
         <button type="button" id="btn-add-memory" class="r2-btn r2-btn-sm r2-btn-primary owner-only" hidden>
           <span data-i18n="postMemoryBtn">+ Post memory</span>
@@ -249,8 +253,8 @@ function statusPageResponse() {
           </div>
 
           <div class="r2-tile-top">
-            <span class="r2-tile-kind">Rhythm · osu!standard</span>
-            <span class="r2-tile-logo is-osu" aria-hidden="true">osu!</span>
+            <span id="osu-kicker" class="r2-tile-kind"></span>
+            <button type="button" id="btn-osu-settings" class="r2-tile-logo is-osu is-btn" aria-label="Customize osu! card" title="Customize osu! card">osu!</button>
           </div>
 
           <div class="r2-tile-title-wrap">
@@ -258,7 +262,10 @@ function statusPageResponse() {
             <span class="r2-tile-name is-hot" aria-hidden="true">osu!</span>
           </div>
 
-          <ul class="r2-pills">
+          <p id="osu-bio" class="r2-tile-desc is-preline" hidden></p>
+          <button type="button" id="btn-osu-bio-hint" class="r2-inline-pill is-dashed r2-card-hint owner-only" hidden data-i18n="addOsuBioHint">+ Write osu! intro</button>
+
+          <ul id="osu-pills" class="r2-pills">
             <li id="osu-stat-rank">#137,586</li>
             <li id="osu-stat-pp">4,658pp</li>
             <li id="osu-stat-acc">97.81%</li>
@@ -288,29 +295,25 @@ function statusPageResponse() {
           </div>
 
           <div class="r2-tile-top">
-            <span class="r2-tile-kind">MOBA · Arena of Valor</span>
-            <span class="r2-tile-logo is-aov" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><circle cx="12" cy="12" r="3"/></svg>
-            </span>
+            <span id="aov-kicker" class="r2-tile-kind"></span>
+            <button type="button" id="btn-aov-settings" class="r2-tile-logo is-aov is-btn" aria-label="Customize Liên Quân card" title="Customize Liên Quân card">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
           </div>
 
           <div class="r2-tile-title-wrap">
-            <h3 class="r2-tile-name">Liên Quân</h3>
-            <span class="r2-tile-name is-hot" aria-hidden="true">Liên Quân</span>
+            <h3 id="aov-title" class="r2-tile-name">Liên Quân</h3>
+            <span id="aov-title-hot" class="r2-tile-name is-hot" aria-hidden="true">Liên Quân</span>
           </div>
 
-          <ul class="r2-pills">
-            <li id="aov-ign-chip">IGN · tuilaKiet.</li>
-            <li>Aoi</li>
-            <li data-i18n="aovTag2">Profiles &amp; Highlights</li>
-            <li id="aov-mem-count-pill">0 screenshots</li>
-          </ul>
+          <p id="aov-bio" class="r2-tile-desc is-preline" hidden></p>
+          <button type="button" id="btn-aov-bio-hint" class="r2-inline-pill is-dashed r2-card-hint owner-only" hidden data-i18n="addAovBioHint">+ Write Liên Quân intro</button>
+
+          <ul id="aov-pills" class="r2-pills"></ul>
 
           <div class="r2-tile-foot">
-            <div class="r2-tile-meta">
-              <b>Arena of Valor</b>
-              <span class="r2-tile-sep" aria-hidden="true"></span>
-              <span class="r2-tile-trial" data-i18n="aovSub">AI-sorted memories</span>
+            <div id="aov-foot-meta" class="r2-tile-meta">
+              <span id="aov-footer-text" class="r2-tile-trial" hidden></span>
             </div>
             <div class="r2-tile-btns">
               <button type="button" id="btn-filter-aov" class="r2-btn r2-btn-sm r2-btn-ghost" data-i18n="viewGalleryBtn">View gallery</button>
@@ -443,22 +446,114 @@ function statusPageResponse() {
             <input id="pf-osu" type="text" maxlength="20" placeholder="30514999">
           </div>
         </div>
-        <div>
-          <label class="field-label" for="pf-aov">Liên Quân IGN</label>
-          <input id="pf-aov" type="text" maxlength="60" placeholder="tuilaKiet.">
-        </div>
+        <p class="modal-note" data-i18n="profileBioHint">Write freely in either box — if only one is filled, it shows across both EN/VI. Leave any optional field blank to hide it.</p>
         <div>
           <label class="field-label" for="pf-bio-en">Bio (EN)</label>
-          <textarea id="pf-bio-en" rows="2" maxlength="400"></textarea>
+          <textarea id="pf-bio-en" rows="3" maxlength="600" placeholder="Write whatever you want..."></textarea>
         </div>
         <div>
           <label class="field-label" for="pf-bio-vi">Giới thiệu (VI)</label>
-          <textarea id="pf-bio-vi" rows="2" maxlength="400"></textarea>
+          <textarea id="pf-bio-vi" rows="3" maxlength="600" placeholder="Tự viết giới thiệu của bạn..."></textarea>
         </div>
         <div id="profile-error" class="form-error" hidden></div>
         <div class="modal-footer">
           <button type="button" class="r2-btn r2-btn-sm r2-btn-ghost modal-close" data-close="profile-modal">Cancel</button>
           <button type="submit" id="profile-save-btn" class="r2-btn r2-btn-sm r2-btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== EDIT ABOUT ME MODAL ==================== -->
+  <div id="about-modal" class="modal-overlay" hidden>
+    <div class="modal-card modal-sm" role="dialog" aria-modal="true" aria-labelledby="about-modal-title">
+      <div class="modal-head">
+        <h3 id="about-modal-title" data-i18n="aboutModalTitle">About me intro</h3>
+        <button type="button" class="icon-btn modal-close" data-close="about-modal" aria-label="Close">✕</button>
+      </div>
+      <form id="about-form" class="modal-body form-stack" autocomplete="off">
+        <div>
+          <label class="field-label" for="ab-bio-input" data-i18n="aboutBioLabel">Intro text (leave blank to hide)</label>
+          <textarea id="ab-bio-input" rows="4" maxlength="600" placeholder="Write your own About me paragraph..."></textarea>
+        </div>
+        <div id="about-error" class="form-error" hidden></div>
+        <div class="modal-footer">
+          <button type="button" class="r2-btn r2-btn-sm r2-btn-ghost modal-close" data-close="about-modal" data-i18n="cancelBtn">Cancel</button>
+          <button type="submit" id="about-save-btn" class="r2-btn r2-btn-sm r2-btn-primary" data-i18n="saveBtn">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== CUSTOMIZE LIÊN QUÂN CARD MODAL ==================== -->
+  <div id="aov-modal" class="modal-overlay" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="aov-modal-title">
+      <div class="modal-head">
+        <h3 id="aov-modal-title" data-i18n="aovModalTitle">Customize Liên Quân card</h3>
+        <button type="button" class="icon-btn modal-close" data-close="aov-modal" aria-label="Close">✕</button>
+      </div>
+      <form id="aov-form" class="modal-body form-stack" autocomplete="off">
+        <div class="two-col">
+          <div>
+            <label class="field-label" for="aov-title-input" data-i18n="cardTitleLabel">Card title</label>
+            <input id="aov-title-input" type="text" maxlength="60" placeholder="Liên Quân">
+          </div>
+          <div>
+            <label class="field-label" for="aov-kicker-input" data-i18n="cardKickerLabel">Top subtitle (optional)</label>
+            <input id="aov-kicker-input" type="text" maxlength="80" placeholder="Leave blank to hide">
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="aov-bio-input" data-i18n="cardBioLabel">Your intro / description</label>
+          <textarea id="aov-bio-input" rows="4" maxlength="600" placeholder="Write whatever you want about your profile, heroes, or memories..."></textarea>
+        </div>
+        <div>
+          <label class="field-label" for="aov-tags-input" data-i18n="cardTagsLabel">Tags (comma-separated, shown exactly as typed)</label>
+          <input id="aov-tags-input" type="text" maxlength="320" placeholder="e.g. Aoi, Mid / Jungle, my nickname">
+        </div>
+        <div>
+          <label class="field-label" for="aov-footer-input" data-i18n="cardFooterLabel">Footer note (optional)</label>
+          <input id="aov-footer-input" type="text" maxlength="80" placeholder="Leave blank to hide">
+        </div>
+        <div id="aov-error" class="form-error" hidden></div>
+        <div class="modal-footer">
+          <button type="button" class="r2-btn r2-btn-sm r2-btn-ghost modal-close" data-close="aov-modal" data-i18n="cancelBtn">Cancel</button>
+          <button type="submit" id="aov-save-btn" class="r2-btn r2-btn-sm r2-btn-primary" data-i18n="saveBtn">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== CUSTOMIZE OSU! CARD MODAL ==================== -->
+  <div id="osu-modal" class="modal-overlay" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="osu-modal-title">
+      <div class="modal-head">
+        <h3 id="osu-modal-title" data-i18n="osuModalTitle">Customize osu! card</h3>
+        <button type="button" class="icon-btn modal-close" data-close="osu-modal" aria-label="Close">✕</button>
+      </div>
+      <form id="osu-form" class="modal-body form-stack" autocomplete="off">
+        <div class="two-col">
+          <div>
+            <label class="field-label" for="osu-id-input">osu! User ID</label>
+            <input id="osu-id-input" type="text" maxlength="20" placeholder="30514999">
+          </div>
+          <div>
+            <label class="field-label" for="osu-kicker-input" data-i18n="cardKickerLabel">Top subtitle (optional)</label>
+            <input id="osu-kicker-input" type="text" maxlength="80" placeholder="Leave blank to hide">
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="osu-bio-input" data-i18n="cardBioLabel">Your intro / description</label>
+          <textarea id="osu-bio-input" rows="4" maxlength="500" placeholder="Write your playstyle, tablet/keyboard, or note..."></textarea>
+        </div>
+        <div>
+          <label class="field-label" for="osu-tags-input" data-i18n="cardTagsLabel">Tags (comma-separated, shown exactly as typed)</label>
+          <input id="osu-tags-input" type="text" maxlength="320" placeholder="e.g. Tablet, HD enjoyer">
+        </div>
+        <div id="osu-error" class="form-error" hidden></div>
+        <div class="modal-footer">
+          <button type="button" class="r2-btn r2-btn-sm r2-btn-ghost modal-close" data-close="osu-modal" data-i18n="cancelBtn">Cancel</button>
+          <button type="submit" id="osu-save-btn" class="r2-btn r2-btn-sm r2-btn-primary" data-i18n="saveBtn">Save</button>
         </div>
       </form>
     </div>
@@ -4529,16 +4624,25 @@ async function fetchPwaAsset(request, env, assetPath, extraHeaders = {}) {
 /* ==================== PUBLIC PORTFOLIO, LIVE OSU! & AI GAME ARCHIVE ==================== */
 const DEFAULT_PUBLIC_PROFILE = {
   displayName: 'gkiet',
-  schoolEn: 'University of Information Technology (UIT — VNU-HCM)',
-  schoolVi: 'ĐH Công nghệ Thông tin (UIT — ĐHQG-HCM)',
+  schoolEn: '',
+  schoolVi: '',
   age: '',
-  bioEn: 'CS student at UIT building lightweight desktop & cloud tools with Rust, Tauri, and Workers AI. Off hours on osu! and Arena of Valor.',
-  bioVi: 'Sinh viên UIT thích tự dựng ứng dụng desktop & hệ thống cloud gọn nhẹ bằng Rust, Tauri và Workers AI. Rảnh tay là cày osu! với Liên Quân.',
+  bioEn: '',
+  bioVi: '',
+  aboutBio: '',
   githubUrl: 'https://github.com/Sora-techOS',
   discord: '',
   telegramUrl: '',
   osuUserId: '30514999',
-  aovIgn: 'tuilaKiet.',
+  osuKicker: '',
+  osuBio: '',
+  osuTags: [],
+  aovKicker: '',
+  aovTitle: 'Liên Quân',
+  aovBio: '',
+  aovTags: [],
+  aovFooter: '',
+  aovIgn: '',
   avatarUrl: 'https://a.ppy.sh/30514999',
 };
 
@@ -4627,22 +4731,59 @@ function cleanHttpsUrl(raw, maxLen = 300) {
   }
 }
 
+function cleanMultilineText(raw, maxLen) {
+  return typeof raw === 'string'
+    ? raw.replace(/\r\n/g, '\n').trim().slice(0, maxLen)
+    : '';
+}
+
+function sanitizeTagList(raw, fallbackList = []) {
+  if (raw === undefined) {
+    return Array.isArray(fallbackList)
+      ? fallbackList.map((item) => cleanString(String(item || '').replace(/\s+/g, ' ').trim(), 40)).filter(Boolean).slice(0, 10)
+      : [];
+  }
+  const parts = Array.isArray(raw)
+    ? raw
+    : (typeof raw === 'string' ? raw.split(/[,;\n]+/) : []);
+  const out = [];
+  const seen = new Set();
+  for (const part of parts) {
+    const tag = cleanString(String(part || '').replace(/\s+/g, ' ').trim(), 40);
+    if (!tag || seen.has(tag)) continue;
+    seen.add(tag);
+    out.push(tag);
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+
 function sanitizePublicProfile(input, fallback = DEFAULT_PUBLIC_PROFILE) {
   const src = input && typeof input === 'object' ? input : {};
-  const osuRaw = String(src.osuUserId ?? fallback.osuUserId ?? '30514999').trim();
+  const pick = (key) => (src[key] !== undefined ? src[key] : fallback[key]);
+  const osuRaw = String(pick('osuUserId') ?? '30514999').trim();
   const osuUserId = /^\d{1,12}$/.test(osuRaw) ? osuRaw : '30514999';
   return {
-    displayName: cleanString(String(src.displayName ?? fallback.displayName).trim(), 40) || 'gkiet',
-    schoolEn: cleanString(String(src.schoolEn ?? fallback.schoolEn).trim(), 120),
-    schoolVi: cleanString(String(src.schoolVi ?? fallback.schoolVi).trim(), 120),
-    age: cleanString(String(src.age ?? fallback.age ?? '').trim(), 16),
-    bioEn: cleanString(String(src.bioEn ?? fallback.bioEn).trim(), 400),
-    bioVi: cleanString(String(src.bioVi ?? fallback.bioVi).trim(), 400),
-    githubUrl: cleanHttpsUrl(src.githubUrl ?? fallback.githubUrl, 200),
-    discord: sanitizeDiscordValue(src.discord ?? fallback.discord),
-    telegramUrl: normalizeTelegramUrl(src.telegramUrl ?? fallback.telegramUrl),
+    displayName: cleanString(String(pick('displayName') ?? '').trim(), 40) || 'gkiet',
+    schoolEn: cleanString(String(pick('schoolEn') ?? '').trim(), 120),
+    schoolVi: cleanString(String(pick('schoolVi') ?? '').trim(), 120),
+    age: cleanString(String(pick('age') ?? '').trim(), 16),
+    bioEn: cleanMultilineText(String(pick('bioEn') ?? ''), 600),
+    bioVi: cleanMultilineText(String(pick('bioVi') ?? ''), 600),
+    aboutBio: cleanMultilineText(String(pick('aboutBio') ?? ''), 600),
+    githubUrl: cleanHttpsUrl(pick('githubUrl'), 200),
+    discord: sanitizeDiscordValue(pick('discord')),
+    telegramUrl: normalizeTelegramUrl(pick('telegramUrl')),
     osuUserId,
-    aovIgn: cleanString(String(src.aovIgn ?? fallback.aovIgn).trim(), 60),
+    osuKicker: cleanString(String(pick('osuKicker') ?? '').trim(), 80),
+    osuBio: cleanMultilineText(String(pick('osuBio') ?? ''), 500),
+    osuTags: sanitizeTagList(src.osuTags, fallback.osuTags),
+    aovKicker: cleanString(String(pick('aovKicker') ?? '').trim(), 80),
+    aovTitle: cleanString(String(pick('aovTitle') ?? '').trim(), 60) || 'Liên Quân',
+    aovBio: cleanMultilineText(String(pick('aovBio') ?? ''), 600),
+    aovTags: sanitizeTagList(src.aovTags, fallback.aovTags),
+    aovFooter: cleanString(String(pick('aovFooter') ?? '').trim(), 80),
+    aovIgn: cleanString(String(src.aovIgn !== undefined ? src.aovIgn : '').trim(), 60),
     avatarUrl: `https://a.ppy.sh/${osuUserId}`,
   };
 }
@@ -5307,7 +5448,9 @@ export const testUtils = {
   resolveUpscaleModel,
   runScheduled,
   sanitizeDiscordValue,
+  sanitizePublicProfile,
   sanitizeSnapshot,
+  sanitizeTagList,
   scanStudyPhotoIntoState,
   sendUpcomingReminders,
 };

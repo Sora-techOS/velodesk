@@ -908,4 +908,54 @@ test('Public portfolio serves live osu! stats + memories while Owner Sync Key ga
   }), env).then((r) => r.json());
   assert.equal(delRes.ok, true);
   assert.equal(memories.size, 0);
+
+  // 5. Freeform card intros & tags: verbatim without auto "IGN ·" prefix, partial saves preserve prior fields, empty clears cleanly
+  const cardRes = await worker.fetch(new Request('https://worker.example/api/public/profile', {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({
+      aboutBio: 'Tự viết giới thiệu game',
+      aovTitle: 'Liên Quân',
+      aovKicker: 'MOBA',
+      aovBio: 'Dòng 1\nDòng 2',
+      aovTags: 'tuilaKiet., Aoi, Mid / Jungle, Aoi',
+      aovFooter: 'Chú thích tự viết',
+      osuKicker: 'Rhythm',
+      osuBio: 'Tablet + KB',
+      osuTags: ['HD enjoyer', '4 digit soon'],
+    }),
+  }), env).then((r) => r.json());
+  assert.equal(cardRes.ok, true);
+  assert.equal(cardRes.profile.age, '19', 'Partial update must preserve existing age');
+  assert.equal(cardRes.profile.discord, 'gkietsosad', 'Partial update must preserve existing discord');
+  assert.equal(cardRes.profile.telegramUrl, 'https://t.me/gkietsosad', 'Partial update must preserve existing telegramUrl');
+  assert.equal(cardRes.profile.aboutBio, 'Tự viết giới thiệu game');
+  assert.equal(cardRes.profile.aovBio, 'Dòng 1\nDòng 2');
+  assert.deepEqual(cardRes.profile.aovTags, ['tuilaKiet.', 'Aoi', 'Mid / Jungle']);
+  assert.equal(cardRes.profile.aovFooter, 'Chú thích tự viết');
+  assert.equal(cardRes.profile.osuKicker, 'Rhythm');
+  assert.equal(cardRes.profile.osuBio, 'Tablet + KB');
+  assert.deepEqual(cardRes.profile.osuTags, ['HD enjoyer', '4 digit soon']);
+
+  // Partial update on aboutBio preserves aovTags/aovBio, and explicit empty string clears them cleanly
+  const clearRes = await worker.fetch(new Request('https://worker.example/api/public/profile', {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({ aboutBio: '', aovTags: '' }),
+  }), env).then((r) => r.json());
+  assert.equal(clearRes.ok, true);
+  assert.equal(clearRes.profile.aboutBio, '');
+  assert.deepEqual(clearRes.profile.aovTags, []);
+  assert.equal(clearRes.profile.aovBio, 'Dòng 1\nDòng 2', 'Unspecified fields must stay intact');
+
+  // Static HTML checks: interactive settings buttons, modals, no forced IGN/Profiles boilerplate, strict CSP
+  const portfolioHtml = fs.readFileSync('cloud/worker/public/index.html', 'utf8');
+  assert.match(portfolioHtml, /id="btn-aov-settings"/);
+  assert.match(portfolioHtml, /id="aov-modal"/);
+  assert.match(portfolioHtml, /id="btn-osu-settings"/);
+  assert.match(portfolioHtml, /id="osu-modal"/);
+  assert.match(portfolioHtml, /id="about-modal"/);
+  assert.doesNotMatch(portfolioHtml, /IGN\s*·\s*tuilaKiet\./);
+  assert.doesNotMatch(portfolioHtml, /Profiles &amp; Highlights/);
+  assert.doesNotMatch(portfolioHtml, /\sonclick=|\sonchange=|\soninput=|\sonsubmit=/i);
 });

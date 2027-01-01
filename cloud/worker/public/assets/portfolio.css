@@ -498,6 +498,37 @@ img {
   margin: 0;
 }
 
+.r2-sec-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.r2-sec-hint,
+.r2-card-hint {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+
+.r2-inline-pill.is-edit-pill {
+  border-color: rgba(164, 141, 255, 0.36);
+  background: rgba(164, 141, 255, 0.08);
+  color: #dcd6f7;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.r2-inline-pill.is-edit-pill:hover {
+  background: rgba(164, 141, 255, 0.16);
+  border-color: rgba(164, 141, 255, 0.6);
+  color: #fff;
+}
+
+.is-preline {
+  white-space: pre-line;
+}
+
 .r2-sec-sub {
   margin: 6px 0 0;
   font-size: 14.5px;
@@ -658,7 +689,44 @@ img {
   color: var(--fg);
   opacity: 0.42;
   filter: grayscale(1);
-  transition: opacity 0.3s ease, filter 0.3s ease, border-color 0.3s ease, color 0.3s ease, box-shadow 0.3s ease;
+  transition: opacity 0.3s ease, filter 0.3s ease, border-color 0.3s ease, color 0.3s ease, box-shadow 0.3s ease, transform 0.24s var(--ease);
+}
+
+.r2-tile-logo.is-btn {
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  position: relative;
+  z-index: 3;
+  opacity: 0.64;
+}
+
+body.is-owner .r2-tile-logo.is-btn {
+  opacity: 0.88;
+}
+
+.r2-tile-logo.is-btn:focus-visible {
+  outline: 2px solid var(--tile);
+  outline-offset: 3px;
+  opacity: 1;
+  filter: none;
+}
+
+.r2-tile-logo.is-aov.is-btn:hover {
+  transform: rotate(24deg) scale(1.06);
+  background: rgba(242, 162, 58, 0.08);
+}
+
+.r2-tile-logo.is-osu.is-btn:hover {
+  transform: scale(1.06);
+  background: rgba(255, 102, 171, 0.08);
+}
+
+@media (hover: none) {
+  .r2-tile-logo.is-btn {
+    opacity: 0.88;
+    filter: none;
+  }
 }
 
 .r2-tile:hover .r2-tile-logo {
