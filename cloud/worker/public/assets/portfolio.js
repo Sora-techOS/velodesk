@@ -1183,15 +1183,33 @@
 
       const cover = document.createElement('div');
       cover.className = 'memory-cover';
+      const imgSrc = memImgSrc(item);
+      const bgImg = document.createElement('img');
+      bgImg.className = 'memory-cover-bg';
+      bgImg.src = imgSrc;
+      bgImg.alt = '';
+      bgImg.setAttribute('aria-hidden', 'true');
+      bgImg.loading = 'lazy';
+      bgImg.decoding = 'async';
+
       const img = document.createElement('img');
-      img.src = memImgSrc(item);
+      img.className = 'memory-cover-fg';
+      img.src = imgSrc;
       img.alt = item.title || item.game || 'Game memory';
       img.loading = 'lazy';
       img.decoding = 'async';
+      const syncOrientation = () => {
+        if (img.naturalWidth > 0 && img.naturalHeight > img.naturalWidth * 1.05) {
+          cover.classList.add('is-portrait');
+        }
+      };
+      img.addEventListener('load', syncOrientation, { once: true });
+      if (img.complete && img.naturalWidth > 0) syncOrientation();
+
       const tag = document.createElement('span');
       tag.className = 'game-tag';
       tag.textContent = item.game || 'Game';
-      cover.append(img, tag);
+      cover.append(bgImg, img, tag);
 
       if (item.pinned) {
         const pinBadge = document.createElement('span');
