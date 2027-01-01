@@ -1412,7 +1412,7 @@ async fn fetch_synced_lyrics(
 
     tauri::async_runtime::spawn_blocking(move || {
         let client = Client::builder()
-            .user_agent("VeloDesk/3.4.0 (https://github.com/Sora-techOS/velodesk)")
+            .user_agent(concat!("VeloDesk/", env!("CARGO_PKG_VERSION"), " (https://github.com/Sora-techOS/velodesk)"))
             .connect_timeout(Duration::from_secs(6))
             .timeout(Duration::from_secs(12))
             .build()

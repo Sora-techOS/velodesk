@@ -1,4 +1,4 @@
-export const PORTFOLIO_ASSET_REV = '3.6.0-r1';
+export const PORTFOLIO_ASSET_REV = '3.6.1';
 
 export const PORTFOLIO_CSP = "default-src 'self'; img-src 'self' data: blob: https://a.ppy.sh https://assets.ppy.sh; media-src 'self' https://b.ppy.sh; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self'; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
@@ -524,8 +524,30 @@ async function fetchLiveOsuProfile(userId = '30514999', env = null) {
     : [];
 
   const bmCache = (cachedBmEntry?.value && typeof cachedBmEntry.value === 'object') ? { ...cachedBmEntry.value } : {};
+  const setMetaCache = new Map();
   let bmCacheDirty = false;
   const nowMs = Date.now();
+
+  const fetchOsuDirectSet = async (beatmapsetId) => {
+    if (!beatmapsetId) return null;
+    if (setMetaCache.has(beatmapsetId)) return setMetaCache.get(beatmapsetId);
+    try {
+      const sRes = await fetchWithTimeout(
+        `https://osu.direct/api/v2/s/${beatmapsetId}`,
+        { headers: { 'user-agent': 'VeloDeskPortfolio/3.6 (+https://github.com/Sora-techOS/velodesk)' } },
+        2800
+      );
+      if (sRes.ok) {
+        const sJson = await sRes.json();
+        setMetaCache.set(beatmapsetId, sJson);
+        return sJson;
+      }
+    } catch {
+      // Ignore fallback set lookup errors.
+    }
+    setMetaCache.set(beatmapsetId, null);
+    return null;
+  };
 
   const topPlays = await Promise.all(topRaw.map(async (item) => {
     const beatmapId = Number(item.beatmap_id);
@@ -539,20 +561,20 @@ async function fetchLiveOsuProfile(userId = '30514999', env = null) {
     let coverUrl = '';
     let previewUrl = '';
 
-    if (hit && (nowMs - (Number(hit.cachedAt) || 0)) < OSU_BEATMAP_CACHE_TTL_MS) {
+    if (hit && Number(hit.beatmapsetId) > 0 && (nowMs - (Number(hit.cachedAt) || 0)) < OSU_BEATMAP_CACHE_TTL_MS) {
       title = hit.title || title;
       artist = hit.artist || '';
       version = hit.version || '';
       stars = Number(hit.stars) || 0;
       beatmapsetId = Number(hit.beatmapsetId) || 0;
       coverUrl = hit.coverUrl || '';
-      previewUrl = hit.previewUrl || (beatmapsetId > 0 ? `https://b.ppy.sh/preview/${beatmapsetId}.mp3` : '');
+      previewUrl = hit.previewUrl || `https://b.ppy.sh/preview/${beatmapsetId}.mp3`;
     } else {
       try {
         const bmRes = await fetchWithTimeout(
           `https://catboy.best/api/v2/b/${beatmapId}`,
           { headers: { 'user-agent': 'VeloDeskPortfolio/3.6 (+https://github.com/Sora-techOS/velodesk)' } },
-          3500
+          2600
         );
         if (bmRes.ok) {
           const bm = await bmRes.json();
@@ -561,24 +583,52 @@ async function fetchLiveOsuProfile(userId = '30514999', env = null) {
           version = cleanString(String(bm?.version || ''), 80);
           stars = Number(bm?.difficulty_rating) || 0;
           beatmapsetId = Number(bm?.beatmapset_id || bm?.set?.id) || 0;
-          if (beatmapsetId > 0) {
-            coverUrl = `https://assets.ppy.sh/beatmaps/${beatmapsetId}/covers/card.jpg`;
-            previewUrl = `https://b.ppy.sh/preview/${beatmapsetId}.mp3`;
-          }
-          bmCache[cacheKey] = {
-            title,
-            artist,
-            version,
-            stars: Number(stars.toFixed(2)),
-            beatmapsetId,
-            coverUrl,
-            previewUrl,
-            cachedAt: nowMs,
-          };
-          bmCacheDirty = true;
         }
       } catch {
-        // Keep minimal play entry if beatmap mirror times out.
+        // Fallback to compact osu.direct mirror below.
+      }
+
+      if (!beatmapsetId) {
+        try {
+          const dRes = await fetchWithTimeout(
+            `https://osu.direct/api/v2/b/${beatmapId}`,
+            { headers: { 'user-agent': 'VeloDeskPortfolio/3.6 (+https://github.com/Sora-techOS/velodesk)' } },
+            2800
+          );
+          if (dRes.ok) {
+            const dbm = await dRes.json();
+            version = cleanString(String(dbm?.version || version), 80);
+            stars = Number(dbm?.difficulty_rating) || stars;
+            beatmapsetId = Number(dbm?.beatmapset_id || dbm?.beatmapset?.id) || 0;
+            if (dbm?.beatmapset?.title) title = cleanString(String(dbm.beatmapset.title), 120);
+            if (dbm?.beatmapset?.artist) artist = cleanString(String(dbm.beatmapset.artist), 100);
+            if (beatmapsetId > 0 && (!artist || title === `Beatmap #${beatmapId}`)) {
+              const sJson = await fetchOsuDirectSet(beatmapsetId);
+              if (sJson) {
+                title = cleanString(String(sJson.title || title), 120);
+                artist = cleanString(String(sJson.artist || artist), 100);
+              }
+            }
+          }
+        } catch {
+          // Keep minimal play entry if both mirrors time out.
+        }
+      }
+
+      if (beatmapsetId > 0) {
+        coverUrl = `https://assets.ppy.sh/beatmaps/${beatmapsetId}/covers/card.jpg`;
+        previewUrl = `https://b.ppy.sh/preview/${beatmapsetId}.mp3`;
+        bmCache[cacheKey] = {
+          title,
+          artist,
+          version,
+          stars: Number(stars.toFixed(2)),
+          beatmapsetId,
+          coverUrl,
+          previewUrl,
+          cachedAt: nowMs,
+        };
+        bmCacheDirty = true;
       }
     }
 
@@ -647,7 +697,13 @@ export async function getPublicOsuData(env, userId = '30514999', forceRefresh = 
 
   if (!forceRefresh && cached && cached.value) {
     const isFresh = (nowMs - cached.updatedAt) < OSU_CACHE_TTL_MS;
-    if (isFresh) return cached.value;
+    const hasIncompletePlays = Array.isArray(cached.value.topPlays)
+      && cached.value.topPlays.some((p) => !p.beatmapsetId || !p.coverUrl);
+    if (isFresh && !hasIncompletePlays) return cached.value;
+    if (hasIncompletePlays) {
+      const healed = await refreshOsuCache(env, cleanIdStr);
+      return healed || cached.value;
+    }
     // Stale-While-Revalidate: return instant cached snapshot and refresh in background!
     if (ctx && typeof ctx.waitUntil === 'function') {
       ctx.waitUntil(refreshOsuCache(env, cleanIdStr));
@@ -928,7 +984,9 @@ export async function serveHydratedPortfolioPage(request, env, ctx, assetRes, ca
       .replace(/<meta name="twitter:title" content="[^"]*">/i, `<meta name="twitter:title" content="${escapeHtmlAttr(pageTitle)}">`)
       .replace(/<meta name="twitter:description" content="[^"]*">/i, `<meta name="twitter:description" content="${escapeHtmlAttr(metaDesc)}">`)
       .replace(/<meta name="twitter:image" content="[^"]*">/i, `<meta name="twitter:image" content="${escapeHtmlAttr(ogImgUrl)}">`)
-      .replace(/<link rel="canonical" href="[^"]*">/i, `<link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}">`);
+      .replace(/<link rel="canonical" href="[^"]*">/i, `<link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}">`)
+      .replace('href="/assets/portfolio.css"', `href="/assets/portfolio.css?v=${PORTFOLIO_ASSET_REV}"`)
+      .replace('src="/assets/portfolio.js"', `src="/assets/portfolio.js?v=${PORTFOLIO_ASSET_REV}"`);
 
     const bootPayload = {
       profile,
@@ -1116,18 +1174,31 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
     if (!authorizedSync(request, env)) {
       return jsonResponse({ error: 'Unauthorized.' }, 401, cors);
     }
-    const [profile, memPage, nowPlaying] = await Promise.all([
+    const [profile, memPage, nowPlaying, rawImagesRes, customAvatarRow] = await Promise.all([
       loadPublicProfile(env),
       listPublicMemoriesMeta(env, { limit: MAX_PUBLIC_MEMORIES, offset: 0 }),
       loadPublicNowPlaying(env),
+      env?.DB?.prepare?.('SELECT id, image_data FROM public_memories ORDER BY created_at DESC LIMIT ?')
+        ?.bind(MAX_PUBLIC_MEMORIES).all?.().catch(() => null),
+      readPublicKv(env, 'custom_avatar'),
     ]);
+    const imageMap = new Map();
+    for (const r of (Array.isArray(rawImagesRes?.results) ? rawImagesRes.results : [])) {
+      if (r && r.id && r.image_data) imageMap.set(String(r.id), r.image_data);
+    }
+    const memoriesWithData = memPage.items.map((item) => ({
+      ...item,
+      imageData: imageMap.get(item.id) || '',
+    }));
+    const customAvatarDataUrl = (customAvatarRow?.value && customAvatarRow.value.dataUrl) || '';
     const dateTag = new Date().toISOString().slice(0, 10);
     return jsonResponse({
       exportedAt: new Date().toISOString(),
       schemaVersion: 2,
       profile,
+      customAvatarDataUrl,
       pinnedIds: memPage.pinnedIds,
-      memories: memPage.items,
+      memories: memoriesWithData,
       nowPlaying,
     }, 200, {
       ...cors,

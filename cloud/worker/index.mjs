@@ -3501,7 +3501,7 @@ async function handleApi(request, env, cors) {
       const { nextState } = await saveSnapshot(env, snapshot, state, { source });
       return jsonResponse({
         ok: true,
-        snapshot: buildClientSnapshot(nextState, personaKey),
+        snapshot: buildClientSnapshot(nextState, personaKey, Date.now(), env),
       }, 200, cors);
     } catch {
       return jsonResponse({ error: 'Could not sync data.' }, 400, cors);
@@ -3577,7 +3577,7 @@ async function handleApi(request, env, cors) {
       chatMemory: stateToSave[memKey] || [],
       crossContext: getCrossDeviceContextLine(stateToSave, personaKey, nowMs),
       ...(result.batch ? { batch: result.batch } : {}),
-      ...(result.mutated ? { snapshot: buildClientSnapshot(stateToSave, personaKey, nowMs) } : {}),
+      ...(result.mutated ? { snapshot: buildClientSnapshot(stateToSave, personaKey, nowMs, env) } : {}),
     }, 200, cors);
   }
 
@@ -3650,7 +3650,7 @@ async function handleApi(request, env, cors) {
       skipped: scanned.skipped,
       conflicts: scanned.conflicts,
       chatMemory: state[memKey] || [],
-      snapshot: buildClientSnapshot(state, personaKey, nowMs),
+      snapshot: buildClientSnapshot(state, personaKey, nowMs, env),
     }, 200, cors);
   }
 

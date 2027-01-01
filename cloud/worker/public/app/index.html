@@ -301,7 +301,10 @@
       <div class="tier-block">
         <div class="section-row">
           <div class="tier-label">Tầng 2 · Chương / Chủ đề</div>
-          <button type="button" id="btn-add-chapter" class="link-btn">+ Thêm chương</button>
+          <div style="display:flex;gap:10px;align-items:center">
+            <button type="button" id="btn-delete-chapter" class="link-btn danger" hidden>Xóa chương</button>
+            <button type="button" id="btn-add-chapter" class="link-btn">+ Thêm chương</button>
+          </div>
         </div>
         <div id="ex-tier2-list" class="h-pills"></div>
       </div>
@@ -743,7 +746,7 @@
     </div>
   </div>
 
-  <div id="toast" class="toast" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="/vendor/katex/katex.min.js" defer></script>
   <script src="/vendor/katex/contrib/auto-render.min.js" defer></script>

@@ -560,6 +560,10 @@
         State.activeGameFilter = game.title;
         renderGameTabs();
         renderMemories();
+        const loadedForGame = State.memories.filter((m) => String(m.game || '').trim() === game.title).length;
+        if (loadedForGame < getCountForGame(game.title)) {
+          loadPortfolio(false, game.title);
+        }
         const target = $('memories-panel');
         if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
@@ -1088,6 +1092,12 @@
         State.activeGameFilter = id;
         renderGameTabs();
         renderMemories();
+        if (id !== '__all__') {
+          const loadedForGame = State.memories.filter((m) => String(m.game || '').trim() === id).length;
+          if (loadedForGame < getCountForGame(id)) {
+            loadPortfolio(false, id);
+          }
+        }
       });
       return btn;
     };
@@ -1127,7 +1137,10 @@
     grid.textContent = '';
 
     if (loadMoreWrap) {
-      loadMoreWrap.hidden = !(State.hasMoreMemories && filter === '__all__');
+      const canLoadMore = filter === '__all__'
+        ? (State.hasMoreMemories || items.length < shownCount)
+        : (items.length < shownCount);
+      loadMoreWrap.hidden = !canLoadMore;
     }
 
     if (!items.length) {
@@ -1555,26 +1568,34 @@
     }
   }
 
-  async function loadPortfolio(append = false) {
+  async function loadPortfolio(append = false, gameFilter = '') {
     try {
-      const offset = append ? State.memories.length : 0;
-      const data = await apiJson(`/api/public/portfolio?limit=${PAGE_SIZE}&offset=${offset}`);
-      if (!append && data.profile) State.profile = { ...State.profile, ...data.profile };
+      const isFiltered = Boolean(gameFilter && gameFilter !== '__all__');
+      const existingCount = isFiltered
+        ? State.memories.filter((m) => String(m.game || '').trim() === gameFilter).length
+        : State.memories.length;
+      const offset = append ? existingCount : 0;
+      const gameParam = isFiltered ? `&game=${encodeURIComponent(gameFilter)}` : '';
+      const data = await apiJson(`/api/public/portfolio?limit=${PAGE_SIZE}&offset=${offset}${gameParam}`);
+      if (!append && !isFiltered && data.profile) State.profile = { ...State.profile, ...data.profile };
       if (Array.isArray(data.memories)) {
-        if (append) {
+        if (append || isFiltered) {
           const seen = new Set(State.memories.map((m) => m.id));
           for (const item of data.memories) {
-            if (!seen.has(item.id)) State.memories.push(item);
+            if (!seen.has(item.id)) {
+              State.memories.push(item);
+              seen.add(item.id);
+            }
           }
         } else {
           State.memories = data.memories;
         }
       }
       if (typeof data.totalMemories === 'number') State.totalMemories = data.totalMemories;
-      State.hasMoreMemories = Boolean(data.hasMoreMemories);
+      if (!isFiltered) State.hasMoreMemories = Boolean(data.hasMoreMemories);
       if (data.gameCounts && typeof data.gameCounts === 'object') State.gameCounts = data.gameCounts;
-      if (!append && data.release) State.release = data.release;
-      if (!append) State.nowPlaying = data.nowPlaying || null;
+      if (!append && !isFiltered && data.release) State.release = data.release;
+      if (!append && !isFiltered) State.nowPlaying = data.nowPlaying || null;
       renderProfile();
       renderNowPlaying();
       renderRelease();
@@ -1797,6 +1818,10 @@
       State.activeGameFilter = 'Liên Quân Mobile';
       renderGameTabs();
       renderMemories();
+      const loadedForGame = State.memories.filter((m) => String(m.game || '').trim() === 'Liên Quân Mobile').length;
+      if (loadedForGame < aovCount) {
+        loadPortfolio(false, 'Liên Quân Mobile');
+      }
       const target = $('memories-panel');
       if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
@@ -1839,7 +1864,7 @@
     $('btn-load-more-memories').addEventListener('click', async () => {
       const btn = $('btn-load-more-memories');
       btn.disabled = true;
-      await loadPortfolio(true);
+      await loadPortfolio(true, State.activeGameFilter !== '__all__' ? State.activeGameFilter : '');
       btn.disabled = false;
     });
 

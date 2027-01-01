@@ -115,7 +115,11 @@
     pulseTimer: null,
     rotateTimer: null,
     refreshTimer: null,
+    hudTimer: null,
     syncDebounceTimer: null,
+    mutationSeq: 0,
+    dirtySync: false,
+    syncInFlight: false,
     toastTimer: null,
     activeMathTarget: 'ex-prompt',
     swRegistration: null,
@@ -244,9 +248,12 @@
 
   async function pullState(silent = true) {
     if (!App.syncKey) return;
+    if (App.dirtySync || App.syncInFlight) return;
+    const seqAtStart = App.mutationSeq;
     setSyncDot('syncing');
     try {
       const data = await apiRequest('/api/state?persona=ayaka');
+      if (App.dirtySync || App.syncInFlight || App.mutationSeq !== seqAtStart) return;
       applySnapshot(data);
       setSyncDot('ok');
       if (!silent) showToast('Đã đồng bộ dữ liệu mới nhất ✨');
@@ -257,6 +264,8 @@
   }
 
   function schedulePushSync() {
+    App.mutationSeq += 1;
+    App.dirtySync = true;
     saveCachedState();
     renderAll();
     clearTimeout(App.syncDebounceTimer);
@@ -265,6 +274,13 @@
 
   async function pushSync() {
     if (!App.syncKey) return;
+    if (App.syncInFlight) {
+      clearTimeout(App.syncDebounceTimer);
+      App.syncDebounceTimer = setTimeout(() => { pushSync(); }, 250);
+      return;
+    }
+    const seqSent = App.mutationSeq;
+    App.syncInFlight = true;
     setSyncDot('syncing');
     try {
       const res = await apiRequest('/api/sync', {
@@ -279,10 +295,18 @@
           tombstones: App.state.tombstones,
         },
       });
-      if (res && res.snapshot) applySnapshot(res.snapshot);
-      setSyncDot('ok');
+      if (App.mutationSeq === seqSent) {
+        App.dirtySync = false;
+        if (res && res.snapshot) applySnapshot(res.snapshot);
+        setSyncDot('ok');
+      } else {
+        clearTimeout(App.syncDebounceTimer);
+        App.syncDebounceTimer = setTimeout(() => { pushSync(); }, 200);
+      }
     } catch (_e) {
       setSyncDot('offline');
+    } finally {
+      App.syncInFlight = false;
     }
   }
 
@@ -1684,8 +1708,12 @@
       t2.appendChild(btn);
     }
 
+    const delChBtn = $('btn-delete-chapter');
+    if (delChBtn) delChBtn.hidden = App.exChapterId === '__all__';
+
     // Tier 3
     const q = App.exSearch.trim().toLowerCase();
+    const statusOrder = { todo: 0, review: 1, done: 2 };
     const filtered = bank.items.filter((ex) => {
       if (App.exSubjectId && ex.subjectId !== App.exSubjectId) return false;
       if (App.exChapterId !== '__all__' && ex.chapterId !== App.exChapterId) return false;
@@ -1695,6 +1723,10 @@
         if (!hay.includes(q)) return false;
       }
       return true;
+    }).sort((a, b) => {
+      const sDiff = (statusOrder[a.status] ?? 0) - (statusOrder[b.status] ?? 0);
+      if (sDiff !== 0) return sDiff;
+      return (Number(b.updatedAt || b.createdAt) || 0) - (Number(a.updatedAt || a.createdAt) || 0);
     });
 
     const t3 = $('ex-tier3-list');
@@ -2121,13 +2153,27 @@
     if (!$('ocr-sheet').hidden) renderOcrCards();
   }
 
-  function startTimers() {
+  function stopTimers() {
     clearInterval(App.refreshTimer);
+    clearInterval(App.rotateTimer);
+    clearInterval(App.hudTimer);
+    clearTimeout(App.syncDebounceTimer);
+    clearTimeout(App.bubbleTimer);
+    clearTimeout(App.pulseTimer);
+    App.refreshTimer = null;
+    App.rotateTimer = null;
+    App.hudTimer = null;
+    App.syncDebounceTimer = null;
+    App.bubbleTimer = null;
+    App.pulseTimer = null;
+  }
+
+  function startTimers() {
+    stopTimers();
     App.refreshTimer = setInterval(() => {
       if (!document.hidden && App.syncKey) pullState(true);
     }, REFRESH_MS);
 
-    clearInterval(App.rotateTimer);
     App.rotateTimer = setInterval(() => {
       if (!App.autoRotate || document.hidden || App.activeTab !== 'lobby' || App.drawerOpen || App.sendingChat) return;
       const inp = $('lobby-chat-input');
@@ -2135,7 +2181,7 @@
       applyScene(App.sceneIndex + 1, { persist: true });
     }, AUTO_ROTATE_MS);
 
-    setInterval(renderLobbyHud, 30000);
+    App.hudTimer = setInterval(renderLobbyHud, 30000);
   }
 
   function enterApp() {
@@ -2379,6 +2425,27 @@
       schedulePushSync();
     });
 
+    const delChapterBtn = $('btn-delete-chapter');
+    if (delChapterBtn) {
+      delChapterBtn.addEventListener('click', () => {
+        if (!App.exChapterId || App.exChapterId === '__all__') return;
+        const ch = (App.state.exercises.chapters || []).find((c) => c.id === App.exChapterId);
+        if (!ch) return;
+        const related = (App.state.exercises.items || []).filter((x) => x.chapterId === ch.id);
+        const warn = related.length
+          ? `Xóa chương "${ch.name}" và ${related.length} bài tập bên trong?`
+          : `Xóa chương "${ch.name}"?`;
+        if (!window.confirm(warn)) return;
+        addTombstone('exerciseChapters', ch.id);
+        for (const item of related) addTombstone('exerciseItems', item.id);
+        App.state.exercises.chapters = (App.state.exercises.chapters || []).filter((c) => c.id !== ch.id);
+        App.state.exercises.items = (App.state.exercises.items || []).filter((x) => x.chapterId !== ch.id);
+        App.exChapterId = '__all__';
+        schedulePushSync();
+        showToast(`Đã xóa chương "${ch.name}".`);
+      });
+    }
+
     $('btn-add-exercise').addEventListener('click', () => openExerciseEditor(null));
     $('ex-subject-select').addEventListener('change', (e) => populateChapterSelect(e.target.value, ''));
     $('ex-search-input').addEventListener('input', (e) => { App.exSearch = e.target.value; renderExercisesTab(); });
@@ -2494,6 +2561,9 @@
     });
     $('btn-logout').addEventListener('click', () => {
       if (!window.confirm('Đăng xuất và xóa khóa đồng bộ trên trình duyệt này?')) return;
+      stopTimers();
+      App.dirtySync = false;
+      App.syncInFlight = false;
       localStorage.removeItem(SYNC_KEY_STORAGE);
       localStorage.removeItem(CACHE_STATE_STORAGE);
       App.syncKey = '';

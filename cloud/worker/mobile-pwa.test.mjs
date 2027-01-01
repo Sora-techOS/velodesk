@@ -1059,6 +1059,12 @@ test('Public portfolio serves live osu! stats + memories while Owner Sync Key ga
   assert.match(hydratedHtml, /id="boot-data"/);
   assert.match(hydratedHtml, /Harumachi Clover/);
   assert.match(hydratedHtml, /Hollow Knight/);
+  assert.match(hydratedHtml, /\/assets\/portfolio\.css\?v=3\.6\.1/);
+  assert.match(hydratedHtml, /\/assets\/portfolio\.js\?v=3\.6\.1/);
+
+  const verAssetRes = await worker.fetch(new Request('https://worker.example/assets/portfolio.js?v=3.6.1'), fullEnv);
+  assert.equal(verAssetRes.status, 200);
+  assert.equal(verAssetRes.headers.get('cache-control'), 'public, max-age=31536000, immutable');
 
   // 6e. osu! sparkline series extractor + SWR background waitUntil
   const series = testUtils.extractOsuHistorySeries([
@@ -1103,6 +1109,8 @@ test('Public portfolio serves live osu! stats + memories while Owner Sync Key ga
   assert.match(backupRes.headers.get('content-disposition') || '', /gkiet-portfolio-backup/);
   const backupJson = await backupRes.json();
   assert.equal(backupJson.memories.length, 2);
+  assert.equal(backupJson.memories[0].imageData, fakeImg, 'Backup export must embed raw imageData');
+  assert.equal(backupJson.customAvatarDataUrl, fakeImg, 'Backup export must embed customAvatarDataUrl');
   assert.equal(backupJson.profile.themeAccent, 'sakura');
 
   for (let i = 0; i < 8; i += 1) {
@@ -1118,4 +1126,97 @@ test('Public portfolio serves live osu! stats + memories while Owner Sync Key ga
   }), fullEnv);
   assert.equal(throttled.status, 429, 'Repeated failed auth from same IP must trigger 429 cooldown');
   testUtils.resetAuthRateLimitForTests();
+});
+
+test('osu.direct fallback heals incomplete osu! top plays and env.HF_TOKEN persists across sync/chat/photo snapshots', async () => {
+  const kv = new Map();
+  const mockDb = {
+    prepare(sql) {
+      let args = [];
+      const stmt = {
+        bind(...vals) { args = vals; return stmt; },
+        async first() {
+          if (sql.includes('FROM public_kv WHERE key = ?')) return kv.get(args[0]) || null;
+          return null;
+        },
+        async all() { return { results: [] }; },
+        async run() {
+          if (sql.startsWith('INSERT INTO public_kv')) kv.set(args[0], { value: args[1], updated_at: args[2] });
+          return { success: true };
+        },
+      };
+      return stmt;
+    },
+  };
+  // Seed a broken cached osu! snapshot (Beatmap #5258382 with empty coverUrl/beatmapsetId)
+  kv.set('osu_cache_30514999', {
+    value: {
+      userId: '30514999',
+      username: 'elainababe',
+      topPlays: [{ beatmapId: 5258382, beatmapsetId: 0, title: 'Beatmap #5258382', artist: '', version: '', stars: 0, pp: 356.48, rank: 'A', mods: ['HD'], coverUrl: '', previewUrl: '' }],
+    },
+    updated_at: Date.now(),
+  });
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('osutrack-api.ameo.dev/update')) return Response.json({ username: 'elainababe', mode: 0 });
+    if (u.includes('osutrack-api.ameo.dev/stats_history')) {
+      return Response.json([{ pp_rank: 137586, pp_raw: 4657.86, accuracy: 97.81, playcount: 1214, level: 70.17, count_rank_ss: 29, count_rank_s: 49, count_rank_a: 250 }]);
+    }
+    if (u.includes('osutrack-api.ameo.dev/hiscores')) return Response.json([{ beatmap_id: 5258382, pp: 356.478, rank: 'A', mods: 8 }]);
+    if (u.includes('catboy.best')) return new Response('timeout', { status: 504 });
+    if (u.includes('osu.direct/api/v2/b/5258382')) {
+      return Response.json({ id: 5258382, beatmapset_id: 2401111, version: "Uri's Extreme", difficulty_rating: 7.09 });
+    }
+    if (u.includes('osu.direct/api/v2/s/2401111')) {
+      return Response.json({ id: 2401111, title: 'Power of the Dragonflame', artist: 'Rhapsody' });
+    }
+    return new Response('nope', { status: 404 });
+  };
+
+  try {
+    const osuRes = await worker.fetch(new Request('https://worker.example/api/public/osu'), { DB: mockDb }).then((r) => r.json());
+    assert.equal(osuRes.ok, true);
+    assert.equal(osuRes.osu.topPlays[0].beatmapsetId, 2401111);
+    assert.equal(osuRes.osu.topPlays[0].title, 'Power of the Dragonflame');
+    assert.equal(osuRes.osu.topPlays[0].artist, 'Rhapsody');
+    assert.equal(osuRes.osu.topPlays[0].coverUrl, 'https://assets.ppy.sh/beatmaps/2401111/covers/card.jpg');
+    assert.equal(osuRes.osu.topPlays[0].previewUrl, 'https://b.ppy.sh/preview/2401111.mp3');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  // Verify env.HF_TOKEN keeps hfTokenConfigured=true across /api/sync, /api/chat, /api/photo
+  const { env, syncSecret, seed } = makeInMemoryEnv({}, {
+    HF_TOKEN: 'hf_env_secret_token_1234567890abcd',
+    AI: {
+      run: async () => ({ response: JSON.stringify({ exams: [], tasks: [], notes: [{ text: 'Note OCR test' }] }) }),
+    },
+  });
+  await seed();
+
+  const syncRes = await worker.fetch(new Request('https://worker.example/api/sync', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ source: 'mobile', events: [], tasks: [], subjects: [], notes: [], tombstones: [] }),
+  }), env).then((r) => r.json());
+  assert.equal(syncRes.snapshot.hfTokenConfigured, true, '/api/sync must reflect env.HF_TOKEN');
+
+  const chatRes = await worker.fetch(new Request('https://worker.example/api/chat', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ text: 'note lại mua sữa tươi', persona: 'ayaka' }),
+  }), env).then((r) => r.json());
+  assert.equal(chatRes.mutated, true);
+  assert.equal(chatRes.snapshot.hfTokenConfigured, true, '/api/chat must reflect env.HF_TOKEN');
+
+  const fakeImg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]).toString('base64')}`;
+  const photoRes = await worker.fetch(new Request('https://worker.example/api/photo', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ imageDataUrl: fakeImg, caption: 'note', persona: 'ayaka' }),
+  }), env).then((r) => r.json());
+  assert.equal(photoRes.snapshot.hfTokenConfigured, true, '/api/photo must reflect env.HF_TOKEN');
 });

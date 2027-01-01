@@ -60,11 +60,16 @@ self.addEventListener('fetch', (event) => {
         .then((res) => {
           if (res && res.ok) {
             const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+            const isAppRoot = url.pathname === '/app' || url.pathname === '/app/';
+            const rootCopy = isAppRoot ? res.clone() : null;
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(req, copy);
+              if (rootCopy) cache.put('/app', rootCopy);
+            }).catch(() => {});
           }
           return res;
         })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match('/app')))
+        .catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('/app')))
     );
     return;
   }
