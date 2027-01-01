@@ -4032,16 +4032,32 @@ async function fetchPwaAsset(request, env, assetPath, extraHeaders = {}) {
   return new Response(assetRes.body, { status: assetRes.status, headers });
 }
 
+const CANONICAL_SITE_ORIGIN = 'https://gkietsosad.pages.dev';
+
+function canonicalRedirectResponse(pathname = '/', search = '') {
+  return new Response(null, {
+    status: 301,
+    headers: {
+      location: `${CANONICAL_SITE_ORIGIN}${pathname}${search}`,
+      'cache-control': 'public, max-age=3600',
+      'x-robots-tag': 'noindex',
+    },
+  });
+}
+
 async function handleRequest(request, env, ctx) {
   const url = new URL(request.url);
   const isGetOrHead = request.method === 'GET' || request.method === 'HEAD';
   const isHead = request.method === 'HEAD';
   const origin = `${url.protocol}//${url.host}`;
+  const isLegacyWorkersDomain = url.hostname.toLowerCase().endsWith('.workers.dev');
 
   if (url.pathname === '/robots.txt' && isGetOrHead) {
+    if (isLegacyWorkersDomain) return canonicalRedirectResponse(url.pathname, url.search);
     return robotsTxtResponse(origin, isHead);
   }
   if (url.pathname === '/sitemap.xml' && isGetOrHead) {
+    if (isLegacyWorkersDomain) return canonicalRedirectResponse(url.pathname, url.search);
     return sitemapXmlResponse(origin, isHead);
   }
   if (url.pathname === '/manifest.webmanifest' && isGetOrHead) {
@@ -4109,6 +4125,7 @@ async function handleRequest(request, env, ctx) {
     return new Response(null, { status: 204, headers: corsHeaders(request) });
   }
   if (url.pathname === '/' && isGetOrHead) {
+    if (isLegacyWorkersDomain) return canonicalRedirectResponse(url.pathname, url.search);
     if (env?.ASSETS && typeof env.ASSETS.fetch === 'function') {
       const assetRes = await fetchPwaAsset(request, env, '/index.html');
       if (assetRes.ok) {
@@ -4122,6 +4139,7 @@ async function handleRequest(request, env, ctx) {
       url.searchParams.get('format') !== 'json'
       && (request.headers.get('accept') || '').toLowerCase().includes('text/html')
     ) {
+      if (isLegacyWorkersDomain) return canonicalRedirectResponse('/', '');
       if (env?.ASSETS && typeof env.ASSETS.fetch === 'function') {
         const assetRes = await fetchPwaAsset(request, env, '/index.html');
         if (assetRes.ok) {

@@ -1130,6 +1130,38 @@ test('Public portfolio serves live osu! stats + memories while Owner Sync Key ga
   }), fullEnv);
   assert.equal(throttled.status, 429, 'Repeated failed auth from same IP must trigger 429 cooldown');
   testUtils.resetAuthRateLimitForTests();
+
+  // 7. Canonical single-domain redirect: .workers.dev web visits 301 -> https://gkietsosad.pages.dev
+  //    while API, JSON /health, /app, and /sw.js stay 200 for Desktop sync & installed Android PWA.
+  const redirRoot = await worker.fetch(new Request('https://velodesk-bot.velodesk-sora.workers.dev/'), fullEnv);
+  assert.equal(redirRoot.status, 301);
+  assert.equal(redirRoot.headers.get('location'), 'https://gkietsosad.pages.dev/');
+  assert.equal(redirRoot.headers.get('x-robots-tag'), 'noindex');
+
+  const redirAlias = await worker.fetch(new Request('https://gkietsosad.velodesk-sora.workers.dev/', { method: 'HEAD' }), fullEnv);
+  assert.equal(redirAlias.status, 301);
+  assert.equal(redirAlias.headers.get('location'), 'https://gkietsosad.pages.dev/');
+
+  const redirHealthHtml = await worker.fetch(new Request('https://velodesk-bot.velodesk-sora.workers.dev/health', {
+    headers: { accept: 'text/html' },
+  }), fullEnv);
+  assert.equal(redirHealthHtml.status, 301);
+  assert.equal(redirHealthHtml.headers.get('location'), 'https://gkietsosad.pages.dev/');
+
+  const healthJson = await worker.fetch(new Request('https://velodesk-bot.velodesk-sora.workers.dev/health', {
+    headers: { accept: 'application/json' },
+  }), fullEnv);
+  assert.equal(healthJson.status, 200);
+  assert.deepEqual(await healthJson.json(), { ok: true });
+
+  for (const keepPath of ['/app', '/sw.js', '/api/public/portfolio']) {
+    const keepRes = await worker.fetch(new Request(`https://velodesk-bot.velodesk-sora.workers.dev${keepPath}`), fullEnv);
+    assert.equal(keepRes.status, 200, `${keepPath} must stay 200 on .workers.dev`);
+  }
+
+  const canonicalRes = await worker.fetch(new Request('https://gkietsosad.pages.dev/'), fullEnv);
+  assert.equal(canonicalRes.status, 200);
+  assert.match(await canonicalRes.text(), /<meta property="og:url" content="https:\/\/gkietsosad\.pages\.dev\/">/);
 });
 
 test('osu.direct fallback heals incomplete osu! top plays and env.HF_TOKEN persists across sync/chat/photo snapshots', async () => {
