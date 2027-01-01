@@ -64,6 +64,7 @@
       veloKind: 'Desktop & Cloud Ecosystem · Tauri v2 + Rust',
       veloDesc: 'Personalized study planner, native Spotify lyrics stage, offline KaTeX exercise bank, and 24/7 cloud assistant synced between Windows and Android.',
       downloadBtn: 'Download .exe',
+      androidApkBtn: 'Android .apk',
       mobilePwaBtn: 'Mobile PWA',
       moreProjectsHeading: 'More projects',
       addProjectBtn: '+ Add project',
@@ -154,6 +155,7 @@
       veloKind: 'Hệ sinh thái Desktop & Cloud · Tauri v2 + Rust',
       veloDesc: 'Ứng dụng lịch học cá nhân, màn hình lyrics Spotify nền động, kho bài tập KaTeX offline và trợ lý 24/7 đồng bộ giữa Windows & Android.',
       downloadBtn: 'Tải về .exe',
+      androidApkBtn: 'Tải Android .apk',
       mobilePwaBtn: 'Bản Mobile PWA',
       moreProjectsHeading: 'Dự án khác',
       addProjectBtn: '+ Thêm dự án',
@@ -377,6 +379,13 @@
     const dlLink = $('velodesk-download-link');
     if (dlLink && rel.downloadUrl) {
       dlLink.href = rel.downloadUrl;
+    }
+    const apkLink = $('velodesk-apk-link');
+    if (apkLink) {
+      if (rel.apkDownloadUrl) apkLink.href = rel.apkDownloadUrl;
+      if (Number(rel.apkSizeMb) > 0) {
+        apkLink.title = `AyakaDesk.apk (${rel.apkSizeMb} MB)`;
+      }
     }
   }
 

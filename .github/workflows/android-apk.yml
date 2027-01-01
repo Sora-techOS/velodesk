@@ -1,0 +1,79 @@
+name: Build Signed AyakaDesk APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'android-ayaka/**'
+      - 'cloud/worker/public/app/**'
+      - 'cloud/worker/public/images/ayaka-*'
+      - 'cloud/worker/public/manifest.webmanifest'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Ensure Android SDK 35 platform & build-tools
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ -z "$SDK_ROOT" ]; then
+            echo "ANDROID_HOME is missing" >&2
+            exit 1
+          fi
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          if [ ! -d "$SDK_ROOT/platforms/android-35" ] || [ ! -d "$SDK_ROOT/build-tools/35.0.0" ]; then
+            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+
+      - name: Decode persistent signing keystore
+        env:
+          AYAKA_KEYSTORE_B64: ${{ secrets.AYAKA_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$AYAKA_KEYSTORE_B64" ]; then
+            printf '%s' "$AYAKA_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ayaka-release.jks"
+            echo "AYAKA_KEYSTORE_PATH=$RUNNER_TEMP/ayaka-release.jks" >> "$GITHUB_ENV"
+          fi
+
+      - name: Assemble signed release APK
+        env:
+          AYAKA_KEYSTORE_PASSWORD: ${{ secrets.AYAKA_KEYSTORE_PASSWORD }}
+          AYAKA_KEY_ALIAS: ${{ secrets.AYAKA_KEY_ALIAS }}
+          AYAKA_KEY_PASSWORD: ${{ secrets.AYAKA_KEY_PASSWORD }}
+        run: |
+          gradle -p android-ayaka assembleRelease --no-daemon --stacktrace
+          cp android-ayaka/app/build/outputs/apk/release/app-release.apk AyakaDesk.apk
+          ls -lh AyakaDesk.apk
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AyakaDesk-apk
+          path: AyakaDesk.apk
+          retention-days: 30
+
+      - name: Attach AyakaDesk.apk to existing latest GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(gh release view --json tagName -q .tagName)
+          echo "Uploading AyakaDesk.apk to existing release $TAG (preserving latest.json and .exe)"
+          gh release upload "$TAG" AyakaDesk.apk --clobber

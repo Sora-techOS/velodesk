@@ -4017,7 +4017,7 @@ async function handleApi(request, env, cors) {
   return jsonResponse({ error: 'Not found.' }, 404, cors);
 }
 
-const PWA_CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'self'; frame-ancestors 'none'";
+const PWA_CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
 async function fetchPwaAsset(request, env, assetPath, extraHeaders = {}) {
   if (!env?.ASSETS || typeof env.ASSETS.fetch !== 'function') {
@@ -4096,6 +4096,66 @@ async function handleRequest(request, env, ctx) {
       visionModels: VISION_MODELS,
       extractJsonPayload,
     });
+  }
+  if (url.pathname === '/app/share-target') {
+    if (request.method === 'GET' || request.method === 'HEAD') {
+      return Response.redirect(new URL('/app', request.url).toString(), 302);
+    }
+    if (request.method === 'POST') {
+      let title = '';
+      let text = '';
+      let sharedUrl = '';
+      const files = [];
+      try {
+        const formData = await request.formData();
+        title = cleanString(String(formData.get('title') || '').trim(), 300);
+        text = cleanString(String(formData.get('text') || '').trim(), 1000);
+        sharedUrl = cleanString(String(formData.get('url') || '').trim(), 500);
+        let totalBytes = 0;
+        const maxTotalBytes = 4.5 * 1024 * 1024;
+        for (const entry of formData.getAll('media')) {
+          if (files.length >= 3) break;
+          if (!entry || typeof entry.arrayBuffer !== 'function' || !entry.size) continue;
+          const rawMime = String(entry.type || 'image/jpeg').toLowerCase();
+          if (!/^image\/(jpeg|jpg|png|webp|gif|heic|heif)$/.test(rawMime)) continue;
+          if (totalBytes + entry.size > maxTotalBytes) continue;
+          const buf = await entry.arrayBuffer();
+          if (!buf.byteLength) continue;
+          totalBytes += buf.byteLength;
+          const mimeType = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
+          files.push({
+            name: cleanString(String(entry.name || `shared_${files.length + 1}.jpg`), 120),
+            mimeType,
+            dataUrl: `data:${mimeType};base64,${arrayBufferToBase64(buf)}`,
+          });
+        }
+      } catch {
+        // Fall through to clean /app shell so OriginOS SW eviction never shows HTTP 404.
+      }
+      const assetRes = await fetchPwaAsset(new Request(new URL('/app', request.url).toString()), env, '/app/index.html');
+      if (!assetRes.ok) {
+        return Response.redirect(new URL('/app', request.url).toString(), 303);
+      }
+      let html = await assetRes.text();
+      if (files.length || title || text || sharedUrl) {
+        const safeJson = JSON.stringify({ title, text, url: sharedUrl, files, createdAt: Date.now() })
+          .replace(/</g, '\\u003c')
+          .replace(/>/g, '\\u003e')
+          .replace(/&/g, '\\u0026');
+        const bootTag = `<script type="application/json" id="edge-share-boot">${safeJson}</script>`;
+        html = html.replace('</body>', `  ${bootTag}\n</body>`);
+      }
+      return new Response(html, {
+        status: 200,
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store',
+          'content-security-policy': PWA_CSP,
+          'x-content-type-options': 'nosniff',
+          'referrer-policy': 'no-referrer',
+        },
+      });
+    }
   }
   if (url.pathname.startsWith('/app/') && isGetOrHead) {
     const res = await fetchPwaAsset(request, env, url.pathname, {

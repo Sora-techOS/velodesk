@@ -41,6 +41,7 @@
         </details>
 
         <div id="login-error" class="form-error" hidden></div>
+        <div id="login-share-notice" class="ocr-status" hidden>Đã nhận ảnh chia sẻ — nhập khóa đồng bộ để mở ngay ✨</div>
         <button type="submit" id="login-submit" class="btn-primary btn-full btn-with-ico">
           <span>Kết nối với Ayaka</span>
           <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
@@ -422,8 +423,8 @@
       <div class="sheet-body form-stack">
         <label class="ocr-pick-btn upscale-pick-btn">
           <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.4-4.4a2 2 0 0 0-2.8 0L6 18.4"/></svg>
-          <span>Chọn ảnh cần tăng cường chất lượng</span>
-          <input id="upscale-file-input" type="file" accept="image/*" hidden>
+          <span>Chọn ảnh cần tăng cường (1 hoặc nhiều ảnh)</span>
+          <input id="upscale-file-input" type="file" accept="image/*" multiple hidden>
         </label>
 
         <div id="upscale-input-preview" class="upscale-input-preview" hidden>
@@ -467,7 +468,11 @@
           <div class="upscale-action-row">
             <button type="button" id="btn-upscale-download" class="btn-primary btn-xs btn-with-ico">
               <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-              <span>Tải PNG gốc</span>
+              <span>Lưu vào AyakaDesk</span>
+            </button>
+            <button type="button" id="btn-upscale-publish" class="btn-publish btn-xs btn-with-ico">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10Z"/></svg>
+              <span>Đăng trang cá nhân</span>
             </button>
             <button type="button" id="btn-upscale-share" class="pill-btn btn-xs">
               <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" x2="15.4" y1="13.5" y2="17.5"/><line x1="15.4" x2="8.6" y1="6.5" y2="10.5"/></svg>
@@ -475,6 +480,14 @@
             </button>
             <button type="button" id="btn-upscale-pick-new" class="pill-btn btn-xs">Đổi ảnh</button>
           </div>
+        </div>
+
+        <div id="upscale-batch-box" class="batch-box" hidden>
+          <div class="section-row">
+            <strong id="upscale-batch-progress" class="batch-progress">Đang chuẩn bị...</strong>
+            <button type="button" id="btn-batch-cancel" class="mini-btn danger" hidden>Dừng</button>
+          </div>
+          <div id="upscale-batch-results" class="batch-results-grid"></div>
         </div>
 
         <details class="upscale-token-box">
@@ -685,6 +698,32 @@
           </div>
         </div>
 
+        <div class="setting-card" id="setting-save-folder-card" hidden>
+          <div class="setting-row">
+            <span class="setting-ico" aria-hidden="true">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+            </span>
+            <div class="setting-copy">
+              <strong>Thư mục album ảnh</strong>
+              <small>Mặc định lưu vào Pictures/AyakaDesk</small>
+            </div>
+            <button type="button" id="btn-change-save-folder" class="pill-btn btn-xs">Đổi thư mục</button>
+          </div>
+        </div>
+
+        <div class="setting-card" id="setting-apk-download-card">
+          <div class="setting-row">
+            <span class="setting-ico" aria-hidden="true">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+            </span>
+            <div class="setting-copy">
+              <strong>Bản Android gốc (.apk)</strong>
+              <small>Lưu album AyakaDesk tự động &amp; nhắc lịch offline</small>
+            </div>
+            <a href="https://github.com/Sora-techOS/velodesk/releases/latest/download/AyakaDesk.apk" class="pill-btn btn-xs" style="text-decoration:none">Tải .apk</a>
+          </div>
+        </div>
+
         <button type="button" id="btn-install-pwa" class="btn-primary btn-full btn-xs btn-with-ico" hidden>
           <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
           <span>Cài ra màn hình chính</span>
@@ -704,12 +743,96 @@
     </div>
   </div>
 
+  <!-- SHARE TARGET QUICK-ACTION SHEET (Zalo / Google Photos / CapCut Batch) -->
+  <div id="share-action-sheet" class="sheet-overlay" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <div>
+          <h3>Ảnh vừa chia sẻ</h3>
+          <small>Chọn thao tác 1 chạm cùng Ayaka</small>
+        </div>
+        <button type="button" class="icon-pill sheet-close" data-close="share-action-sheet" aria-label="Đóng">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="sheet-body form-stack">
+        <div id="share-thumbs" class="share-thumbs-row"></div>
+        <div id="share-detect-badge" class="share-detect-badge">Đang phân loại ảnh...</div>
+        <div id="share-meta-label" class="upscale-input-meta"></div>
+        <button type="button" id="btn-share-primary" class="btn-primary btn-full">Làm nét HD ngay</button>
+        <div id="share-secondary-row" class="share-secondary-row"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1-TAP PUBLISH TO PORTFOLIO (gkietsosad.pages.dev) SHEET -->
+  <div id="portfolio-post-sheet" class="sheet-overlay" hidden>
+    <div class="sheet-panel sheet-tall">
+      <div class="sheet-head">
+        <div>
+          <h3>Đăng lên trang cá nhân</h3>
+          <small>gkietsosad.pages.dev · Tự nhận diện game</small>
+        </div>
+        <button type="button" class="icon-pill sheet-close" data-close="portfolio-post-sheet" aria-label="Đóng">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <form id="portfolio-post-form" class="sheet-body form-stack" autocomplete="off">
+        <div class="pf-preview-card">
+          <img id="pf-post-preview" alt="Ảnh sắp đăng" class="pf-preview-img">
+          <div class="pf-preview-meta">
+            <span id="pf-post-size-badge" class="upscale-dim-badge">WebP 2K</span>
+            <small id="pf-post-detect-status" class="muted-text">AI đang nhận diện game...</small>
+          </div>
+        </div>
+
+        <div>
+          <label class="field-label" for="pf-post-game">Game / Danh mục</label>
+          <div id="pf-post-game-chips" class="math-toolbar" style="margin-bottom:6px"></div>
+          <input id="pf-post-game" type="text" maxlength="60" required placeholder="VD: Liên Quân Mobile, osu!...">
+        </div>
+
+        <label class="field-label" for="pf-post-title">Tiêu đề kỷ niệm</label>
+        <input id="pf-post-title" type="text" maxlength="140" required placeholder="VD: Aoi · Đại chiến đỉnh cao">
+
+        <label class="field-label" for="pf-post-badge">Huy hiệu / IGN (tùy chọn)</label>
+        <input id="pf-post-badge" type="text" maxlength="60" placeholder="VD: tuilaKiet. · MVP">
+
+        <label class="field-label" for="pf-post-caption">Chú thích ngắn (tùy chọn)</label>
+        <textarea id="pf-post-caption" rows="2" maxlength="600" placeholder="Ghi lại chút kỷ niệm trận đấu..."></textarea>
+
+        <label class="check-row">
+          <input id="pf-post-pinned" type="checkbox" class="tech-check">
+          <span>Ghim lên đầu bộ sưu tập</span>
+        </label>
+
+        <label class="check-row" id="pf-also-save-wrap">
+          <input id="pf-also-save-vault" type="checkbox" class="tech-check" checked>
+          <span>Đồng thời lưu bản PNG gốc vào album AyakaDesk</span>
+        </label>
+
+        <div id="pf-post-error" class="form-error" hidden></div>
+
+        <button type="submit" id="pf-post-submit" class="btn-primary btn-full">Đăng ngay lên trang cá nhân</button>
+
+        <div id="pf-post-result" class="pf-result-bar" hidden>
+          <span>Đã đăng thành công lên Web ✨</span>
+          <div class="pf-result-actions">
+            <button type="button" id="btn-pf-open-web" class="pill-btn btn-xs">Mở Web ↗</button>
+            <button type="button" id="btn-pf-copy-link" class="pill-btn btn-xs">Copy link ảnh</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="/vendor/katex/katex.min.js" defer></script>
   <script src="/vendor/katex/contrib/auto-render.min.js" defer></script>
   <script src="/app/natural-language.js" defer></script>
   <script src="/app/ayaka-persona.js" defer></script>
+  <script src="/app/share-and-publish.js" defer></script>
   <script src="/app/app.js" defer></script>
 </body>
 </html>

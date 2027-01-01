@@ -1,4 +1,4 @@
-export const PORTFOLIO_ASSET_REV = '3.6.1';
+export const PORTFOLIO_ASSET_REV = '3.6.2';
 
 export const PORTFOLIO_CSP = "default-src 'self'; img-src 'self' data: blob: https://a.ppy.sh https://assets.ppy.sh; media-src 'self' https://b.ppy.sh; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self'; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
@@ -85,8 +85,11 @@ const VELODESK_FALLBACK_RELEASE = {
   publishedAt: '2026-12-31T20:55:00Z',
   exeName: 'VeloDesk_3.5.0_x64-setup.exe',
   exeSizeMb: 4.5,
+  apkName: 'AyakaDesk.apk',
+  apkSizeMb: 0,
   downloads: 0,
   downloadUrl: 'https://github.com/Sora-techOS/velodesk/releases/latest',
+  apkDownloadUrl: 'https://github.com/Sora-techOS/velodesk/releases/latest/download/AyakaDesk.apk',
   releaseUrl: 'https://github.com/Sora-techOS/velodesk/releases/latest',
   fetchedAt: 0,
 };
@@ -738,19 +741,24 @@ async function fetchLatestVeloDeskRelease() {
   if (!res.ok) throw new Error(`github release failed (${res.status})`);
   const data = await res.json();
   const assets = Array.isArray(data?.assets) ? data.assets : [];
-  const exe = assets.find((a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.exe')) || assets[0] || null;
+  const exe = assets.find((a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.exe')) || null;
+  const apk = assets.find((a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.apk')) || null;
   const tagName = cleanString(String(data?.tag_name || 'v3.5.0'), 32) || 'v3.5.0';
   const version = tagName.replace(/^v/i, '') || '3.5.0';
   const totalDownloads = assets.reduce((sum, a) => sum + (Number(a?.download_count) || 0), 0);
   const exeBytes = Number(exe?.size) || 0;
+  const apkBytes = Number(apk?.size) || 0;
   return {
     version,
     tagName,
     publishedAt: cleanString(String(data?.published_at || ''), 40),
     exeName: cleanString(String(exe?.name || `VeloDesk_${version}_x64-setup.exe`), 120),
     exeSizeMb: exeBytes > 0 ? Number((exeBytes / (1024 * 1024)).toFixed(1)) : 4.5,
+    apkName: cleanString(String(apk?.name || 'AyakaDesk.apk'), 120),
+    apkSizeMb: apkBytes > 0 ? Number((apkBytes / (1024 * 1024)).toFixed(1)) : 0,
     downloads: totalDownloads,
     downloadUrl: cleanHttpsUrl(exe?.browser_download_url || '', 300) || 'https://github.com/Sora-techOS/velodesk/releases/latest',
+    apkDownloadUrl: cleanHttpsUrl(apk?.browser_download_url || '', 300) || 'https://github.com/Sora-techOS/velodesk/releases/latest/download/AyakaDesk.apk',
     releaseUrl: cleanHttpsUrl(data?.html_url || '', 300) || 'https://github.com/Sora-techOS/velodesk/releases/latest',
     fetchedAt: Date.now(),
   };
@@ -789,6 +797,7 @@ async function detectGameFromScreenshot(env, imageDataUrl, { visionModels, extra
     'Prefer canonical names such as: "Liên Quân Mobile", "osu!", "Valorant", "League of Legends", "Genshin Impact", "Honkai: Star Rail", "Hollow Knight", "Hades", "Stardew Valley", "Minecraft".',
     'Return ONLY a compact JSON object with keys: game, suggestedTitle, suggestedBadge.',
     'For Liên Quân Mobile / Arena of Valor loading screens, include the hero and skin name in suggestedTitle and the visible IGN or rank in suggestedBadge.',
+    'Even if the game screenshot is tilted, rotated, cropped, or framed inside colored Instagram Story gradient borders, focus on the inner game card or HUD to identify the exact game (e.g. "Liên Quân Mobile"), hero/skin name in suggestedTitle, and visible IGN/rank in suggestedBadge.',
     'If unsure, return empty strings.',
   ].join(' ');
 

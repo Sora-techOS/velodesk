@@ -7,7 +7,7 @@
   const SCENE_STORAGE = 'vd_ayaka_scene_id';
   const AUTO_ROTATE_STORAGE = 'vd_ayaka_auto_rotate';
   const HF_TOKEN_STORAGE = 'vd_pwa_hf_token';
-  const PWA_VERSION = 'v3.5.0';
+  const PWA_VERSION = 'v3.6.0';
   const UPSCALE_PRIMARY_SPACE = 'https://phips-upscaler.hf.space';
   const UPSCALE_FALLBACK_SPACE = 'https://nick088-real-esrgan-pytorch.hf.space';
   const REFRESH_MS = 15000;
@@ -91,6 +91,7 @@
     expandedSolutions: new Set(),
     editingOcrItemId: '',
     pendingPhotoDataUrl: '',
+    lastPickedOcrFile: null,
     upscale: {
       file: null,
       origUrl: '',
@@ -104,6 +105,7 @@
       scale: 2,
       maxSide: 2200,
       strength: 95,
+      savedToVault: false,
       running: false,
       timerId: null,
       localHfToken: '',
@@ -239,7 +241,22 @@
     if (typeof snap.pushConfigured === 'boolean') App.state.pushConfigured = snap.pushConfigured;
     if (typeof snap.hfTokenConfigured === 'boolean') App.state.hfTokenConfigured = snap.hfTokenConfigured;
     if (persistCache) saveCachedState();
+    syncNativeAlarms();
     renderAll();
+  }
+
+  function syncNativeAlarms() {
+    try {
+      if (window.AyakaNative && typeof window.AyakaNative.syncScheduleAlarms === 'function') {
+        const base = getApiBase();
+        window.AyakaNative.syncScheduleAlarms(
+          JSON.stringify(App.state.events || []),
+          Boolean(App.state.notificationPrefs?.webPushEnabled !== false),
+          App.syncKey || '',
+          base || ''
+        );
+      }
+    } catch (_e) {}
   }
 
   function addTombstone(type, id) {
@@ -694,6 +711,7 @@
       App.upscale.maxSide = plan.maxSide;
       App.upscale.aiUrl = '';
       App.upscale.aiImg = null;
+      App.upscale.savedToVault = false;
       $('upscale-input-img').src = url;
       $('upscale-input-meta').textContent = `${file.name || 'image'}\n${App.upscale.origW}×${App.upscale.origH} · ${(file.size / 1024).toFixed(0)} KB\n${plan.planNote}`;
       $('upscale-input-preview').hidden = false;
@@ -933,14 +951,100 @@
     });
   }
 
+  async function upscaleSingleFileToCanvas(file) {
+    const url = URL.createObjectURL(file);
+    let aiUrl = '';
+    try {
+      const origImg = await loadImageFromUrl(url);
+      const origW = origImg.naturalWidth || origImg.width;
+      const origH = origImg.naturalHeight || origImg.height;
+      const plan = pickSmartEnhancePlan(origW, origH);
+      const uploadBlob = await prepareUpscaleBlob(file, origImg, plan.maxSide);
+      let outBlob = null;
+      let usedModel = resolveClientUpscaleModel(plan.preset, plan.scale);
+
+      const useWorkerOnly = Boolean(App.state.hfTokenConfigured && !App.upscale.localHfToken);
+      if (!useWorkerOnly) {
+        try {
+          const direct = await runDirectGradioUpscale(
+            uploadBlob,
+            file.name || 'input.png',
+            plan.preset,
+            plan.scale,
+            App.upscale.localHfToken
+          );
+          outBlob = direct.blob;
+          usedModel = direct.model;
+        } catch (_directErr) {
+          outBlob = null;
+        }
+      }
+      if (!outBlob) {
+        const fd = new FormData();
+        fd.append('image', uploadBlob, file.name || 'input.png');
+        fd.append('preset', plan.preset);
+        fd.append('scale', String(plan.scale));
+        if (App.upscale.localHfToken) fd.append('hfToken', App.upscale.localHfToken);
+        const res = await fetch(`${getApiBase()}/api/upscale`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${App.syncKey}` },
+          body: fd,
+        });
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => ({}));
+          throw new Error(errJson.error || `Lỗi xử lý (${res.status}).`);
+        }
+        usedModel = res.headers.get('x-upscale-model') || usedModel;
+        outBlob = await res.blob();
+      }
+      aiUrl = URL.createObjectURL(outBlob);
+      const aiImg = await loadImageFromUrl(aiUrl);
+      const tw = aiImg.naturalWidth || aiImg.width;
+      const th = aiImg.naturalHeight || aiImg.height;
+      const canvas = document.createElement('canvas');
+      canvas.width = tw;
+      canvas.height = th;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(origImg, 0, 0, tw, th);
+      ctx.globalAlpha = Math.max(0.5, Math.min(1, (Number(App.upscale.strength) || 95) / 100));
+      ctx.drawImage(aiImg, 0, 0, tw, th);
+      ctx.globalAlpha = 1;
+      return { canvas, preset: plan.preset, model: usedModel, origW, origH };
+    } finally {
+      URL.revokeObjectURL(url);
+      if (aiUrl) URL.revokeObjectURL(aiUrl);
+    }
+  }
+
   async function downloadUpscaledImage() {
     const blob = await exportUpscalePngBlob();
     if (!blob) return;
+    const sp = window.AyakaSharePublish;
+    const fileName = sp
+      ? sp.buildFileName(App.upscale.file?.name || 'velodesk-hd', App.upscale.preset)
+      : `${(App.upscale.file?.name || 'velodesk-hd').replace(/\.[^.]+$/, '')}-enhanced-HD.png`;
+    try {
+      if (sp && typeof sp.savePngBlob === 'function') {
+        const saved = await sp.savePngBlob(blob, fileName);
+        if (saved.mode === 'cancelled') return;
+        App.upscale.savedToVault = true;
+        if (saved.mode === 'native' || saved.mode === 'fsa') {
+          showToast(`Đã lưu vào album ${saved.label} (Google Photos) ✨`);
+        } else {
+          showToast('Đã tải ảnh HD (.PNG) gốc không nén ✨');
+        }
+        return;
+      }
+    } catch (err) {
+      showToast(err.message || 'Không lưu được ảnh.');
+      return;
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const base = (App.upscale.file?.name || 'velodesk-hd').replace(/\.[^.]+$/, '');
     a.href = url;
-    a.download = `${base}-enhanced-HD.png`;
+    a.download = fileName;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1031,6 +1135,7 @@
   async function handlePickedFile(file) {
     if (!file) return;
     try {
+      App.lastPickedOcrFile = file;
       const dataUrl = await compressImageFile(file);
       App.pendingPhotoDataUrl = dataUrl;
       $('ocr-preview-img').src = dataUrl;
@@ -2026,6 +2131,12 @@
     if (verEl) verEl.textContent = `Phiên bản ${PWA_VERSION}`;
     $('toggle-auto-rotate').checked = App.autoRotate;
 
+    const isNative = Boolean(window.AyakaNative && typeof window.AyakaNative.getNotificationStatus === 'function');
+    const apkCard = $('setting-apk-download-card');
+    if (apkCard) apkCard.hidden = isNative;
+    const folderCard = $('setting-save-folder-card');
+    if (folderCard) folderCard.hidden = isNative || !('showDirectoryPicker' in window);
+
     try {
       const cfg = await apiRequest('/api/push/config');
       App.state.notificationPrefs = cfg.notificationPrefs || App.state.notificationPrefs;
@@ -2035,6 +2146,16 @@
       tgText.textContent = cfg.telegramConfigured
         ? 'Đang kết nối song song — bật/tắt tùy ý'
         : 'Chưa nối Telegram Bot trên PC';
+
+      if (isNative) {
+        const st = JSON.parse(window.AyakaNative.getNotificationStatus() || '{}');
+        pushToggle.disabled = false;
+        pushToggle.checked = Boolean(st.granted && App.state.notificationPrefs.webPushEnabled !== false);
+        pushText.textContent = st.granted
+          ? 'Thông báo gốc Android (kêu đúng giờ cả khi mất mạng)'
+          : 'Gạt bật để cấp quyền nhắc lịch trước 30 phút';
+        return;
+      }
 
       const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
       if (!supported) {
@@ -2058,6 +2179,27 @@
 
   async function handleWebPushToggle(checked) {
     const pushToggle = $('toggle-web-push');
+    if (window.AyakaNative && typeof window.AyakaNative.requestNotificationPermission === 'function') {
+      try {
+        if (checked) {
+          const ok = Boolean(window.AyakaNative.requestNotificationPermission());
+          if (!ok) {
+            pushToggle.checked = false;
+            showToast('Cậu cấp quyền Thông báo cho Ayaka Desk trong Cài đặt Android nha.');
+            return;
+          }
+        }
+        App.state.notificationPrefs.webPushEnabled = checked;
+        await apiRequest('/api/push/prefs', { method: 'POST', body: { webPushEnabled: checked } }).catch(() => {});
+        syncNativeAlarms();
+        showToast(checked ? 'Đã bật nhắc lịch gốc trên Android ✨' : 'Đã tắt nhắc lịch trên máy này.');
+        refreshSettingsSheet();
+      } catch (err) {
+        pushToggle.checked = !checked;
+        showToast(err.message || 'Không đổi được trạng thái thông báo.');
+      }
+      return;
+    }
     try {
       const reg = App.swRegistration || await registerServiceWorker();
       if (!reg || !('PushManager' in window)) {
@@ -2202,6 +2344,7 @@
     startTimers();
     pullState(true);
     registerServiceWorker();
+    window.AyakaSharePublish?.checkIncomingShare();
   }
 
   /* ---------- Event Wiring (Zero Inline Handlers, Strict CSP) ---------- */
@@ -2267,12 +2410,23 @@
     $('btn-ocr-to-upscale').addEventListener('click', () => {
       closeSheet('ocr-sheet');
       openUpscaleSheet();
+      if (App.lastPickedOcrFile) {
+        handleUpscaleFilePicked(App.lastPickedOcrFile);
+      }
     });
 
     // Cloud 24/7 Upscaler events
     $('upscale-file-input').addEventListener('change', (e) => {
-      if (e.target.files && e.target.files[0]) handleUpscaleFilePicked(e.target.files[0]);
+      const list = e.target.files ? [...e.target.files] : [];
       e.target.value = '';
+      if (!list.length) return;
+      if (list.length > 1 && window.AyakaSharePublish?.runCapCutBatch) {
+        window.AyakaSharePublish.runCapCutBatch(list);
+      } else {
+        const box = $('upscale-batch-box');
+        if (box) box.hidden = true;
+        handleUpscaleFilePicked(list[0]);
+      }
     });
     $('btn-upscale-pick-new').addEventListener('click', () => $('upscale-file-input').click());
     document.addEventListener('paste', (e) => {
@@ -2298,6 +2452,21 @@
       renderUpscaleComposite();
     });
     $('btn-upscale-download').addEventListener('click', downloadUpscaledImage);
+    $('btn-upscale-publish')?.addEventListener('click', () => {
+      const canvas = $('upscale-after-canvas');
+      if (!canvas || !canvas.width) {
+        showToast('Chưa có ảnh đã tăng cường để đăng.');
+        return;
+      }
+      window.AyakaSharePublish?.openPublisherFromCanvas(
+        canvas,
+        App.upscale.file?.name || 'ayaka-hd.png',
+        {
+          alreadySaved: Boolean(App.upscale.savedToVault),
+          savePngBlob: exportUpscalePngBlob,
+        }
+      );
+    });
     $('btn-upscale-share').addEventListener('click', shareUpscaledImage);
     $('btn-save-hf-token').addEventListener('click', saveHfTokenFromUi);
     $('btn-clear-hf-token').addEventListener('click', clearHfTokenFromUi);
@@ -2543,6 +2712,11 @@
       }
     });
     $('btn-push-test').addEventListener('click', async () => {
+      if (window.AyakaNative && typeof window.AyakaNative.sendTestNotification === 'function') {
+        const sent = Boolean(window.AyakaNative.sendTestNotification());
+        showToast(sent ? 'Đã bắn thông báo thử gốc trên Android ✨' : 'Cậu cần cấp quyền Thông báo trước nha.');
+        return;
+      }
       if (!$('toggle-web-push').checked) {
         showToast('Gạt bật công tắc Thông báo nền ở bên phải trước rồi thử nha.');
         return;
@@ -2621,6 +2795,37 @@
     } catch (_e) {}
 
     App.selectedDate = fmtDate(new Date());
+    window.AyakaSharePublish?.bindApp({
+      getSyncKey: () => App.syncKey,
+      getApiBase,
+      apiRequest,
+      showToast,
+      showBubble,
+      openSheet,
+      closeSheet,
+      openUpscaleWithFiles: (files, { autoBatch = false } = {}) => {
+        openUpscaleSheet();
+        if (autoBatch && files.length > 1) {
+          window.AyakaSharePublish?.runCapCutBatch(files);
+        } else if (files[0]) {
+          handleUpscaleFilePicked(files[0]);
+        }
+      },
+      openOcrWithFile: (file, caption = '') => {
+        openOcrSheet();
+        if (caption) $('ocr-caption-input').value = caption.slice(0, 300);
+        if (file) handlePickedFile(file);
+      },
+      upscaleSingleFileToCanvas,
+      prefillChatInput: (txt) => {
+        switchTab('lobby');
+        const inp = $('lobby-chat-input');
+        if (inp) {
+          inp.value = String(txt || '').slice(0, 1000);
+          inp.focus();
+        }
+      },
+    });
     bindEvents();
 
     const hash = window.location.hash.replace('#', '');
@@ -2634,6 +2839,7 @@
     } else {
       $('login-gate').hidden = false;
       $('app-shell').hidden = true;
+      window.AyakaSharePublish?.checkIncomingShare();
     }
   }
 

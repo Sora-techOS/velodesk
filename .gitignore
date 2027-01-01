@@ -4,3 +4,10 @@ apitoken.txt
 cloud sync key.txt
 .wrangler/
 .dev.vars
+android-ayaka/.gradle/
+android-ayaka/build/
+android-ayaka/app/build/
+android-ayaka/app/src/main/assets/public/
+android-ayaka/local.properties
+*.jks
+*.keystore

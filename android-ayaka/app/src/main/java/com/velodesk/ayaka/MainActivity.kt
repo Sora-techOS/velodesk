@@ -1,0 +1,474 @@
+package com.velodesk.ayaka
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.webkit.JavascriptInterface
+import android.webkit.MimeTypeMap
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileInputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.UUID
+
+class MainActivity : AppCompatActivity() {
+
+    companion object {
+        private const val SITE_HOST = "gkietsosad.pages.dev"
+        private const val APP_URL = "https://$SITE_HOST/app"
+        private const val NATIVE_SHARED_PREFIX = "/__native_shared__/"
+        private const val REQ_POST_NOTIF = 1004
+    }
+
+    private lateinit var webView: WebView
+    private lateinit var mediaVault: MediaVaultSaver
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var cameraOutputUri: Uri? = null
+    private var pendingSharePayload: String? = null
+    private val sharedFilesMap = mutableMapOf<String, Pair<File, String>>()
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val callback = filePathCallback ?: return@registerForActivityResult
+        filePathCallback = null
+        val uris = mutableListOf<Uri>()
+        if (result.resultCode == Activity.RESULT_OK) {
+            val data = result.data
+            if (data != null) {
+                val clip = data.clipData
+                if (clip != null && clip.itemCount > 0) {
+                    for (i in 0 until clip.itemCount) {
+                        clip.getItemAt(i)?.uri?.let { uris.add(it) }
+                    }
+                } else {
+                    data.data?.let { uris.add(it) }
+                }
+            }
+            if (uris.isEmpty()) {
+                cameraOutputUri?.let { uris.add(it) }
+            }
+        }
+        cameraOutputUri = null
+        callback.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.parseColor("#090a0c")
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.parseColor("#090a0c")
+
+        ReminderScheduler.ensureChannel(this)
+        mediaVault = MediaVaultSaver(this)
+
+        webView = WebView(this).apply {
+            setBackgroundColor(Color.parseColor("#090a0c"))
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                allowFileAccess = false
+                allowContentAccess = true
+                mediaPlaybackRequiresUserGesture = false
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                cacheMode = WebSettings.LOAD_DEFAULT
+                userAgentString = "$userAgentString AyakaDeskNative/3.6.0"
+            }
+            addJavascriptInterface(
+                AyakaJsBridge(
+                    activity = this@MainActivity,
+                    mediaVault = mediaVault,
+                    hasPending = { pendingSharePayload != null },
+                    consumePending = {
+                        val out = pendingSharePayload
+                        pendingSharePayload = null
+                        out ?: "null"
+                    }
+                ),
+                "AyakaNative"
+            )
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    view: WebView?,
+                    callback: ValueCallback<Array<Uri>>?,
+                    params: FileChooserParams?
+                ): Boolean {
+                    filePathCallback?.onReceiveValue(null)
+                    filePathCallback = callback
+
+                    val allowMultiple = params?.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+                    val acceptTypes = params?.acceptTypes?.filter { it.isNotBlank() } ?: listOf("image/*")
+                    val primaryType = if (acceptTypes.any { it.startsWith("image/") }) "image/*" else acceptTypes.first()
+
+                    val pickIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = primaryType
+                        if (allowMultiple) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    }
+
+                    val initialIntents = mutableListOf<Intent>()
+                    if (params?.isCaptureEnabled == true || primaryType == "image/*") {
+                        try {
+                            val camDir = File(cacheDir, "camera").apply { mkdirs() }
+                            val camFile = File(camDir, "capture_${System.currentTimeMillis()}.jpg")
+                            val uri = FileProvider.getUriForFile(
+                                this@MainActivity,
+                                "$packageName.fileprovider",
+                                camFile
+                            )
+                            cameraOutputUri = uri
+                            initialIntents.add(Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                                putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                            })
+                        } catch (_: Exception) {
+                            cameraOutputUri = null
+                        }
+                    }
+
+                    val chooser = Intent.createChooser(pickIntent, "Chọn ảnh").apply {
+                        if (initialIntents.isNotEmpty()) {
+                            putExtra(Intent.EXTRA_INITIAL_INTENTS, initialIntents.toTypedArray())
+                        }
+                    }
+                    return try {
+                        fileChooserLauncher.launch(chooser)
+                        true
+                    } catch (_: Exception) {
+                        filePathCallback?.onReceiveValue(null)
+                        filePathCallback = null
+                        false
+                    }
+                }
+            }
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                    val req = request ?: return null
+                    if (req.method != "GET") return null
+                    val uri = req.url ?: return null
+                    if (uri.host != SITE_HOST) return null
+                    val path = uri.path ?: return null
+
+                    // 1. Stream native shared files into JS via same-origin synthetic path
+                    if (path.startsWith(NATIVE_SHARED_PREFIX)) {
+                        val id = path.removePrefix(NATIVE_SHARED_PREFIX)
+                        val entry = sharedFilesMap.remove(id) ?: return notFoundResponse()
+                        val (file, mime) = entry
+                        if (!file.exists()) return notFoundResponse()
+                        return WebResourceResponse(
+                            mime,
+                            null,
+                            200,
+                            "OK",
+                            mapOf("cache-control" to "no-store"),
+                            FileInputStream(file)
+                        )
+                    }
+
+                    // 2. Serve heavy bundled static assets instantly from APK (0 ms!)
+                    if (path.startsWith("/images/ayaka-") || path.startsWith("/vendor/katex/")) {
+                        serveBundledAsset(path)?.let { return it }
+                    }
+
+                    // 3. /app shell: network-first with fast timeout, offline APK fallback
+                    if (path == "/app" || path == "/app/" || path.startsWith("/app/")) {
+                        return fetchAppWithOfflineFallback(uri.toString(), path)
+                    }
+
+                    return null
+                }
+
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val target = request?.url ?: return false
+                    if (target.host == SITE_HOST && (target.path == "/app" || target.path?.startsWith("/app/") == true)) {
+                        return false
+                    }
+                    return try {
+                        startActivity(Intent(Intent.ACTION_VIEW, target))
+                        true
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+            }
+        }
+
+        setContentView(webView)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                webView.evaluateJavascript(
+                    "(function(){var o=document.querySelector('.sheet-overlay:not([hidden])');if(o){o.hidden=true;return 'closed';}var d=document.getElementById('chat-drawer');if(d&&!d.hidden){d.hidden=true;return 'closed';}return 'exit';})()"
+                ) { res ->
+                    if (res == "\"closed\"") return@evaluateJavascript
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
+
+        handleIncomingIntent(intent, notifyJs = false)
+        webView.loadUrl(APP_URL)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent, notifyJs = true)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?, notifyJs: Boolean) {
+        if (intent == null) return
+        val action = intent.action ?: return
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
+
+        val sharedDir = File(cacheDir, "shared").apply { mkdirs() }
+        pruneOldSharedFiles(sharedDir)
+
+        val uris = mutableListOf<Uri>()
+        if (action == Intent.ACTION_SEND) {
+            getParcelableUri(intent, Intent.EXTRA_STREAM)?.let { uris.add(it) }
+        } else if (action == Intent.ACTION_SEND_MULTIPLE) {
+            uris.addAll(getParcelableUriList(intent, Intent.EXTRA_STREAM))
+        }
+
+        val filesJson = JSONArray()
+        for (uri in uris.take(12)) {
+            val copied = copySharedUri(uri, sharedDir) ?: continue
+            val (id, file, displayName, mime) = copied
+            sharedFilesMap[id] = file to mime
+            filesJson.put(
+                JSONObject()
+                    .put("id", id)
+                    .put("name", displayName)
+                    .put("mimeType", mime)
+            )
+        }
+
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.take(1000) ?: ""
+        val title = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.take(300) ?: ""
+        if (filesJson.length() == 0 && text.isBlank() && title.isBlank()) return
+
+        pendingSharePayload = JSONObject()
+            .put("files", filesJson)
+            .put("text", text)
+            .put("title", title)
+            .put("url", "")
+            .toString()
+
+        if (notifyJs && ::webView.isInitialized) {
+            webView.post {
+                webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('ayaka:native-share'));", null)
+            }
+        }
+    }
+
+    private data class CopiedShared(val id: String, val file: File, val name: String, val mime: String)
+
+    private fun copySharedUri(uri: Uri, dir: File): CopiedShared? {
+        return try {
+            val id = UUID.randomUUID().toString()
+            val rawMime = contentResolver.getType(uri) ?: "image/jpeg"
+            val displayName = queryDisplayName(uri) ?: "shared_$id.jpg"
+            val dest = File(dir, "$id.bin")
+            contentResolver.openInputStream(uri)?.use { input ->
+                dest.outputStream().use { out -> input.copyTo(out) }
+            } ?: return null
+            if (dest.length() <= 0L) {
+                dest.delete()
+                return null
+            }
+            CopiedShared(id, dest, displayName, rawMime)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun pruneOldSharedFiles(dir: File) {
+        val cutoff = System.currentTimeMillis() - 15 * 60 * 1000L
+        dir.listFiles()?.forEach { f ->
+            if (f.lastModified() < cutoff) f.delete()
+        }
+    }
+
+    private fun getParcelableUri(intent: Intent, key: String): Uri? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(key, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(key)
+        }
+    }
+
+    private fun getParcelableUriList(intent: Intent, key: String): List<Uri> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableArrayListExtra(key, Uri::class.java) ?: emptyList()
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableArrayListExtra(key) ?: emptyList()
+        }
+    }
+
+    private fun serveBundledAsset(urlPath: String): WebResourceResponse? {
+        val cleanPath = when {
+            urlPath == "/app" || urlPath == "/app/" -> "public/app/index.html"
+            else -> "public/${urlPath.trimStart('/')}"
+        }
+        return try {
+            val stream = assets.open(cleanPath)
+            val mime = guessMime(cleanPath)
+            WebResourceResponse(mime, if (mime.startsWith("text/") || mime.contains("javascript")) "utf-8" else null, stream)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun fetchAppWithOfflineFallback(fullUrl: String, path: String): WebResourceResponse? {
+        try {
+            val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 3500
+                readTimeout = 3500
+                requestMethod = "GET"
+            }
+            if (conn.responseCode in 200..299) {
+                val bytes = conn.inputStream.use { it.readBytes() }
+                val rawCt = conn.contentType ?: guessMime(path)
+                val mime = rawCt.substringBefore(';').trim().ifBlank { guessMime(path) }
+                val encoding = if (mime.startsWith("text/") || mime.contains("javascript")) "utf-8" else null
+                conn.disconnect()
+                return WebResourceResponse(mime, encoding, ByteArrayInputStream(bytes))
+            }
+            conn.disconnect()
+        } catch (_: Exception) {
+            // Fall through to bundled APK asset when offline
+        }
+        return serveBundledAsset(path)
+    }
+
+    private fun notFoundResponse(): WebResourceResponse =
+        WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+
+    private fun guessMime(path: String): String {
+        val ext = path.substringAfterLast('.', "").lowercase()
+        return when (ext) {
+            "html" -> "text/html"
+            "css" -> "text/css"
+            "js", "mjs" -> "application/javascript"
+            "json", "webmanifest" -> "application/json"
+            "png" -> "image/png"
+            "jpg", "jpeg" -> "image/jpeg"
+            "webp" -> "image/webp"
+            "woff2" -> "font/woff2"
+            "woff" -> "font/woff"
+            "ttf" -> "font/ttf"
+            else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+        }
+    }
+
+    fun requestNotifPermission(): Boolean {
+        if (ReminderScheduler.isNotificationPermissionGranted(this)) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_POST_NOTIF)
+        }
+        return ReminderScheduler.isNotificationPermissionGranted(this)
+    }
+
+    override fun onDestroy() {
+        webView.destroy()
+        super.onDestroy()
+    }
+}
+
+class AyakaJsBridge(
+    private val activity: MainActivity,
+    private val mediaVault: MediaVaultSaver,
+    private val hasPending: () -> Boolean,
+    private val consumePending: () -> String
+) {
+    @JavascriptInterface
+    fun isNativeApp(): Boolean = true
+
+    @JavascriptInterface
+    fun hasPendingShares(): Boolean = hasPending()
+
+    @JavascriptInterface
+    fun consumePendingShares(): String = consumePending()
+
+    @JavascriptInterface
+    fun beginMediaSave(fileName: String, mimeType: String): String = mediaVault.beginSave(fileName, mimeType)
+
+    @JavascriptInterface
+    fun appendMediaChunk(saveId: String, base64Chunk: String): Boolean = mediaVault.appendChunk(saveId, base64Chunk)
+
+    @JavascriptInterface
+    fun finishMediaSave(saveId: String): String = mediaVault.finishSave(saveId)
+
+    @JavascriptInterface
+    fun cancelMediaSave(saveId: String) = mediaVault.cancelSave(saveId)
+
+    @JavascriptInterface
+    fun getNotificationStatus(): String {
+        val granted = ReminderScheduler.isNotificationPermissionGranted(activity)
+        return JSONObject().put("granted", granted).toString()
+    }
+
+    @JavascriptInterface
+    fun requestNotificationPermission(): Boolean = activity.requestNotifPermission()
+
+    @JavascriptInterface
+    fun sendTestNotification(): Boolean {
+        if (!ReminderScheduler.isNotificationPermissionGranted(activity)) {
+            activity.requestNotifPermission()
+            return false
+        }
+        ReminderScheduler.showNotification(
+            activity,
+            9001,
+            "Ayaka Desk · Thông báo thử",
+            "Nhắc lịch gốc Android đã sẵn sàng — kêu đúng giờ cả khi mất mạng nha cậu!"
+        )
+        return true
+    }
+
+    @JavascriptInterface
+    fun syncScheduleAlarms(eventsJson: String, enabled: Boolean, syncKey: String, baseUrl: String) {
+        ReminderScheduler.saveAndSchedule(activity, eventsJson, enabled, syncKey, baseUrl)
+    }
+}

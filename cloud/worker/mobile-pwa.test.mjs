@@ -461,7 +461,9 @@ test('Worker serves Mobile PWA routes (/app, /manifest.webmanifest, /sw.js) with
   const manifest = await manifestRes.json();
   assert.equal(manifest.start_url, '/app');
   assert.equal(manifest.display, 'standalone');
-  assert.equal(manifest.icons.length, 2);
+  assert.equal(manifest.icons.length, 4);
+  assert.equal(manifest.share_target.action, '/app/share-target');
+  assert.equal(manifest.share_target.method, 'POST');
 
   const swRes = await worker.fetch(new Request('https://worker.example/sw.js'), { ASSETS: mockAssets });
   assert.equal(swRes.status, 200);
@@ -1063,10 +1065,10 @@ test('Public portfolio serves live osu! stats + memories while Owner Sync Key ga
   assert.match(hydratedHtml, /id="boot-data"/);
   assert.match(hydratedHtml, /Harumachi Clover/);
   assert.match(hydratedHtml, /Hollow Knight/);
-  assert.match(hydratedHtml, /\/assets\/portfolio\.css\?v=3\.6\.1/);
-  assert.match(hydratedHtml, /\/assets\/portfolio\.js\?v=3\.6\.1/);
+  assert.match(hydratedHtml, /\/assets\/portfolio\.css\?v=3\.6\.2/);
+  assert.match(hydratedHtml, /\/assets\/portfolio\.js\?v=3\.6\.2/);
 
-  const verAssetRes = await worker.fetch(new Request('https://worker.example/assets/portfolio.js?v=3.6.1'), fullEnv);
+  const verAssetRes = await worker.fetch(new Request('https://worker.example/assets/portfolio.js?v=3.6.2'), fullEnv);
   assert.equal(verAssetRes.status, 200);
   assert.equal(verAssetRes.headers.get('cache-control'), 'public, max-age=31536000, immutable');
 
@@ -1255,4 +1257,139 @@ test('osu.direct fallback heals incomplete osu! top plays and env.HF_TOKEN persi
     body: JSON.stringify({ imageDataUrl: fakeImg, caption: 'note', persona: 'ayaka' }),
   }), env).then((r) => r.json());
   assert.equal(photoRes.snapshot.hfTokenConfigured, true, '/api/photo must reflect env.HF_TOKEN');
+});
+
+test('Share Target Worker fallback, tilted IG game detect prompt, QHD WebP publish, and .exe/.apk release parsing work cleanly', async () => {
+  const mockAssets = {
+    fetch: async (req) => {
+      const p = new URL(req.url).pathname;
+      const diskPath = `cloud/worker/public${p}`;
+      if (!fs.existsSync(diskPath)) return new Response(null, { status: 404 });
+      return new Response(fs.readFileSync(diskPath), { status: 200 });
+    },
+  };
+
+  // 1. GET /app/share-target redirects cleanly to /app
+  const getRes = await worker.fetch(new Request('https://worker.example/app/share-target'), { ASSETS: mockAssets });
+  assert.equal(getRes.status, 302);
+  assert.match(getRes.headers.get('location') || '', /\/app$/);
+
+  // 2. POST /app/share-target embeds #edge-share-boot JSON under strict CSP (with form-action 'self')
+  const fd = new FormData();
+  fd.append('title', 'Liên Quân IG');
+  fd.append('text', 'Aoi edit nghiêng');
+  fd.append('media', new File([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'ig_story_aoi.png', { type: 'image/png' }));
+  const postRes = await worker.fetch(new Request('https://worker.example/app/share-target', {
+    method: 'POST',
+    body: fd,
+  }), { ASSETS: mockAssets });
+  assert.equal(postRes.status, 200);
+  const csp = postRes.headers.get('content-security-policy') || '';
+  assert.match(csp, /form-action 'self'/);
+  assert.match(csp, /script-src 'self'/);
+  const html = await postRes.text();
+  assert.match(html, /id="edge-share-boot"/);
+  assert.match(html, /ig_story_aoi\.png/);
+  assert.match(html, /id="share-action-sheet"/);
+  assert.match(html, /id="portfolio-post-sheet"/);
+  assert.match(html, /id="btn-upscale-publish"/);
+  assert.match(html, /share-and-publish\.js/);
+  assert.doesNotMatch(html, /\sonclick=|\sonchange=|\soninput=|\sonsubmit=/i);
+
+  // 3. Portfolio HTML exposes Android .apk link with zero inline handlers
+  const portHtml = fs.readFileSync('cloud/worker/public/index.html', 'utf8');
+  assert.match(portHtml, /id="velodesk-apk-link"/);
+  assert.match(portHtml, /AyakaDesk\.apk/);
+  assert.doesNotMatch(portHtml, /\sonclick=|\sonchange=|\soninput=|\sonsubmit=/i);
+
+  // 4. detect-game prompt mentions tilted / Instagram Story frames & release keeps .exe and .apk separate
+  const capturedPrompts = [];
+  const kv = new Map();
+  const memories = new Map();
+  const syncSecret = 'z'.repeat(40);
+  const db = {
+    prepare(sql) {
+      let args = [];
+      const stmt = {
+        bind(...vals) { args = vals; return stmt; },
+        async first() {
+          if (sql.includes('FROM public_kv WHERE key = ?')) return kv.get(args[0]) || null;
+          if (sql.includes('FROM public_memories WHERE id = ?')) return memories.get(args[0]) || null;
+          return null;
+        },
+        async all() {
+          if (sql.includes('FROM public_memories ORDER BY created_at DESC')) {
+            return { results: [...memories.values()] };
+          }
+          return { results: [] };
+        },
+        async run() {
+          if (sql.startsWith('INSERT INTO public_kv')) kv.set(args[0], { value: args[1], updated_at: args[2] });
+          if (sql.startsWith('INSERT INTO public_memories')) {
+            const [id, game, title, badge, caption, link_url, image_data, created_at, updated_at] = args;
+            memories.set(id, { id, game, title, badge, caption, link_url, image_data, created_at, updated_at });
+          }
+          return { success: true };
+        },
+      };
+      return stmt;
+    },
+  };
+  const testEnv = {
+    DB: db,
+    SYNC_SECRET: syncSecret,
+    AI: {
+      run: async (_m, payload) => {
+        capturedPrompts.push(payload.messages[0].content[0].text);
+        return { response: '{"game":"Liên Quân Mobile","suggestedTitle":"Aoi · Đại chiến đỉnh cao","suggestedBadge":"tuilaKiet."}' };
+      },
+    },
+  };
+
+  const authHeaders = { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' };
+  const fakeWebp = `data:image/webp;base64,${Buffer.alloc(48, 5).toString('base64')}`;
+  const det = await worker.fetch(new Request('https://worker.example/api/public/detect-game', {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({ imageDataUrl: fakeWebp }),
+  }), testEnv).then((r) => r.json());
+  assert.equal(det.game, 'Liên Quân Mobile');
+  assert.match(capturedPrompts[0], /tilted|Instagram Story/i);
+
+  const pub = await worker.fetch(new Request('https://worker.example/api/public/memories', {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({ game: 'Liên Quân Mobile', title: 'Aoi IG 2K', badge: 'tuilaKiet.', imageDataUrl: fakeWebp }),
+  }), testEnv).then((r) => r.json());
+  assert.equal(pub.ok, true);
+  const binRes = await worker.fetch(new Request(`https://worker.example${pub.item.imageUrl}`), testEnv);
+  assert.equal(binRes.status, 200);
+  assert.equal(binRes.headers.get('content-type'), 'image/webp');
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('api.github.com/repos/Sora-techOS/velodesk/releases/latest')) {
+      return Response.json({
+        tag_name: 'v3.5.0',
+        published_at: '2026-12-31T20:55:00Z',
+        html_url: 'https://github.com/Sora-techOS/velodesk/releases/tag/v3.5.0',
+        assets: [
+          { name: 'AyakaDesk.apk', size: 3 * 1024 * 1024, browser_download_url: 'https://github.com/Sora-techOS/velodesk/releases/download/v3.5.0/AyakaDesk.apk', download_count: 1 },
+          { name: 'VeloDesk_3.5.0_x64-setup.exe', size: 4718592, browser_download_url: 'https://github.com/Sora-techOS/velodesk/releases/download/v3.5.0/VeloDesk_3.5.0_x64-setup.exe', download_count: 5 },
+        ],
+      });
+    }
+    return new Response('nope', { status: 404 });
+  };
+  try {
+    const relRes = await worker.fetch(new Request('https://worker.example/api/public/velodesk-release'), testEnv).then((r) => r.json());
+    assert.equal(relRes.ok, true);
+    assert.equal(relRes.release.exeName, 'VeloDesk_3.5.0_x64-setup.exe');
+    assert.match(relRes.release.downloadUrl, /\.exe$/);
+    assert.equal(relRes.release.apkName, 'AyakaDesk.apk');
+    assert.match(relRes.release.apkDownloadUrl, /AyakaDesk\.apk$/);
+    assert.equal(relRes.release.apkSizeMb, 3);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });
