@@ -1065,10 +1065,10 @@ test('Public portfolio serves live osu! stats + memories while Owner Sync Key ga
   assert.match(hydratedHtml, /id="boot-data"/);
   assert.match(hydratedHtml, /Harumachi Clover/);
   assert.match(hydratedHtml, /Hollow Knight/);
-  assert.match(hydratedHtml, /\/assets\/portfolio\.css\?v=3\.6\.3/);
-  assert.match(hydratedHtml, /\/assets\/portfolio\.js\?v=3\.6\.3/);
+  assert.match(hydratedHtml, /\/assets\/portfolio\.css\?v=3\.6\.4/);
+  assert.match(hydratedHtml, /\/assets\/portfolio\.js\?v=3\.6\.4/);
 
-  const verAssetRes = await worker.fetch(new Request('https://worker.example/assets/portfolio.js?v=3.6.3'), fullEnv);
+  const verAssetRes = await worker.fetch(new Request('https://worker.example/assets/portfolio.js?v=3.6.4'), fullEnv);
   assert.equal(verAssetRes.status, 200);
   assert.equal(verAssetRes.headers.get('cache-control'), 'public, max-age=31536000, immutable');
 

@@ -1,4 +1,4 @@
-export const PORTFOLIO_ASSET_REV = '3.6.3';
+export const PORTFOLIO_ASSET_REV = '3.6.4';
 
 export const PORTFOLIO_CSP = "default-src 'self'; img-src 'self' data: blob: https://a.ppy.sh https://assets.ppy.sh; media-src 'self' https://b.ppy.sh; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self'; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 

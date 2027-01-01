@@ -1178,8 +1178,6 @@ body.is-owner .r2-tile-logo.is-btn {
   width: 100%;
   background: var(--surface);
   overflow: hidden;
-  display: grid;
-  place-items: center;
 }
 
 .memory-cover .memory-cover-bg {
@@ -1196,7 +1194,8 @@ body.is-owner .r2-tile-logo.is-btn {
 }
 
 .memory-cover .memory-cover-fg {
-  position: relative;
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
