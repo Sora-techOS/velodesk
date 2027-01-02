@@ -68,6 +68,12 @@ const QuickDropModule = {
     this.renderList();
   },
 
+  toggleModal() {
+    const overlay = document.getElementById('quick-drop-modal-overlay');
+    if (overlay && overlay.classList.contains('open')) this.closeModal();
+    else this.openModal();
+  },
+
   closeModal() {
     const overlay = document.getElementById('quick-drop-modal-overlay');
     if (overlay) overlay.classList.remove('open');

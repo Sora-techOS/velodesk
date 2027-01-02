@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
 import android.webkit.ValueCallback
@@ -50,6 +51,8 @@ class MainActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var cameraOutputUri: Uri? = null
     private var pendingSharePayload: String? = null
+    private var pendingInstallApkFile: File? = null
+    @Volatile private var apkDownloadInFlight = false
     private val sharedFilesMap = mutableMapOf<String, Pair<File, String>>()
     private val swrExecutor = Executors.newSingleThreadExecutor()
     private val swrLastRefresh = ConcurrentHashMap<String, Long>()
@@ -103,7 +106,7 @@ class MainActivity : AppCompatActivity() {
                 mediaPlaybackRequiresUserGesture = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 cacheMode = WebSettings.LOAD_DEFAULT
-                userAgentString = "$userAgentString AyakaDeskNative/3.6.2"
+                userAgentString = "$userAgentString AyakaDeskNative/3.6.3"
             }
             addJavascriptInterface(
                 AyakaJsBridge(
@@ -240,6 +243,18 @@ class MainActivity : AppCompatActivity() {
 
         handleIncomingIntent(intent, notifyJs = false)
         webView.loadUrl(APP_URL)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val queued = pendingInstallApkFile
+        if (queued != null && queued.exists()) {
+            val canInstall = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()
+            if (canInstall) {
+                pendingInstallApkFile = null
+                launchApkInstaller(queued)
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -481,6 +496,135 @@ class MainActivity : AppCompatActivity() {
         return ReminderScheduler.isNotificationPermissionGranted(this)
     }
 
+    private fun emitApkProgress(stage: String, pct: Int = 0, error: String = "") {
+        val payload = JSONObject()
+            .put("stage", stage)
+            .put("percent", pct)
+            .put("error", error)
+            .toString()
+        runOnUiThread {
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('ayaka:apk-update',{detail:$payload}));", null)
+            }
+        }
+    }
+
+    private fun launchApkInstaller(apkFile: File) {
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(installIntent)
+            emitApkProgress("installing", 100)
+        } catch (e: Exception) {
+            emitApkProgress("error", 0, e.message ?: "Không mở được trình cài đặt Android.")
+        }
+    }
+
+    fun downloadAndInstallUpdate(rawUrl: String) {
+        if (apkDownloadInFlight) return
+        val safeUrl = rawUrl.trim()
+        if (!safeUrl.startsWith("https://")) {
+            emitApkProgress("error", 0, "Địa chỉ tải APK không hợp lệ.")
+            return
+        }
+        apkDownloadInFlight = true
+        emitApkProgress("downloading", 1)
+        Thread {
+            try {
+                var currentUrl = safeUrl
+                var conn: HttpURLConnection? = null
+                for (i in 0..5) {
+                    val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 8000
+                        readTimeout = 20000
+                        instanceFollowRedirects = false
+                        requestMethod = "GET"
+                        setRequestProperty("User-Agent", "AyakaDeskNative/3.6.3")
+                    }
+                    val code = c.responseCode
+                    if (code in listOf(301, 302, 303, 307, 308)) {
+                        val loc = c.getHeaderField("Location")
+                        c.disconnect()
+                        if (loc.isNullOrBlank()) throw IllegalStateException("Redirect thiếu Location")
+                        currentUrl = URL(URL(currentUrl), loc).toString()
+                        continue
+                    }
+                    conn = c
+                    break
+                }
+                val activeConn = conn ?: throw IllegalStateException("Quá nhiều chuyển hướng khi tải APK.")
+                if (activeConn.responseCode !in 200..299) {
+                    val code = activeConn.responseCode
+                    activeConn.disconnect()
+                    throw IllegalStateException("Máy chủ trả mã HTTP $code.")
+                }
+
+                val totalBytes = activeConn.contentLengthLong
+                val updatesDir = File(cacheDir, "updates").apply { mkdirs() }
+                val tmpFile = File(updatesDir, "AyakaDesk-update.apk.tmp")
+                val outFile = File(updatesDir, "AyakaDesk.apk")
+                if (tmpFile.exists()) tmpFile.delete()
+
+                var copied = 0L
+                var lastPct = -1
+                activeConn.inputStream.use { input ->
+                    tmpFile.outputStream().use { output ->
+                        val buf = ByteArray(16 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            output.write(buf, 0, n)
+                            copied += n
+                            if (totalBytes > 0L) {
+                                val pct = ((copied * 100L) / totalBytes).toInt().coerceIn(1, 99)
+                                if (pct != lastPct) {
+                                    lastPct = pct
+                                    emitApkProgress("downloading", pct)
+                                }
+                            }
+                        }
+                    }
+                }
+                activeConn.disconnect()
+                if (copied < 500_000L) {
+                    tmpFile.delete()
+                    throw IllegalStateException("File APK tải về chưa đầy đủ (${copied} bytes).")
+                }
+                if (outFile.exists()) outFile.delete()
+                if (!tmpFile.renameTo(outFile)) {
+                    tmpFile.copyTo(outFile, overwrite = true)
+                    tmpFile.delete()
+                }
+
+                runOnUiThread {
+                    val needsPerm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()
+                    if (needsPerm) {
+                        pendingInstallApkFile = outFile
+                        emitApkProgress("permission", 100)
+                        try {
+                            val permIntent = Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:$packageName")
+                            ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                            startActivity(permIntent)
+                        } catch (e: Exception) {
+                            emitApkProgress("error", 0, e.message ?: "Vui lòng bật quyền cài ứng dụng từ Ayaka Desk.")
+                        }
+                    } else {
+                        launchApkInstaller(outFile)
+                    }
+                }
+            } catch (e: Exception) {
+                emitApkProgress("error", 0, e.message ?: "Không tải được bản cập nhật APK.")
+            } finally {
+                apkDownloadInFlight = false
+            }
+        }.start()
+    }
+
     override fun onDestroy() {
         webView.destroy()
         super.onDestroy()
@@ -495,6 +639,14 @@ class AyakaJsBridge(
 ) {
     @JavascriptInterface
     fun isNativeApp(): Boolean = true
+
+    @JavascriptInterface
+    fun getNativeVersion(): String = "3.6.3"
+
+    @JavascriptInterface
+    fun downloadAndInstallApk(apkUrl: String) {
+        activity.downloadAndInstallUpdate(apkUrl)
+    }
 
     @JavascriptInterface
     fun hasPendingShares(): Boolean = hasPending()

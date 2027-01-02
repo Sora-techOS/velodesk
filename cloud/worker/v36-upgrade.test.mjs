@@ -471,3 +471,22 @@ test('Portfolio deep-link ?m=<id> injects dynamic OG tags, reactions toggle per 
   assert.equal(pinRes.status, 200);
   assert.equal((await pinRes.json()).items[0].pinned, true);
 });
+
+test('Desktop Quick Drop modal overlay is properly styled and closes via Escape, and Mobile PWA includes native APK updater hooks', () => {
+  const desktopHtml = fs.readFileSync('ui/index.html', 'utf8');
+  assert.match(desktopHtml, /#exercise-modal-overlay,\s*#quick-drop-modal-overlay\s*\{/);
+  assert.match(desktopHtml, /#exercise-modal-overlay\.open,\s*#quick-drop-modal-overlay\.open\s*\{/);
+  assert.match(desktopHtml, /#quick-drop-modal-overlay\.open \.modal-box/);
+  assert.match(desktopHtml, /QuickDropModule\.closeModal\(\)/);
+  assert.match(desktopHtml, /QuickDropModule\.toggleModal\(\)/);
+
+  const mobileHtml = fs.readFileSync('cloud/worker/public/app/index.html', 'utf8');
+  assert.match(mobileHtml, /id="apk-update-banner"/);
+  assert.match(mobileHtml, /id="btn-apk-update-now"/);
+  assert.match(mobileHtml, /id="btn-native-apk-update"/);
+  assert.doesNotMatch(mobileHtml, /\sonclick=|\sonchange=/i);
+
+  const mobileJs = fs.readFileSync('cloud/worker/public/app/app.js', 'utf8');
+  assert.match(mobileJs, /LATEST_NATIVE_APK_VERSION\s*=\s*'3\.6\.3'/);
+  assert.match(mobileJs, /downloadAndInstallApk/);
+});

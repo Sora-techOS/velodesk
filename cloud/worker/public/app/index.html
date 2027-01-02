@@ -94,6 +94,15 @@
           </div>
         </header>
 
+        <!-- Compact Native APK Update Banner (shown when AyakaDesk APK is outdated) -->
+        <div id="apk-update-banner" class="apk-update-banner" hidden>
+          <span id="apk-update-text" class="apk-update-text">Có bản cập nhật AyakaDesk APK v3.6.3</span>
+          <div class="apk-update-actions">
+            <button type="button" id="btn-apk-update-now" class="btn-primary btn-xs">Cập nhật</button>
+            <button type="button" id="btn-apk-update-dismiss" class="icon-pill icon-pill-sm" aria-label="Đóng thông báo cập nhật">✕</button>
+          </div>
+        </div>
+
         <!-- Compact Remote PC Spotify Bar (shown when PC Spotify is active) -->
         <div id="pc-spotify-bar" class="pc-spotify-bar" hidden>
           <div class="pc-sp-info">
@@ -719,7 +728,7 @@
             </span>
             <div class="setting-copy">
               <strong>Cập nhật ứng dụng</strong>
-              <small id="pwa-version-label">Phiên bản v3.6.2</small>
+              <small id="pwa-version-label">Phiên bản v3.6.3</small>
             </div>
             <button type="button" id="btn-check-pwa-update" class="pill-btn btn-xs">Cập nhật ngay</button>
           </div>
@@ -745,9 +754,9 @@
             </span>
             <div class="setting-copy">
               <strong>Bản Android gốc (.apk)</strong>
-              <small>Lưu album AyakaDesk tự động &amp; nhắc lịch offline</small>
+              <small id="apk-card-desc">Lưu album AyakaDesk tự động &amp; nhắc lịch offline</small>
             </div>
-            <a href="https://github.com/Sora-techOS/velodesk/releases/latest/download/AyakaDesk.apk" class="pill-btn btn-xs" style="text-decoration:none">Tải .apk</a>
+            <button type="button" id="btn-native-apk-update" class="pill-btn btn-xs">Tải .apk</button>
           </div>
         </div>
 

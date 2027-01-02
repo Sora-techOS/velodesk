@@ -962,13 +962,13 @@ html, body {
 .suggest-title { font-size: 0.8rem; font-weight: 700; color: var(--text-main); }
 .suggest-time { font-size: 0.7rem; color: var(--text-soft); margin-top: 2px; }
 
-#modal-overlay, #suggest-modal-overlay, #subject-modal-overlay, #telegram-modal-overlay, #note-event-modal-overlay, #exercise-modal-overlay {
+#modal-overlay, #suggest-modal-overlay, #subject-modal-overlay, #telegram-modal-overlay, #note-event-modal-overlay, #exercise-modal-overlay, #quick-drop-modal-overlay {
   position: fixed; inset: 0; z-index: 105;
   background: var(--modal-backdrop); backdrop-filter: blur(8px);
   display: flex; align-items: center; justify-content: center;
   opacity: 0; pointer-events: none; transition: opacity 0.2s ease; padding: 16px;
 }
-#modal-overlay.open, #suggest-modal-overlay.open, #subject-modal-overlay.open, #telegram-modal-overlay.open, #note-event-modal-overlay.open, #exercise-modal-overlay.open {
+#modal-overlay.open, #suggest-modal-overlay.open, #subject-modal-overlay.open, #telegram-modal-overlay.open, #note-event-modal-overlay.open, #exercise-modal-overlay.open, #quick-drop-modal-overlay.open {
   opacity: 1; pointer-events: all;
 }
 .modal-box {
@@ -984,7 +984,8 @@ html, body {
 #subject-modal-overlay.open .modal-box,
 #telegram-modal-overlay.open .modal-box,
 #note-event-modal-overlay.open .modal-box,
-#exercise-modal-overlay.open .modal-box {
+#exercise-modal-overlay.open .modal-box,
+#quick-drop-modal-overlay.open .modal-box {
   transform: translateY(0) scale(1);
 }
 .modal-title {
@@ -2503,11 +2504,11 @@ body.music-mode #sora-art-layer {
       <span class="arrow">‹</span>
     </button>
 
-    <div class="brand-pill" onclick="AppUpdater.onBrandClick()" title="VeloDesk v3.6.0 · Nhấn để kiểm tra cập nhật">
+    <div class="brand-pill" onclick="AppUpdater.onBrandClick()" title="VeloDesk v3.6.1 · Nhấn để kiểm tra cập nhật">
       <span class="brand-mark"><img src="./images/sora-tanabata.jpg" alt="Sora"></span>
       <span class="brand-copy">
         <span class="brand-name">VeloDesk</span>
-        <span class="brand-sub">v3.6</span>
+        <span class="brand-sub">v3.6.1</span>
       </span>
       <span id="brand-update-dot" hidden aria-hidden="true"></span>
     </div>
@@ -2525,7 +2526,7 @@ body.music-mode #sora-art-layer {
     </div>
 
     <div class="topbar-right">
-      <button class="top-pill-btn" id="quick-drop-top-btn" onclick="QuickDropModule.openModal()" title="AirDrop PC ↔ Điện thoại (Mã hóa AES-GCM)">
+      <button class="top-pill-btn" id="quick-drop-top-btn" onclick="QuickDropModule.toggleModal()" title="AirDrop PC ↔ Điện thoại (Mã hóa AES-GCM)">
         <span>⚡</span><span class="pill-lbl">AirDrop</span>
         <span id="quick-drop-badge" style="background:#f59e0b;color:#090a0c;font-size:0.6rem;font-weight:800;padding:1px 5px;border-radius:99px" hidden>0</span>
       </button>
@@ -4368,6 +4369,7 @@ document.addEventListener('keydown',e=>{
     if(typeof ExerciseBank!=='undefined') ExerciseBank.closeModal();
     if(typeof MusicStage!=='undefined' && typeof MusicStage.closeContextMenu==='function') MusicStage.closeContextMenu();
     document.getElementById('suggest-modal-overlay').classList.remove('open');
+    if(typeof QuickDropModule!=='undefined') QuickDropModule.closeModal();
     TelegramModule.closeSettings();
     return;
   }

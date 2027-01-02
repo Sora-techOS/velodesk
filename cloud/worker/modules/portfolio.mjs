@@ -80,10 +80,10 @@ const OSU_FALLBACK_SEED = {
 };
 
 const VELODESK_FALLBACK_RELEASE = {
-  version: '3.6.0',
-  tagName: 'v3.6.0',
-  publishedAt: '2027-01-02T00:00:00Z',
-  exeName: 'VeloDesk_3.6.0_x64-setup.exe',
+  version: '3.6.1',
+  tagName: 'v3.6.1',
+  publishedAt: '2027-01-02T02:55:00Z',
+  exeName: 'VeloDesk_3.6.1_x64-setup.exe',
   exeSizeMb: 4.5,
   apkName: 'AyakaDesk.apk',
   apkSizeMb: 0,

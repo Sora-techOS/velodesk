@@ -9,7 +9,9 @@
   const SCENE_STORAGE = 'vd_ayaka_scene_id';
   const AUTO_ROTATE_STORAGE = 'vd_ayaka_auto_rotate';
   const HF_TOKEN_STORAGE = 'vd_pwa_hf_token';
-  const PWA_VERSION = 'v3.6.2';
+  const PWA_VERSION = 'v3.6.3';
+  const LATEST_NATIVE_APK_VERSION = '3.6.3';
+  const APK_DOWNLOAD_URL = 'https://github.com/Sora-techOS/velodesk/releases/latest/download/AyakaDesk.apk';
   const UPSCALE_PRIMARY_SPACE = 'https://phips-upscaler.hf.space';
   const UPSCALE_FALLBACK_SPACE = 'https://nick088-real-esrgan-pytorch.hf.space';
   const REFRESH_MS = 15000;
@@ -2157,7 +2159,65 @@
     }
   }
 
+  function getInstalledNativeApkVersion() {
+    try {
+      if (window.AyakaNative && typeof window.AyakaNative.getNativeVersion === 'function') {
+        const v = String(window.AyakaNative.getNativeVersion() || '').trim();
+        if (/^\d+\.\d+\.\d+$/.test(v)) return v;
+      }
+      const m = String(navigator.userAgent || '').match(/AyakaDeskNative\/(\d+\.\d+\.\d+)/);
+      return m ? m[1] : '';
+    } catch {
+      return '';
+    }
+  }
+
+  function compareSemver(a, b) {
+    const pa = String(a || '0.0.0').split('.').map((x) => parseInt(x, 10) || 0);
+    const pb = String(b || '0.0.0').split('.').map((x) => parseInt(x, 10) || 0);
+    for (let i = 0; i < 3; i += 1) {
+      if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1;
+    }
+    return 0;
+  }
+
+  function isNativeApkOutdated() {
+    const installed = getInstalledNativeApkVersion();
+    return Boolean(installed && compareSemver(installed, LATEST_NATIVE_APK_VERSION) < 0);
+  }
+
+  function checkNativeApkUpdate() {
+    const banner = $('apk-update-banner');
+    const txt = $('apk-update-text');
+    if (!banner) return;
+    const installed = getInstalledNativeApkVersion();
+    if (installed && compareSemver(installed, LATEST_NATIVE_APK_VERSION) < 0) {
+      if (txt) txt.textContent = `Có AyakaDesk APK v${LATEST_NATIVE_APK_VERSION} (đang dùng v${installed})`;
+      banner.hidden = false;
+    } else {
+      banner.hidden = true;
+    }
+  }
+
+  function triggerNativeApkUpdate() {
+    if (window.AyakaNative && typeof window.AyakaNative.downloadAndInstallApk === 'function') {
+      const btn = $('btn-apk-update-now');
+      const cardBtn = $('btn-native-apk-update');
+      if (btn) { btn.disabled = true; btn.textContent = 'Đang tải...'; }
+      if (cardBtn) { cardBtn.disabled = true; cardBtn.textContent = 'Đang tải...'; }
+      window.AyakaNative.downloadAndInstallApk(APK_DOWNLOAD_URL);
+      return;
+    }
+    // Older native APK without in-app installer bridge: open direct APK URL to upgrade in-place
+    window.open(APK_DOWNLOAD_URL, '_blank', 'noopener,noreferrer');
+    showToast('Đang mở tải AyakaDesk.apk — bấm Cài đặt để cập nhật giữ nguyên dữ liệu nha.');
+  }
+
   async function forceCheckPwaUpdate() {
+    if (isNativeApkOutdated()) {
+      triggerNativeApkUpdate();
+      return;
+    }
     const btn = $('btn-check-pwa-update');
     if (btn) {
       btn.disabled = true;
@@ -2178,9 +2238,9 @@
         const keys = await caches.keys();
         await Promise.all(keys.filter((k) => k.startsWith('velodesk-ayaka-pwa-')).map((k) => caches.delete(k)));
       }
-      window.location.replace(`/app?v=${Date.now()}`);
+      window.location.replace(`/app?_swr_reload=1&v=${Date.now()}`);
     } catch (_e) {
-      window.location.replace(`/app?v=${Date.now()}`);
+      window.location.replace(`/app?_swr_reload=1&v=${Date.now()}`);
     }
   }
 
@@ -2195,7 +2255,22 @@
 
     const isNative = Boolean(window.AyakaNative && typeof window.AyakaNative.getNotificationStatus === 'function');
     const apkCard = $('setting-apk-download-card');
-    if (apkCard) apkCard.hidden = isNative;
+    const apkDesc = $('apk-card-desc');
+    const apkBtn = $('btn-native-apk-update');
+    if (apkCard) apkCard.hidden = false;
+    if (isNative) {
+      const installedVer = getInstalledNativeApkVersion();
+      const outdated = isNativeApkOutdated();
+      if (apkDesc) {
+        apkDesc.textContent = outdated
+          ? `Nhân APK đang là v${installedVer} → Có bản mới v${LATEST_NATIVE_APK_VERSION}`
+          : `Nhân APK hiện tại: v${installedVer || LATEST_NATIVE_APK_VERSION} (mới nhất)`;
+      }
+      if (apkBtn) apkBtn.textContent = outdated ? 'Cập nhật APK' : 'Tải lại APK';
+    } else {
+      if (apkDesc) apkDesc.textContent = 'Lưu album AyakaDesk tự động & nhắc lịch offline';
+      if (apkBtn) apkBtn.textContent = 'Tải .apk';
+    }
     const folderCard = $('setting-save-folder-card');
     if (folderCard) folderCard.hidden = isNative || !('showDirectoryPicker' in window);
 
@@ -2643,6 +2718,7 @@
       pullState(true);
     }
     registerServiceWorker();
+    checkNativeApkUpdate();
     if (window.location.hash === '#drop') openDropSheet();
     window.AyakaSharePublish?.checkIncomingShare();
   }
@@ -3090,6 +3166,35 @@
     });
     const updateBtn = $('btn-check-pwa-update');
     if (updateBtn) updateBtn.addEventListener('click', forceCheckPwaUpdate);
+    $('btn-apk-update-now')?.addEventListener('click', triggerNativeApkUpdate);
+    $('btn-native-apk-update')?.addEventListener('click', triggerNativeApkUpdate);
+    $('btn-apk-update-dismiss')?.addEventListener('click', () => {
+      const b = $('apk-update-banner');
+      if (b) b.hidden = true;
+    });
+    window.addEventListener('ayaka:apk-update', (e) => {
+      const detail = (e && e.detail) || {};
+      const txt = $('apk-update-text');
+      const bBtn = $('btn-apk-update-now');
+      const cBtn = $('btn-native-apk-update');
+      if (detail.stage === 'downloading') {
+        const label = `Đang tải ${detail.percent || 0}%`;
+        if (bBtn) { bBtn.disabled = true; bBtn.textContent = label; }
+        if (cBtn) { cBtn.disabled = true; cBtn.textContent = label; }
+      } else if (detail.stage === 'permission') {
+        if (txt) txt.textContent = 'Bật “Cho phép cài từ nguồn này” rồi quay lại nha!';
+        if (bBtn) { bBtn.disabled = false; bBtn.textContent = 'Cập nhật'; }
+        if (cBtn) { cBtn.disabled = false; cBtn.textContent = 'Cập nhật APK'; }
+        showToast('Bật quyền cài ứng dụng cho Ayaka Desk rồi quay lại app sẽ tự mở cài đặt.');
+      } else if (detail.stage === 'installing') {
+        if (bBtn) { bBtn.disabled = false; bBtn.textContent = 'Cài ngay'; }
+        if (cBtn) { cBtn.disabled = false; cBtn.textContent = 'Cài ngay'; }
+      } else if (detail.stage === 'error') {
+        if (bBtn) { bBtn.disabled = false; bBtn.textContent = 'Thử lại'; }
+        if (cBtn) { cBtn.disabled = false; cBtn.textContent = 'Thử lại'; }
+        showToast(detail.error || 'Chưa tải được bản cập nhật APK.');
+      }
+    });
     $('toggle-auto-rotate').addEventListener('change', (e) => {
       App.autoRotate = e.target.checked;
       localStorage.setItem(AUTO_ROTATE_STORAGE, App.autoRotate ? '1' : '0');
