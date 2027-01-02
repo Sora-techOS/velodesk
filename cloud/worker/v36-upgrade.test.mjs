@@ -490,3 +490,23 @@ test('Desktop Quick Drop modal overlay is properly styled and closes via Escape,
   assert.match(mobileJs, /LATEST_NATIVE_APK_VERSION\s*=\s*'3\.6\.3'/);
   assert.match(mobileJs, /downloadAndInstallApk/);
 });
+
+test('Mobile UI v3.6.4 uses non-overlapping lobby-top-stack, Zen mode toggle, nav badges, and monochrome SVGs', () => {
+  const mobileHtml = fs.readFileSync('cloud/worker/public/app/index.html', 'utf8');
+  const mobileCss = fs.readFileSync('cloud/worker/public/app/app.css', 'utf8');
+  const mobileJs = fs.readFileSync('cloud/worker/public/app/app.js', 'utf8');
+
+  assert.match(mobileHtml, /id="lobby-top-stack"/);
+  assert.match(mobileHtml, /id="btn-zen-toggle"/);
+  assert.match(mobileHtml, /id="nav-badge-tasks"/);
+  assert.match(mobileHtml, /id="nav-dot-calendar"/);
+  assert.match(mobileHtml, /id="pc-sp-progress-fill"/);
+  assert.doesNotMatch(mobileHtml, /\sonclick=|\sonchange=|\soninput=|\sonsubmit=/i);
+
+  assert.doesNotMatch(mobileHtml, /[⏮▶⏸⏭✂💻📱]/u);
+  assert.doesNotMatch(mobileJs, /[⏮▶⏸⏭✂💻📱]/u);
+  assert.doesNotMatch(mobileCss, /top:\s*calc\(74px/);
+  assert.match(mobileCss, /\.lobby-top-stack\s*\{/);
+  assert.match(mobileCss, /body\.kb-open\s*\{/);
+  assert.match(mobileCss, /\.sheet-panel::before\s*\{/);
+});

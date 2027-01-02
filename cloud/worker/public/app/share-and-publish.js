@@ -581,14 +581,14 @@
         const countEl = $('share-meta-label');
         if (countEl) countEl.textContent = textCombined;
         const primaryBtn = $('btn-share-primary');
-        if (primaryBtn) { primaryBtn.textContent = '⚡ Gửi sang Clipboard máy tính'; primaryBtn.dataset.action = 'drop-pc'; }
+        if (primaryBtn) { primaryBtn.textContent = 'Gửi sang Clipboard máy tính'; primaryBtn.dataset.action = 'drop-pc'; }
         const secondaryRow = $('share-secondary-row');
         if (secondaryRow) {
           secondaryRow.textContent = '';
           const noteBtn = document.createElement('button');
           noteBtn.type = 'button';
           noteBtn.className = 'pill-btn btn-xs';
-          noteBtn.textContent = '📝 Lưu ghi chú Ayaka';
+          noteBtn.textContent = 'Lưu ghi chú Ayaka';
           noteBtn.addEventListener('click', () => {
             host?.closeSheet('share-action-sheet');
             host?.prefillChatInput(textCombined);
@@ -680,7 +680,7 @@
     const dropPcBtn = document.createElement('button');
     dropPcBtn.type = 'button';
     dropPcBtn.className = 'pill-btn btn-xs';
-    dropPcBtn.textContent = '⚡ Gửi gốc sang PC';
+    dropPcBtn.textContent = 'Gửi gốc sang PC';
     dropPcBtn.addEventListener('click', () => runShareAction('drop-pc'));
     secondaryRow.appendChild(dropPcBtn);
 

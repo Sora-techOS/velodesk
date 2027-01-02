@@ -7,9 +7,10 @@
   const DIRTY_SYNC_STORAGE = 'vd_pwa_dirty_sync';
   const SEEN_DROP_STORAGE = 'vd_pwa_seen_drop_ids';
   const SCENE_STORAGE = 'vd_ayaka_scene_id';
+  const ZEN_MODE_STORAGE = 'vd_ayaka_zen_mode';
   const AUTO_ROTATE_STORAGE = 'vd_ayaka_auto_rotate';
   const HF_TOKEN_STORAGE = 'vd_pwa_hf_token';
-  const PWA_VERSION = 'v3.6.3';
+  const PWA_VERSION = 'v3.6.4';
   const LATEST_NATIVE_APK_VERSION = '3.6.3';
   const APK_DOWNLOAD_URL = 'https://github.com/Sora-techOS/velodesk/releases/latest/download/AyakaDesk.apk';
   const UPSCALE_PRIMARY_SPACE = 'https://phips-upscaler.hf.space';
@@ -90,6 +91,7 @@
     katexLoadPromise: null,
     activeTab: 'lobby',
     sceneIndex: 0,
+    zenMode: false,
     autoRotate: true,
     selectedDate: '',
     weekOffset: 0,
@@ -431,14 +433,61 @@
     renderAll();
   }
 
+  function createSvgIcon(elements, sizeClass = 'ico ico-sm') {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', sizeClass);
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.8');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    for (const [tag, attrs] of elements) {
+      const node = document.createElementNS(ns, tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+      svg.appendChild(node);
+    }
+    return svg;
+  }
+
   function openSheet(id) {
     const el = $(id);
-    if (el) el.hidden = false;
+    if (!el) return;
+    const panel = el.querySelector('.sheet-panel');
+    if (panel) panel.style.transform = '';
+    el.hidden = false;
   }
 
   function closeSheet(id) {
     const el = $(id);
-    if (el) el.hidden = true;
+    if (!el) return;
+    const panel = el.querySelector('.sheet-panel');
+    if (panel) panel.style.transform = '';
+    el.hidden = true;
+  }
+
+  function setZenMode(enabled, { persist = true } = {}) {
+    App.zenMode = Boolean(enabled);
+    if (persist) {
+      try { localStorage.setItem(ZEN_MODE_STORAGE, App.zenMode ? '1' : '0'); } catch (_e) {}
+    }
+    const lobby = $('tab-lobby');
+    if (lobby) lobby.classList.toggle('zen-mode', App.zenMode);
+    const btn = $('btn-zen-toggle');
+    if (btn) btn.classList.toggle('is-active', App.zenMode);
+    const icoOpen = $('zen-ico-open');
+    const icoClosed = $('zen-ico-closed');
+    if (icoOpen) icoOpen.hidden = App.zenMode;
+    if (icoClosed) icoClosed.hidden = !App.zenMode;
+  }
+
+  function preloadScenes() {
+    for (const scene of SCENES) {
+      const im = new Image();
+      im.src = scene.img;
+    }
   }
 
   /* ---------- TAB 1: AYAKA LOBBY ---------- */
@@ -453,8 +502,15 @@
     if (lobby) lobby.dataset.scene = scene.id;
     const img = $('ayaka-scene-img');
     if (img) img.src = scene.img;
-    const lbl = $('scene-label');
-    if (lbl) lbl.textContent = `${App.sceneIndex + 1}/${len} · ${scene.shortLabel}`;
+    const numEl = $('scene-num');
+    const nameEl = $('scene-name');
+    if (numEl && nameEl) {
+      numEl.textContent = `${App.sceneIndex + 1}/${len}`;
+      nameEl.textContent = ` · ${scene.shortLabel}`;
+    } else {
+      const lbl = $('scene-label');
+      if (lbl) lbl.textContent = `${App.sceneIndex + 1}/${len} · ${scene.shortLabel}`;
+    }
     renderHotspots(scene);
   }
 
@@ -531,10 +587,15 @@
 
   function triggerHotspotPulse(ms = 3600) {
     const lobby = $('tab-lobby');
+    const pulseBtn = $('btn-hotspot-pulse');
     if (!lobby) return;
     lobby.classList.add('vision-pulse');
+    if (pulseBtn) pulseBtn.classList.add('is-active');
     clearTimeout(App.pulseTimer);
-    App.pulseTimer = setTimeout(() => lobby.classList.remove('vision-pulse'), ms);
+    App.pulseTimer = setTimeout(() => {
+      lobby.classList.remove('vision-pulse');
+      if (pulseBtn) pulseBtn.classList.remove('is-active');
+    }, ms);
   }
 
   function handleHotspot(action) {
@@ -560,6 +621,7 @@
       setTimeout(() => switchTab('tasks'), 900);
       return;
     }
+    if (App.zenMode) setZenMode(false);
     triggerMotion('talk');
     showBubble(persona ? persona.chatReply('greeting', Date.now()) : 'Ayaka nghe đây cậu!', { mood: 'happy' });
     const inp = $('lobby-chat-input');
@@ -1686,9 +1748,9 @@
 
       const del = document.createElement('button');
       del.type = 'button';
-      del.className = 'mini-btn danger';
-      del.textContent = '✕';
+      del.className = 'icon-pill icon-pill-sm mini-danger-ico';
       del.setAttribute('aria-label', 'Xóa việc');
+      del.appendChild(createSvgIcon([['path', { d: 'M18 6 6 18' }], ['path', { d: 'm6 6 12 12' }]], 'ico ico-sm'));
       del.addEventListener('click', () => {
         App.state.tasks = App.state.tasks.filter((t) => t.id !== task.id);
         addTombstone('tasks', task.id);
@@ -2436,10 +2498,20 @@
     bar.hidden = false;
     $('pc-sp-track').textContent = pm.track;
     $('pc-sp-artist').textContent = pm.artist || 'Spotify PC';
-    $('btn-sp-play').textContent = pm.isPlaying ? '⏸' : '▶';
+    const icoPlay = $('sp-ico-play');
+    const icoPause = $('sp-ico-pause');
+    if (icoPlay) icoPlay.hidden = Boolean(pm.isPlaying);
+    if (icoPause) icoPause.hidden = !pm.isPlaying;
     $('pc-sp-vol-label').textContent = pm.muted ? 'Mute' : `${Math.round(Number(pm.volumePct ?? 100))}%`;
     const eq = $('pc-sp-eq');
     if (eq) eq.classList.toggle('playing', Boolean(pm.isPlaying));
+    const fill = $('pc-sp-progress-fill');
+    if (fill) {
+      const dur = Number(pm.durationMs) || 0;
+      const pos = Number(pm.positionMs) || 0;
+      const pct = dur > 0 ? Math.max(0, Math.min(100, (pos / dur) * 100)) : 0;
+      fill.style.width = `${pct.toFixed(1)}%`;
+    }
   }
 
   async function sendRemoteMedia(action) {
@@ -2525,7 +2597,7 @@
     if (Array.isArray(res?.items)) App.state.quickDrops = res.items;
     if (Number(res?.updatedAt) > 0) App.lastServerUpdatedAt = Number(res.updatedAt);
     renderDropList();
-    showToast('⚡ Đã gửi sang máy tính rồi nè!');
+    showToast('Đã gửi sang máy tính rồi nè ✨');
     return res;
   }
 
@@ -2548,7 +2620,20 @@
       head.className = 'drop-card-head';
       const who = document.createElement('span');
       who.className = 'drop-card-sender';
-      who.textContent = item.sender === 'pc' ? '💻 Từ máy tính' : '📱 Từ điện thoại';
+      if (item.sender === 'pc') {
+        who.appendChild(createSvgIcon([
+          ['rect', { x: 2, y: 4, width: 20, height: 13, rx: 2 }],
+          ['line', { x1: 8, x2: 16, y1: 20, y2: 20 }],
+          ['line', { x1: 12, x2: 12, y1: 17, y2: 20 }],
+        ], 'ico ico-sm'));
+        who.appendChild(document.createTextNode('Từ máy tính'));
+      } else {
+        who.appendChild(createSvgIcon([
+          ['rect', { x: 6, y: 2, width: 12, height: 20, rx: 2 }],
+          ['line', { x1: 12, x2: 12.01, y1: 18, y2: 18 }],
+        ], 'ico ico-sm'));
+        who.appendChild(document.createTextNode('Từ điện thoại'));
+      }
       const tm = document.createElement('span');
       tm.textContent = item.hasFile
         ? `${fmtBytesShort(item.byteSize)} · ${new Date(item.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
@@ -2651,10 +2736,28 @@
     renderDropList();
   }
 
+  function renderNavBadges() {
+    const pendingCount = (App.state.tasks || []).filter((t) => t && !t.done).length;
+    const taskBadge = $('nav-badge-tasks');
+    if (taskBadge) {
+      taskBadge.hidden = pendingCount === 0;
+      taskBadge.textContent = pendingCount > 99 ? '99+' : String(pendingCount);
+    }
+    const calDot = $('nav-dot-calendar');
+    if (calDot) {
+      const exams = globalThis.SoraNaturalLanguage
+        ? globalThis.SoraNaturalLanguage.collectUpcomingExams(App.state.events || [], fmtDate(new Date()))
+        : [];
+      const urgent = exams.some((ex) => Number(ex.daysLeft) <= 3);
+      calDot.hidden = !urgent;
+    }
+  }
+
   /* ---------- Render Orchestrator ---------- */
   function renderAll() {
     renderLobbyHud();
     renderPcSpotifyBar();
+    renderNavBadges();
     updateDropUnreadDot();
     if (App.drawerOpen) {
       renderChatHistory();
@@ -2706,6 +2809,8 @@
       App.dirtySync = localStorage.getItem(DIRTY_SYNC_STORAGE) === '1';
     } catch (_e) {}
     applyScene(App.sceneIndex, { persist: false });
+    setZenMode(App.zenMode, { persist: false });
+    preloadScenes();
     renderAll();
     const intro = globalThis.AyakaPersona
       ? globalThis.AyakaPersona.lobbyIdleLine(new Date().getHours(), Date.now())
@@ -2766,7 +2871,10 @@
     $('nav-btn-ocr').addEventListener('click', openOcrSheet);
 
     // Lobby controls
+    $('btn-hud-clock')?.addEventListener('click', () => switchTab('calendar'));
+    $('hud-next-pill')?.addEventListener('click', () => switchTab('calendar'));
     $('btn-scene-cycle').addEventListener('click', () => applyScene(App.sceneIndex + 1, { persist: true }));
+    $('btn-zen-toggle')?.addEventListener('click', () => setZenMode(!App.zenMode));
     $('btn-hotspot-pulse').addEventListener('click', () => triggerHotspotPulse(3800));
     $('btn-open-settings').addEventListener('click', () => {
       openSheet('settings-sheet');
@@ -3228,9 +3336,61 @@
     });
     document.querySelectorAll('.sheet-overlay').forEach((overlay) => {
       overlay.addEventListener('click', (e) => {
-        if (e.target === overlay) overlay.hidden = true;
+        if (e.target === overlay) closeSheet(overlay.id);
       });
     });
+
+    // Swipe-down-to-dismiss on bottom sheet headers (120 Hz touch feel)
+    document.querySelectorAll('.sheet-panel .sheet-head').forEach((head) => {
+      const panel = head.closest('.sheet-panel');
+      const overlay = head.closest('.sheet-overlay');
+      if (!panel || !overlay) return;
+      let startY = 0;
+      let deltaY = 0;
+      let tracking = false;
+      head.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1 || e.target.closest('button')) return;
+        startY = e.touches[0].clientY;
+        deltaY = 0;
+        tracking = true;
+        panel.style.transition = 'none';
+      }, { passive: true });
+      head.addEventListener('touchmove', (e) => {
+        if (!tracking || e.touches.length !== 1) return;
+        deltaY = Math.max(0, e.touches[0].clientY - startY);
+        if (deltaY > 4) panel.style.transform = `translateY(${deltaY}px)`;
+      }, { passive: true });
+      const endSwipe = () => {
+        if (!tracking) return;
+        tracking = false;
+        panel.style.transition = 'transform 0.18s cubic-bezier(0.22, 1, 0.36, 1)';
+        if (deltaY > 68) {
+          panel.style.transform = 'translateY(100%)';
+          setTimeout(() => closeSheet(overlay.id), 160);
+        } else {
+          panel.style.transform = '';
+        }
+        setTimeout(() => { panel.style.transition = ''; }, 200);
+      };
+      head.addEventListener('touchend', endSwipe, { passive: true });
+      head.addEventListener('touchcancel', endSwipe, { passive: true });
+    });
+
+    // VisualViewport keyboard detector (auto-hides bottom nav while typing)
+    if (window.visualViewport) {
+      let maxViewportH = window.visualViewport.height;
+      let lastWidth = window.visualViewport.width;
+      window.visualViewport.addEventListener('resize', () => {
+        const vv = window.visualViewport;
+        if (Math.abs(vv.width - lastWidth) > 80) {
+          lastWidth = vv.width;
+          maxViewportH = vv.height;
+        } else if (vv.height > maxViewportH) {
+          maxViewportH = vv.height;
+        }
+        document.body.classList.toggle('kb-open', (maxViewportH - vv.height) > 110);
+      });
+    }
 
     // PWA install prompt & visibility refresh
     window.addEventListener('beforeinstallprompt', (e) => {
@@ -3266,6 +3426,7 @@
       App.baseUrl = localStorage.getItem(BASE_URL_STORAGE) || '';
       App.upscale.localHfToken = localStorage.getItem(HF_TOKEN_STORAGE) || '';
       App.autoRotate = localStorage.getItem(AUTO_ROTATE_STORAGE) !== '0';
+      App.zenMode = localStorage.getItem(ZEN_MODE_STORAGE) === '1';
       const savedScene = localStorage.getItem(SCENE_STORAGE);
       const found = SCENES.findIndex((s) => s.id === savedScene);
       if (found >= 0) App.sceneIndex = found;

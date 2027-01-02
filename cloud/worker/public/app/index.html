@@ -65,60 +65,81 @@
         <div class="vn-vignette-top" aria-hidden="true"></div>
         <div class="vn-vignette-bottom" aria-hidden="true"></div>
 
-        <!-- Top Compact HUD -->
-        <header class="lobby-top-hud">
-          <div class="hud-left">
-            <div class="hud-clock-row">
+        <!-- Unified Flow-Stacked Top Area (zero overlap guaranteed) -->
+        <div class="lobby-top-stack" id="lobby-top-stack">
+          <header class="lobby-top-hud">
+            <button type="button" id="btn-hud-clock" class="hud-clock-row" title="Xem lịch hôm nay">
               <span id="hud-clock" class="hud-clock">08:00</span>
               <span id="hud-date" class="hud-date">T7, 26/12</span>
               <span id="sync-dot" class="sync-dot" title="Trạng thái đồng bộ"></span>
+            </button>
+            <div class="hud-right">
+              <button type="button" id="btn-scene-cycle" class="hud-chip" title="Đổi khung hình Ayaka">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 4.5-9 4.5-9-4.5L12 2Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 17.5 9 4.5 9-4.5"/></svg>
+                <span id="scene-label"><span id="scene-num">1/3</span><span id="scene-name" class="scene-name-sub"> · Selfie</span></span>
+              </button>
+              <button type="button" id="btn-zen-toggle" class="hud-icon-btn" title="Chế độ Zen (ẩn khung chat)" aria-label="Chế độ Zen">
+                <svg id="zen-ico-open" class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg id="zen-ico-closed" class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
+              </button>
+              <button type="button" id="btn-hotspot-pulse" class="hud-icon-btn" title="Soi điểm chạm" aria-label="Soi điểm chạm">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/></svg>
+              </button>
+              <button type="button" id="btn-open-drop" class="hud-icon-btn hud-drop-btn" title="AirDrop PC ↔ Điện thoại" aria-label="AirDrop nhanh">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                <span id="drop-unread-dot" class="drop-dot" hidden></span>
+              </button>
+              <button type="button" id="btn-open-settings" class="hud-icon-btn" title="Thông báo &amp; Cài đặt" aria-label="Cài đặt">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="7" y2="7"/><line x1="4" x2="20" y1="17" y2="17"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
+              </button>
             </div>
-            <div id="hud-next-pill" class="hud-next-pill">Đang tải lịch...</div>
+          </header>
+
+          <div class="lobby-hud-pills" id="lobby-hud-pills">
+            <button type="button" id="hud-next-pill" class="hud-next-pill">Đang tải lịch...</button>
             <div id="hud-cross-pill" class="hud-cross-pill" hidden></div>
           </div>
-          <div class="hud-right">
-            <button type="button" id="btn-scene-cycle" class="hud-chip" title="Đổi khung hình Ayaka">
-              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 4.5-9 4.5-9-4.5L12 2Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 17.5 9 4.5 9-4.5"/></svg>
-              <span id="scene-label">1/3 · Selfie</span>
-            </button>
-            <button type="button" id="btn-hotspot-pulse" class="hud-icon-btn" title="Soi điểm chạm" aria-label="Soi điểm chạm">
-              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/></svg>
-            </button>
-            <button type="button" id="btn-open-drop" class="hud-icon-btn hud-drop-btn" title="AirDrop PC ↔ Điện thoại" aria-label="AirDrop nhanh">
-              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-              <span id="drop-unread-dot" class="drop-dot" hidden></span>
-            </button>
-            <button type="button" id="btn-open-settings" class="hud-icon-btn" title="Thông báo &amp; Cài đặt" aria-label="Cài đặt">
-              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="7" y2="7"/><line x1="4" x2="20" y1="17" y2="17"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
-            </button>
-          </div>
-        </header>
 
-        <!-- Compact Native APK Update Banner (shown when AyakaDesk APK is outdated) -->
-        <div id="apk-update-banner" class="apk-update-banner" hidden>
-          <span id="apk-update-text" class="apk-update-text">Có bản cập nhật AyakaDesk APK v3.6.3</span>
-          <div class="apk-update-actions">
-            <button type="button" id="btn-apk-update-now" class="btn-primary btn-xs">Cập nhật</button>
-            <button type="button" id="btn-apk-update-dismiss" class="icon-pill icon-pill-sm" aria-label="Đóng thông báo cập nhật">✕</button>
-          </div>
-        </div>
-
-        <!-- Compact Remote PC Spotify Bar (shown when PC Spotify is active) -->
-        <div id="pc-spotify-bar" class="pc-spotify-bar" hidden>
-          <div class="pc-sp-info">
-            <span class="sp-eq" id="pc-sp-eq" aria-hidden="true"><i></i><i></i><i></i></span>
-            <div class="pc-sp-copy">
-              <strong id="pc-sp-track">Spotify PC</strong>
-              <small id="pc-sp-artist"></small>
+          <!-- Compact Native APK Update Banner (shown when AyakaDesk APK is outdated) -->
+          <div id="apk-update-banner" class="apk-update-banner" hidden>
+            <span id="apk-update-text" class="apk-update-text">Có bản cập nhật AyakaDesk APK v3.6.3</span>
+            <div class="apk-update-actions">
+              <button type="button" id="btn-apk-update-now" class="btn-primary btn-xs">Cập nhật</button>
+              <button type="button" id="btn-apk-update-dismiss" class="icon-pill icon-pill-sm" aria-label="Đóng thông báo cập nhật">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </button>
             </div>
           </div>
-          <div class="pc-sp-controls">
-            <button type="button" id="btn-sp-prev" class="sp-btn" aria-label="Bài trước">⏮</button>
-            <button type="button" id="btn-sp-play" class="sp-btn is-main" aria-label="Phát hoặc tạm dừng">▶</button>
-            <button type="button" id="btn-sp-next" class="sp-btn" aria-label="Bài sau">⏭</button>
-            <button type="button" id="btn-sp-voldown" class="sp-btn sp-vol" aria-label="Giảm âm lượng">−</button>
-            <span id="pc-sp-vol-label" class="sp-vol-lbl">100%</span>
-            <button type="button" id="btn-sp-volup" class="sp-btn sp-vol" aria-label="Tăng âm lượng">+</button>
+
+          <!-- Compact Remote PC Spotify Bar (shown when PC Spotify is active) -->
+          <div id="pc-spotify-bar" class="pc-spotify-bar" hidden>
+            <div class="pc-sp-info">
+              <span class="sp-eq" id="pc-sp-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+              <div class="pc-sp-copy">
+                <strong id="pc-sp-track">Spotify PC</strong>
+                <small id="pc-sp-artist"></small>
+              </div>
+            </div>
+            <div class="pc-sp-controls">
+              <button type="button" id="btn-sp-prev" class="sp-btn" aria-label="Bài trước">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20" fill="currentColor"/><line x1="5" x2="5" y1="19" y2="5"/></svg>
+              </button>
+              <button type="button" id="btn-sp-play" class="sp-btn is-main" aria-label="Phát hoặc tạm dừng">
+                <svg id="sp-ico-play" class="ico ico-sm" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg>
+                <svg id="sp-ico-pause" class="ico ico-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden><rect x="6" y="4" width="4.2" height="16" rx="1"/><rect x="13.8" y="4" width="4.2" height="16" rx="1"/></svg>
+              </button>
+              <button type="button" id="btn-sp-next" class="sp-btn" aria-label="Bài sau">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4" fill="currentColor"/><line x1="19" x2="19" y1="5" y2="19"/></svg>
+              </button>
+              <button type="button" id="btn-sp-voldown" class="sp-btn sp-vol" aria-label="Giảm âm lượng">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+              </button>
+              <span id="pc-sp-vol-label" class="sp-vol-lbl">100%</span>
+              <button type="button" id="btn-sp-volup" class="sp-btn sp-vol" aria-label="Tăng âm lượng">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+              </button>
+            </div>
+            <div class="pc-sp-progress" aria-hidden="true"><i id="pc-sp-progress-fill"></i></div>
           </div>
         </div>
 
@@ -362,22 +383,32 @@
     <!-- Bottom Thumb Navigation -->
     <nav class="bottom-nav" aria-label="Điều hướng chính">
       <button type="button" class="nav-btn active" data-tab="lobby">
-        <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9.5"/></svg>
+        <span class="nav-ico-wrap">
+          <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9.5"/></svg>
+        </span>
         <span>Sảnh</span>
       </button>
       <button type="button" class="nav-btn" data-tab="calendar">
-        <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
+        <span class="nav-ico-wrap">
+          <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
+          <span id="nav-dot-calendar" class="nav-alert-dot" hidden></span>
+        </span>
         <span>Lịch</span>
       </button>
       <button type="button" class="nav-btn nav-btn-scan" id="nav-btn-ocr" aria-label="Quét ảnh OCR">
         <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
       <button type="button" class="nav-btn" data-tab="tasks">
-        <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="3"/><path d="m8.5 12 2.4 2.4L16 9.2"/></svg>
+        <span class="nav-ico-wrap">
+          <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="3"/><path d="m8.5 12 2.4 2.4L16 9.2"/></svg>
+          <span id="nav-badge-tasks" class="nav-count-badge" hidden>0</span>
+        </span>
         <span>Việc</span>
       </button>
       <button type="button" class="nav-btn" data-tab="exercises">
-        <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 5H7l6 7-6 7h11"/></svg>
+        <span class="nav-ico-wrap">
+          <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 5H7l6 7-6 7h11"/></svg>
+        </span>
         <span>Bài tập</span>
       </button>
     </nav>
@@ -486,7 +517,9 @@
               <img id="upscale-before-img" alt="Ảnh gốc">
             </div>
             <div id="upscale-split-line" class="upscale-split-line" aria-hidden="true">
-              <span class="upscale-split-knob">⇆</span>
+              <span class="upscale-split-knob">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 7-5 5 5 5"/><path d="m15 7 5 5-5 5"/></svg>
+              </span>
             </div>
             <span class="upscale-corner-tag left">GỐC</span>
             <span class="upscale-corner-tag right">HD</span>
@@ -820,8 +853,14 @@
             <span id="pf-post-size-badge" class="upscale-dim-badge">WebP 2K</span>
             <small id="pf-post-detect-status" class="muted-text">AI đang nhận diện game...</small>
             <div class="pf-crop-actions">
-              <button type="button" id="btn-pf-open-crop" class="pill-btn btn-xs">✂ Cắt khung</button>
-              <button type="button" id="btn-pf-reset-crop" class="mini-btn" hidden>↺ Gốc</button>
+              <button type="button" id="btn-pf-open-crop" class="pill-btn btn-xs btn-with-ico">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+                <span>Cắt khung</span>
+              </button>
+              <button type="button" id="btn-pf-reset-crop" class="mini-btn btn-with-ico" hidden>
+                <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                <span>Gốc</span>
+              </button>
             </div>
           </div>
         </div>
@@ -930,7 +969,10 @@
               <span>Chọn ảnh/file gốc</span>
               <input id="drop-file-input" type="file" accept="image/*,.pdf,.txt,.lrc,.ics" hidden>
             </label>
-            <button type="submit" id="btn-drop-send" class="btn-primary btn-xs">⚡ Gửi sang PC</button>
+            <button type="submit" id="btn-drop-send" class="btn-primary btn-xs btn-with-ico">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span>Gửi sang PC</span>
+            </button>
           </div>
           <div id="drop-picked-file" class="muted-text" hidden></div>
         </form>
