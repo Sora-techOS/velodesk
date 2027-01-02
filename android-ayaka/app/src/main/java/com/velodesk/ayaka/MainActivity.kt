@@ -109,7 +109,7 @@ class MainActivity : AppCompatActivity() {
                 mediaPlaybackRequiresUserGesture = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 cacheMode = WebSettings.LOAD_DEFAULT
-                userAgentString = "$userAgentString AyakaDeskNative/3.6.5"
+                userAgentString = "$userAgentString AyakaDeskNative/3.6.6"
             }
             addJavascriptInterface(
                 AyakaJsBridge(
@@ -567,7 +567,7 @@ class MainActivity : AppCompatActivity() {
                         readTimeout = 20000
                         instanceFollowRedirects = false
                         requestMethod = "GET"
-                        setRequestProperty("User-Agent", "AyakaDeskNative/3.6.5")
+                        setRequestProperty("User-Agent", "AyakaDeskNative/3.6.6")
                     }
                     val code = c.responseCode
                     if (code in listOf(301, 302, 303, 307, 308)) {
@@ -667,7 +667,7 @@ class AyakaJsBridge(
     fun isNativeApp(): Boolean = true
 
     @JavascriptInterface
-    fun getNativeVersion(): String = "3.6.5"
+    fun getNativeVersion(): String = "3.6.6"
 
     @JavascriptInterface
     fun downloadAndInstallApk(apkUrl: String) {

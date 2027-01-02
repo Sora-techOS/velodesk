@@ -191,23 +191,47 @@
             android:orientation="vertical"
             android:padding="9dp">
 
-            <TextView
-                android:id="@+id/widget_exam_badge"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:letterSpacing="0.05"
-                android:maxLines="1"
-                android:text="THI · CÒN 2 NGÀY"
-                android:textColor="#FDA4AF"
-                android:textSize="9.5sp"
-                android:textStyle="bold" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/widget_exam_badge"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:letterSpacing="0.05"
+                    android:maxLines="1"
+                    android:text="THI · CÒN 2 NGÀY"
+                    android:textColor="#FDA4AF"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_exam_room_pill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:background="@drawable/bg_widget_btn_subtle"
+                    android:maxLines="1"
+                    android:paddingStart="6dp"
+                    android:paddingTop="1dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="1dp"
+                    android:text="B1.04"
+                    android:textColor="#F4F5F7"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/widget_exam_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
+                android:layout_marginTop="4dp"
                 android:ellipsize="end"
                 android:maxLines="2"
                 android:text="Nhập môn lập trình (IT001)"
@@ -222,7 +246,7 @@
                 android:layout_marginTop="3dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="04/01 · 09:30 · B1.04"
+                android:text="04/01 · 09:30–11:00"
                 android:textColor="#E4E7EC"
                 android:textSize="10.5sp" />
         </LinearLayout>

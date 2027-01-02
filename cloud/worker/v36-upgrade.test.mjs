@@ -487,7 +487,7 @@ test('Desktop Quick Drop modal overlay is properly styled and closes via Escape,
   assert.doesNotMatch(mobileHtml, /\sonclick=|\sonchange=/i);
 
   const mobileJs = fs.readFileSync('cloud/worker/public/app/app.js', 'utf8');
-  assert.match(mobileJs, /LATEST_NATIVE_APK_VERSION\s*=\s*'3\.6\.5'/);
+  assert.match(mobileJs, /LATEST_NATIVE_APK_VERSION\s*=\s*'3\.6\.6'/);
   assert.match(mobileJs, /downloadAndInstallApk/);
 });
 
@@ -526,19 +526,25 @@ test('Native Android 4x2 Home Screen Widget resources, manifest, and JS bridge h
   assert.match(manifest, /android\.intent\.action\.DATE_CHANGED/);
   assert.match(widgetInfo, /android:targetCellWidth="4"/);
   assert.match(widgetInfo, /android:targetCellHeight="2"/);
+  assert.match(widgetInfo, /@dimen\/widget_schedule_min_width/);
+  assert.equal(fs.existsSync('android-ayaka/app/src/main/res/values-sw420dp/dimens.xml'), true);
+  assert.equal(fs.existsSync('android-ayaka/app/src/main/res/values-v31/dimens.xml'), true);
   assert.doesNotMatch(widgetLayout, /<View\s|ConstraintLayout/i);
   assert.match(widgetLayout, /@\+?id\/widget_col_today/);
   assert.match(widgetLayout, /@\+?id\/widget_col_exam/);
+  assert.match(widgetLayout, /@\+?id\/widget_exam_room_pill/);
   assert.match(widgetLayout, /@\+?id\/btn_widget_note/);
   assert.match(widgetLayout, /@\+?id\/btn_widget_scan/);
   assert.match(widgetKt, /PendingIntent\.FLAG_IMMUTABLE/);
   assert.match(widgetKt, /ayakadesk:\/\/widget\//);
+  assert.match(widgetKt, /SizeF\(/);
+  assert.doesNotMatch(widgetKt, /✨/);
   assert.match(mainKt, /fun syncWidgetSnapshot/);
   assert.match(mainKt, /fun requestPinHomeWidget/);
   assert.match(mainKt, /fun consumePendingWidgetAction/);
-  assert.match(mainKt, /getNativeVersion\(\): String = "3\.6\.5"/);
-  assert.match(gradle, /versionCode = 365/);
-  assert.match(gradle, /versionName = "3\.6\.5"/);
+  assert.match(mainKt, /getNativeVersion\(\): String = "3\.6\.6"/);
+  assert.match(gradle, /versionCode = 366/);
+  assert.match(gradle, /versionName = "3\.6\.6"/);
   assert.match(mobileHtml, /id="setting-home-widget-card"/);
   assert.match(mobileHtml, /id="btn-pin-home-widget"/);
   assert.match(mobileJs, /consumeNativeWidgetAction/);

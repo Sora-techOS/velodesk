@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="widget_schedule_min_width">362dp</dimen>
+    <dimen name="widget_schedule_min_height">132dp</dimen>
+</resources>

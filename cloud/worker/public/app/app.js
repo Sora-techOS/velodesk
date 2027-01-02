@@ -10,8 +10,8 @@
   const ZEN_MODE_STORAGE = 'vd_ayaka_zen_mode';
   const AUTO_ROTATE_STORAGE = 'vd_ayaka_auto_rotate';
   const HF_TOKEN_STORAGE = 'vd_pwa_hf_token';
-  const PWA_VERSION = 'v3.6.5';
-  const LATEST_NATIVE_APK_VERSION = '3.6.5';
+  const PWA_VERSION = 'v3.6.6';
+  const LATEST_NATIVE_APK_VERSION = '3.6.6';
   const APK_DOWNLOAD_URL = 'https://github.com/Sora-techOS/velodesk/releases/latest/download/AyakaDesk.apk';
   const UPSCALE_PRIMARY_SPACE = 'https://phips-upscaler.hf.space';
   const UPSCALE_FALLBACK_SPACE = 'https://nick088-real-esrgan-pytorch.hf.space';
