@@ -11,8 +11,8 @@ android {
         applicationId = "com.velodesk.ayaka"
         minSdk = 26
         targetSdk = 35
-        versionCode = 363
-        versionName = "3.6.3"
+        versionCode = 365
+        versionName = "3.6.5"
     }
 
     signingConfigs {

@@ -3,6 +3,8 @@ package com.velodesk.ayaka
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -51,6 +53,7 @@ class MainActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var cameraOutputUri: Uri? = null
     private var pendingSharePayload: String? = null
+    private var pendingWidgetAction: String? = null
     private var pendingInstallApkFile: File? = null
     @Volatile private var apkDownloadInFlight = false
     private val sharedFilesMap = mutableMapOf<String, Pair<File, String>>()
@@ -106,7 +109,7 @@ class MainActivity : AppCompatActivity() {
                 mediaPlaybackRequiresUserGesture = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 cacheMode = WebSettings.LOAD_DEFAULT
-                userAgentString = "$userAgentString AyakaDeskNative/3.6.3"
+                userAgentString = "$userAgentString AyakaDeskNative/3.6.5"
             }
             addJavascriptInterface(
                 AyakaJsBridge(
@@ -117,6 +120,11 @@ class MainActivity : AppCompatActivity() {
                         val out = pendingSharePayload
                         pendingSharePayload = null
                         out ?: "null"
+                    },
+                    consumeWidgetAction = {
+                        val out = pendingWidgetAction
+                        pendingWidgetAction = null
+                        out ?: ""
                     }
                 ),
                 "AyakaNative"
@@ -245,6 +253,11 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl(APP_URL)
     }
 
+    override fun onPause() {
+        AyakaScheduleWidget.updateAll(this)
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
         val queued = pendingInstallApkFile
@@ -265,7 +278,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleIncomingIntent(intent: Intent?, notifyJs: Boolean) {
         if (intent == null) return
-        val action = intent.action ?: return
+        val action = intent.action ?: ""
+        if (action == AyakaScheduleWidget.ACTION_WIDGET_OPEN || intent.hasExtra(AyakaScheduleWidget.EXTRA_WIDGET_TARGET)) {
+            val target = intent.getStringExtra(AyakaScheduleWidget.EXTRA_WIDGET_TARGET)?.take(32) ?: ""
+            if (target.isNotBlank()) {
+                pendingWidgetAction = target
+                if (notifyJs && ::webView.isInitialized) {
+                    webView.post {
+                        webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('ayaka:widget-action'));", null)
+                    }
+                }
+            }
+            return
+        }
         if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
 
         val sharedDir = File(cacheDir, "shared").apply { mkdirs() }
@@ -542,7 +567,7 @@ class MainActivity : AppCompatActivity() {
                         readTimeout = 20000
                         instanceFollowRedirects = false
                         requestMethod = "GET"
-                        setRequestProperty("User-Agent", "AyakaDeskNative/3.6.3")
+                        setRequestProperty("User-Agent", "AyakaDeskNative/3.6.5")
                     }
                     val code = c.responseCode
                     if (code in listOf(301, 302, 303, 307, 308)) {
@@ -635,18 +660,48 @@ class AyakaJsBridge(
     private val activity: MainActivity,
     private val mediaVault: MediaVaultSaver,
     private val hasPending: () -> Boolean,
-    private val consumePending: () -> String
+    private val consumePending: () -> String,
+    private val consumeWidgetAction: () -> String
 ) {
     @JavascriptInterface
     fun isNativeApp(): Boolean = true
 
     @JavascriptInterface
-    fun getNativeVersion(): String = "3.6.3"
+    fun getNativeVersion(): String = "3.6.5"
 
     @JavascriptInterface
     fun downloadAndInstallApk(apkUrl: String) {
         activity.downloadAndInstallUpdate(apkUrl)
     }
+
+    @JavascriptInterface
+    fun consumePendingWidgetAction(): String = consumeWidgetAction()
+
+    @JavascriptInterface
+    fun canPinHomeWidget(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        return try {
+            AppWidgetManager.getInstance(activity).isRequestPinAppWidgetSupported
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    @JavascriptInterface
+    fun requestPinHomeWidget(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        return try {
+            val mgr = AppWidgetManager.getInstance(activity)
+            if (!mgr.isRequestPinAppWidgetSupported) return false
+            val provider = ComponentName(activity, AyakaScheduleWidget::class.java)
+            mgr.requestPinAppWidget(provider, null, null)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    @JavascriptInterface
+    fun getInstalledWidgetCount(): Int = AyakaScheduleWidget.getInstalledCount(activity)
 
     @JavascriptInterface
     fun hasPendingShares(): Boolean = hasPending()
@@ -693,5 +748,10 @@ class AyakaJsBridge(
     @JavascriptInterface
     fun syncScheduleAlarms(eventsJson: String, enabled: Boolean, syncKey: String, baseUrl: String) {
         ReminderScheduler.saveAndSchedule(activity, eventsJson, enabled, syncKey, baseUrl)
+    }
+
+    @JavascriptInterface
+    fun syncWidgetSnapshot(eventsJson: String, tasksJson: String, enabled: Boolean, syncKey: String, baseUrl: String) {
+        ReminderScheduler.saveAndSchedule(activity, eventsJson, enabled, syncKey, baseUrl, tasksJson)
     }
 }

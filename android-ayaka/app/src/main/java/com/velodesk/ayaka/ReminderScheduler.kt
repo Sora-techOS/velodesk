@@ -32,10 +32,11 @@ import java.util.concurrent.TimeUnit
 
 object ReminderScheduler {
     const val CHANNEL_ID = "ayaka_schedule"
-    private const val PREFS_NAME = "ayaka_reminders"
-    private const val KEY_EVENTS_JSON = "events_json"
+    internal const val PREFS_NAME = "ayaka_reminders"
+    internal const val KEY_EVENTS_JSON = "events_json"
+    internal const val KEY_TASKS_JSON = "tasks_json"
     private const val KEY_ENABLED = "enabled"
-    private const val KEY_SYNC_KEY = "sync_key"
+    internal const val KEY_SYNC_KEY = "sync_key"
     private const val KEY_BASE_URL = "base_url"
     private const val KEY_LAST_UPDATED_AT = "last_updated_at"
     private const val KEY_ALARM_IDS = "alarm_ids"
@@ -103,13 +104,15 @@ object ReminderScheduler {
         eventsJson: String,
         enabled: Boolean,
         syncKey: String,
-        baseUrl: String
+        baseUrl: String,
+        tasksJson: String? = null
     ) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
             .putString(KEY_EVENTS_JSON, eventsJson)
             .putBoolean(KEY_ENABLED, enabled)
             .apply {
+                if (tasksJson != null) putString(KEY_TASKS_JSON, tasksJson)
                 if (syncKey.isNotBlank()) putString(KEY_SYNC_KEY, syncKey)
                 if (baseUrl.isNotBlank()) putString(KEY_BASE_URL, baseUrl)
             }
@@ -117,6 +120,7 @@ object ReminderScheduler {
 
         rescheduleFromPrefs(context)
         ensurePeriodicSync(context, enabled && syncKey.isNotBlank())
+        AyakaScheduleWidget.updateAll(context)
     }
 
     fun rescheduleFromPrefs(context: Context) {
@@ -210,7 +214,7 @@ object ReminderScheduler {
         prefs.edit().putStringSet(KEY_ALARM_IDS, armedIds).apply()
     }
 
-    private fun isEventOnDate(ev: JSONObject, targetDate: String): Boolean {
+    internal fun isEventOnDate(ev: JSONObject, targetDate: String): Boolean {
         val evDate = ev.optString("date", "").trim()
         if (evDate.isBlank()) return false
         val until = ev.optString("until", "").trim()
@@ -227,12 +231,19 @@ object ReminderScheduler {
 
         val interval = ev.optInt("interval", 1).coerceAtLeast(1)
         val diffDays = TimeUnit.MILLISECONDS.toDays(targetMs - startMs)
+        val c1 = Calendar.getInstance(VN_TZ).apply { timeInMillis = startMs }
+        val c2 = Calendar.getInstance(VN_TZ).apply { timeInMillis = targetMs }
         return when (recur) {
             "daily" -> diffDays % interval == 0L
-            "weekly" -> {
-                val c1 = Calendar.getInstance(VN_TZ).apply { timeInMillis = startMs }
-                val c2 = Calendar.getInstance(VN_TZ).apply { timeInMillis = targetMs }
-                c1.get(Calendar.DAY_OF_WEEK) == c2.get(Calendar.DAY_OF_WEEK) && (diffDays / 7L) % interval == 0L
+            "weekly" -> c1.get(Calendar.DAY_OF_WEEK) == c2.get(Calendar.DAY_OF_WEEK) && (diffDays / 7L) % interval == 0L
+            "monthly" -> {
+                val mDiff = (c2.get(Calendar.YEAR) - c1.get(Calendar.YEAR)) * 12 +
+                    (c2.get(Calendar.MONTH) - c1.get(Calendar.MONTH))
+                c1.get(Calendar.DAY_OF_MONTH) == c2.get(Calendar.DAY_OF_MONTH) && mDiff % interval == 0
+            }
+            "yearly" -> {
+                c1.get(Calendar.DAY_OF_MONTH) == c2.get(Calendar.DAY_OF_MONTH) &&
+                    c1.get(Calendar.MONTH) == c2.get(Calendar.MONTH)
             }
             else -> false
         }
@@ -277,13 +288,21 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra("title") ?: "Ayaka Desk"
         val body = intent.getStringExtra("body") ?: "Sắp tới lịch học rồi cậu ơi!"
         ReminderScheduler.showNotification(context, id, title, body)
+        AyakaScheduleWidget.updateAll(context)
     }
 }
 
 class BootCompletedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            ReminderScheduler.rescheduleFromPrefs(context)
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_DATE_CHANGED -> {
+                ReminderScheduler.rescheduleFromPrefs(context)
+                AyakaScheduleWidget.updateAll(context)
+            }
         }
     }
 }
@@ -311,9 +330,10 @@ class ScheduleSyncWorker(appContext: Context, params: WorkerParameters) : Corout
                 val newUpdatedAt = json.optLong("updatedAt", 0L)
                 if (newUpdatedAt > 0L) ReminderScheduler.saveLastUpdatedAt(applicationContext, newUpdatedAt)
                 val events = json.optJSONArray("events")?.toString() ?: "[]"
+                val tasks = json.optJSONArray("tasks")?.toString()
                 val prefs = json.optJSONObject("notificationPrefs")
                 val enabled = prefs?.optBoolean("webPushEnabled", true) ?: true
-                ReminderScheduler.saveAndSchedule(applicationContext, events, enabled, syncKey, baseUrl)
+                ReminderScheduler.saveAndSchedule(applicationContext, events, enabled, syncKey, baseUrl, tasks)
             }
             conn.disconnect()
             Result.success()

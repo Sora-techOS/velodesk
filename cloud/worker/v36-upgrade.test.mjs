@@ -487,7 +487,7 @@ test('Desktop Quick Drop modal overlay is properly styled and closes via Escape,
   assert.doesNotMatch(mobileHtml, /\sonclick=|\sonchange=/i);
 
   const mobileJs = fs.readFileSync('cloud/worker/public/app/app.js', 'utf8');
-  assert.match(mobileJs, /LATEST_NATIVE_APK_VERSION\s*=\s*'3\.6\.3'/);
+  assert.match(mobileJs, /LATEST_NATIVE_APK_VERSION\s*=\s*'3\.6\.5'/);
   assert.match(mobileJs, /downloadAndInstallApk/);
 });
 
@@ -509,4 +509,38 @@ test('Mobile UI v3.6.4 uses non-overlapping lobby-top-stack, Zen mode toggle, na
   assert.match(mobileCss, /\.lobby-top-stack\s*\{/);
   assert.match(mobileCss, /body\.kb-open\s*\{/);
   assert.match(mobileCss, /\.sheet-panel::before\s*\{/);
+});
+
+test('Native Android 4x2 Home Screen Widget resources, manifest, and JS bridge hooks are valid and RemoteViews-safe', () => {
+  const manifest = fs.readFileSync('android-ayaka/app/src/main/AndroidManifest.xml', 'utf8');
+  const widgetInfo = fs.readFileSync('android-ayaka/app/src/main/res/xml/ayaka_schedule_widget_info.xml', 'utf8');
+  const widgetLayout = fs.readFileSync('android-ayaka/app/src/main/res/layout/widget_ayaka_schedule.xml', 'utf8');
+  const widgetKt = fs.readFileSync('android-ayaka/app/src/main/java/com/velodesk/ayaka/AyakaScheduleWidget.kt', 'utf8');
+  const mainKt = fs.readFileSync('android-ayaka/app/src/main/java/com/velodesk/ayaka/MainActivity.kt', 'utf8');
+  const gradle = fs.readFileSync('android-ayaka/app/build.gradle.kts', 'utf8');
+  const mobileHtml = fs.readFileSync('cloud/worker/public/app/index.html', 'utf8');
+  const mobileJs = fs.readFileSync('cloud/worker/public/app/app.js', 'utf8');
+
+  assert.match(manifest, /android:name="\.AyakaScheduleWidget"/);
+  assert.match(manifest, /android\.appwidget\.action\.APPWIDGET_UPDATE/);
+  assert.match(manifest, /android\.intent\.action\.DATE_CHANGED/);
+  assert.match(widgetInfo, /android:targetCellWidth="4"/);
+  assert.match(widgetInfo, /android:targetCellHeight="2"/);
+  assert.doesNotMatch(widgetLayout, /<View\s|ConstraintLayout/i);
+  assert.match(widgetLayout, /@\+?id\/widget_col_today/);
+  assert.match(widgetLayout, /@\+?id\/widget_col_exam/);
+  assert.match(widgetLayout, /@\+?id\/btn_widget_note/);
+  assert.match(widgetLayout, /@\+?id\/btn_widget_scan/);
+  assert.match(widgetKt, /PendingIntent\.FLAG_IMMUTABLE/);
+  assert.match(widgetKt, /ayakadesk:\/\/widget\//);
+  assert.match(mainKt, /fun syncWidgetSnapshot/);
+  assert.match(mainKt, /fun requestPinHomeWidget/);
+  assert.match(mainKt, /fun consumePendingWidgetAction/);
+  assert.match(mainKt, /getNativeVersion\(\): String = "3\.6\.5"/);
+  assert.match(gradle, /versionCode = 365/);
+  assert.match(gradle, /versionName = "3\.6\.5"/);
+  assert.match(mobileHtml, /id="setting-home-widget-card"/);
+  assert.match(mobileHtml, /id="btn-pin-home-widget"/);
+  assert.match(mobileJs, /consumeNativeWidgetAction/);
+  assert.match(mobileJs, /syncWidgetSnapshot/);
 });

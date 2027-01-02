@@ -470,7 +470,7 @@ test('Worker serves Mobile PWA routes (/app, /manifest.webmanifest, /sw.js) with
   assert.equal(swRes.headers.get('service-worker-allowed'), '/');
   assert.match(swRes.headers.get('cache-control') || '', /no-store/);
   const swText = await swRes.text();
-  assert.match(swText, /velodesk-ayaka-pwa-v3\.6\.4/);
+  assert.match(swText, /velodesk-ayaka-pwa-v3\.6\.5/);
   assert.match(swText, /SKIP_WAITING/);
   assert.match(swText, /addEventListener\('push'/);
   assert.match(swText, /addEventListener\('notificationclick'/);

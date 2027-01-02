@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Ayaka Desk</string>
+    <string name="widget_schedule_name">Ayaka · Lịch &amp; Thi (4×2)</string>
+    <string name="widget_schedule_desc">Lịch học hôm nay, phòng học/thi, đếm ngược kỳ thi và nút tắt Ghi chú / Quét ảnh</string>
 </resources>

@@ -10,8 +10,8 @@
   const ZEN_MODE_STORAGE = 'vd_ayaka_zen_mode';
   const AUTO_ROTATE_STORAGE = 'vd_ayaka_auto_rotate';
   const HF_TOKEN_STORAGE = 'vd_pwa_hf_token';
-  const PWA_VERSION = 'v3.6.4';
-  const LATEST_NATIVE_APK_VERSION = '3.6.3';
+  const PWA_VERSION = 'v3.6.5';
+  const LATEST_NATIVE_APK_VERSION = '3.6.5';
   const APK_DOWNLOAD_URL = 'https://github.com/Sora-techOS/velodesk/releases/latest/download/AyakaDesk.apk';
   const UPSCALE_PRIMARY_SPACE = 'https://phips-upscaler.hf.space';
   const UPSCALE_FALLBACK_SPACE = 'https://nick088-real-esrgan-pytorch.hf.space';
@@ -299,14 +299,56 @@
 
   function syncNativeAlarms() {
     try {
-      if (window.AyakaNative && typeof window.AyakaNative.syncScheduleAlarms === 'function') {
-        const base = getApiBase();
-        window.AyakaNative.syncScheduleAlarms(
-          JSON.stringify(App.state.events || []),
-          Boolean(App.state.notificationPrefs?.webPushEnabled !== false),
-          App.syncKey || '',
-          base || ''
-        );
+      const base = getApiBase();
+      const eventsStr = JSON.stringify(App.state.events || []);
+      const tasksStr = JSON.stringify(App.state.tasks || []);
+      const enabled = Boolean(App.state.notificationPrefs?.webPushEnabled !== false);
+      if (window.AyakaNative && typeof window.AyakaNative.syncWidgetSnapshot === 'function') {
+        window.AyakaNative.syncWidgetSnapshot(eventsStr, tasksStr, enabled, App.syncKey || '', base || '');
+      } else if (window.AyakaNative && typeof window.AyakaNative.syncScheduleAlarms === 'function') {
+        window.AyakaNative.syncScheduleAlarms(eventsStr, enabled, App.syncKey || '', base || '');
+      }
+    } catch (_e) {}
+  }
+
+  function applyWidgetAction(action) {
+    const act = String(action || '').trim();
+    if (!act) return;
+    if (act === 'calendar' || act === 'exam') {
+      switchTab('calendar');
+      return;
+    }
+    if (act === 'tasks') {
+      App.tasksPane = 'tasks';
+      switchTab('tasks');
+      return;
+    }
+    if (act === 'quick_note') {
+      App.tasksPane = 'notes';
+      switchTab('tasks');
+      setTimeout(() => { $('note-text-input')?.focus(); }, 180);
+      return;
+    }
+    if (act === 'quick_scan') {
+      openOcrSheet();
+    }
+  }
+
+  function consumeNativeWidgetAction() {
+    try {
+      const url = new URL(window.location.href);
+      const qAction = url.searchParams.get('widget_action');
+      if (qAction) {
+        url.searchParams.delete('widget_action');
+        history.replaceState(null, '', url.pathname + url.search + url.hash);
+        applyWidgetAction(qAction);
+        return;
+      }
+    } catch (_e) {}
+    try {
+      if (window.AyakaNative && typeof window.AyakaNative.consumePendingWidgetAction === 'function') {
+        const pending = String(window.AyakaNative.consumePendingWidgetAction() || '').trim();
+        if (pending) applyWidgetAction(pending);
       }
     } catch (_e) {}
   }
@@ -348,6 +390,7 @@
     App.dirtySync = true;
     try { localStorage.setItem(DIRTY_SYNC_STORAGE, '1'); } catch (_e) {}
     saveCachedState();
+    syncNativeAlarms();
     renderAll();
     clearTimeout(App.syncDebounceTimer);
     App.syncDebounceTimer = setTimeout(() => { pushSync(); }, 450);
@@ -2336,6 +2379,32 @@
     const folderCard = $('setting-save-folder-card');
     if (folderCard) folderCard.hidden = isNative || !('showDirectoryPicker' in window);
 
+    const widgetCard = $('setting-home-widget-card');
+    const widgetDesc = $('widget-card-desc');
+    const widgetBtn = $('btn-pin-home-widget');
+    if (widgetCard) {
+      const hasWidgetBridge = Boolean(
+        window.AyakaNative && typeof window.AyakaNative.requestPinHomeWidget === 'function'
+      );
+      widgetCard.hidden = !hasWidgetBridge;
+      if (hasWidgetBridge) {
+        let count = 0;
+        let canPin = false;
+        try {
+          count = Number(window.AyakaNative.getInstalledWidgetCount?.() || 0);
+          canPin = Boolean(window.AyakaNative.canPinHomeWidget?.());
+        } catch (_e) {}
+        if (widgetDesc) {
+          widgetDesc.textContent = count > 0
+            ? `Đang ghim ${count} widget · 0% pin nền, tự cập nhật khi sync`
+            : 'Lịch hôm nay, phòng thi & nút Ghi chú / Quét (0% pin nền)';
+        }
+        if (widgetBtn) {
+          widgetBtn.textContent = count > 0 ? 'Ghim thêm' : (canPin ? 'Ghim ra màn' : 'Hướng dẫn');
+        }
+      }
+    }
+
     try {
       const cfg = await apiRequest('/api/push/config');
       App.state.notificationPrefs = cfg.notificationPrefs || App.state.notificationPrefs;
@@ -2826,6 +2895,7 @@
     checkNativeApkUpdate();
     if (window.location.hash === '#drop') openDropSheet();
     window.AyakaSharePublish?.checkIncomingShare();
+    consumeNativeWidgetAction();
   }
 
   /* ---------- Event Wiring (Zero Inline Handlers, Strict CSP) ---------- */
@@ -3276,6 +3346,19 @@
     if (updateBtn) updateBtn.addEventListener('click', forceCheckPwaUpdate);
     $('btn-apk-update-now')?.addEventListener('click', triggerNativeApkUpdate);
     $('btn-native-apk-update')?.addEventListener('click', triggerNativeApkUpdate);
+    $('btn-pin-home-widget')?.addEventListener('click', () => {
+      try {
+        if (window.AyakaNative && typeof window.AyakaNative.requestPinHomeWidget === 'function') {
+          const ok = Boolean(window.AyakaNative.requestPinHomeWidget());
+          if (ok) {
+            showToast('Chọn Thêm / Ghim trên màn hình chính nha cậu ✨');
+            return;
+          }
+        }
+      } catch (_e) {}
+      showToast('Nhấn giữ màn hình chính → Widget → chọn “Ayaka · Lịch & Thi (4×2)” nha!', 4500);
+    });
+    window.addEventListener('ayaka:widget-action', consumeNativeWidgetAction);
     $('btn-apk-update-dismiss')?.addEventListener('click', () => {
       const b = $('apk-update-banner');
       if (b) b.hidden = true;
