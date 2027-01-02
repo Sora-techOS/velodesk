@@ -764,9 +764,12 @@
             </span>
             <div class="setting-copy">
               <strong>Cập nhật ứng dụng</strong>
-              <small id="pwa-version-label">Phiên bản v3.7.0</small>
+              <small id="pwa-version-label" class="ver-link-hint">Phiên bản v3.7.1 · Xem có gì mới</small>
             </div>
             <button type="button" id="btn-check-pwa-update" class="pill-btn btn-xs">Cập nhật ngay</button>
+          </div>
+          <div class="setting-actions">
+            <button type="button" id="btn-open-whats-new" class="pill-btn btn-xs">Có gì mới</button>
           </div>
         </div>
 
@@ -1014,6 +1017,32 @@
           <button type="button" id="btn-drop-clear-all" class="link-btn danger">Dọn sạch</button>
         </div>
         <div id="drop-list" class="item-stack"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- WHAT'S NEW RELEASE SHOWCASE SHEET (v3.7.1) -->
+  <div id="whats-new-sheet" class="sheet-overlay" hidden>
+    <div class="sheet-panel sheet-tall">
+      <div class="sheet-head">
+        <div class="sheet-head-title">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
+          <div>
+            <h3 id="wn-sheet-title">Có gì mới</h3>
+            <small id="wn-sheet-sub" class="muted-text">AyakaDesk v3.7.1 · Tính năng mới</small>
+          </div>
+        </div>
+        <button type="button" class="icon-pill sheet-close" data-close="whats-new-sheet" aria-label="Đóng">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="sheet-body form-stack">
+        <div class="math-toolbar" id="wn-version-tabs"></div>
+        <div id="wn-cards-list" class="wn-cards-stack"></div>
+        <div class="wn-sheet-foot">
+          <button type="button" id="btn-wn-check-update" class="pill-btn btn-xs">Kiểm tra bản mới</button>
+          <button type="button" id="btn-wn-got-it" class="btn-primary btn-xs">Đã xem</button>
+        </div>
       </div>
     </div>
   </div>

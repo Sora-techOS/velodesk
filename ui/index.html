@@ -962,13 +962,13 @@ html, body {
 .suggest-title { font-size: 0.8rem; font-weight: 700; color: var(--text-main); }
 .suggest-time { font-size: 0.7rem; color: var(--text-soft); margin-top: 2px; }
 
-#modal-overlay, #suggest-modal-overlay, #subject-modal-overlay, #telegram-modal-overlay, #note-event-modal-overlay, #exercise-modal-overlay, #quick-drop-modal-overlay {
+#modal-overlay, #suggest-modal-overlay, #subject-modal-overlay, #telegram-modal-overlay, #note-event-modal-overlay, #exercise-modal-overlay, #quick-drop-modal-overlay, #whats-new-modal-overlay {
   position: fixed; inset: 0; z-index: 105;
   background: var(--modal-backdrop); backdrop-filter: blur(8px);
   display: flex; align-items: center; justify-content: center;
   opacity: 0; pointer-events: none; transition: opacity 0.2s ease; padding: 16px;
 }
-#modal-overlay.open, #suggest-modal-overlay.open, #subject-modal-overlay.open, #telegram-modal-overlay.open, #note-event-modal-overlay.open, #exercise-modal-overlay.open, #quick-drop-modal-overlay.open {
+#modal-overlay.open, #suggest-modal-overlay.open, #subject-modal-overlay.open, #telegram-modal-overlay.open, #note-event-modal-overlay.open, #exercise-modal-overlay.open, #quick-drop-modal-overlay.open, #whats-new-modal-overlay.open {
   opacity: 1; pointer-events: all;
 }
 .modal-box {
@@ -985,8 +985,72 @@ html, body {
 #telegram-modal-overlay.open .modal-box,
 #note-event-modal-overlay.open .modal-box,
 #exercise-modal-overlay.open .modal-box,
-#quick-drop-modal-overlay.open .modal-box {
+#quick-drop-modal-overlay.open .modal-box,
+#whats-new-modal-overlay.open .modal-box {
   transform: translateY(0) scale(1);
+}
+/* What's New Showcase Modal (v3.7.1) */
+.wn-head-copy { display: flex; flex-direction: column; gap: 2px; }
+.wn-eyebrow {
+  font-size: 0.62rem; font-weight: 700; letter-spacing: 0.1em;
+  color: var(--text-muted); text-transform: uppercase;
+}
+.wn-ver-tabs {
+  display: flex; align-items: center; gap: 6px; margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.wn-ver-pill {
+  padding: 5px 11px; border-radius: 999px; font-size: 0.7rem; font-weight: 650;
+  background: var(--bg-glass); border: 1px solid var(--border);
+  color: var(--text-soft); cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+.wn-ver-pill:hover { border-color: var(--border-hover); color: var(--text-main); }
+.wn-ver-pill.active {
+  background: var(--text-main); color: #090a0c; border-color: transparent;
+}
+.wn-card-list {
+  display: flex; flex-direction: column; gap: 8px;
+  max-height: 52vh; overflow-y: auto; padding-right: 2px;
+}
+.wn-card {
+  display: flex; align-items: flex-start; gap: 11px;
+  padding: 11px 12px; border-radius: 12px;
+  background: var(--bg-glass); border: 1px solid var(--border);
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+.wn-card:hover { border-color: var(--border-hover); }
+.wn-card-ico {
+  width: 34px; height: 34px; flex: 0 0 34px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border); background: rgba(255,255,255,0.04);
+  color: var(--text-main);
+}
+.wn-card-ico svg { width: 17px; height: 17px; }
+.wn-card-body { flex: 1; min-width: 0; }
+.wn-card-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; margin-bottom: 3px;
+}
+.wn-card-title { font-size: 0.78rem; font-weight: 700; color: var(--text-main); line-height: 1.3; }
+.wn-card-tag {
+  flex: 0 0 auto; font-size: 0.58rem; font-weight: 750; letter-spacing: 0.06em;
+  padding: 2px 6px; border-radius: 6px; text-transform: uppercase;
+  border: 1px solid var(--border-hover); color: var(--text-soft);
+  background: rgba(255,255,255,0.05);
+}
+.wn-card-desc { font-size: 0.71rem; color: var(--text-soft); line-height: 1.48; }
+.wn-card-action {
+  margin-top: 8px; padding: 4px 10px; border-radius: 8px;
+  background: rgba(255,255,255,0.06); border: 1px solid var(--border-hover);
+  color: var(--text-main); font-size: 0.68rem; font-weight: 650;
+  cursor: pointer; transition: background 0.15s ease, transform 0.15s ease;
+}
+.wn-card-action:hover { background: rgba(255,255,255,0.12); transform: translateX(1px); }
+.wn-modal-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; margin-top: 14px; padding-top: 12px;
+  border-top: 1px solid var(--border);
 }
 .modal-title {
   font-size: 0.96rem; font-weight: 750; color: var(--text-main); letter-spacing: -0.01em;
@@ -2210,6 +2274,25 @@ body.music-mode #sora-art-layer {
   </div>
 </div>
 
+<!-- What's New Showcase Modal (v3.7.1) -->
+<div id="whats-new-modal-overlay" onclick="if(event.target===this)WhatsNewModule.close()">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="wn-pc-title" style="max-width:520px">
+    <div class="modal-title">
+      <div class="wn-head-copy">
+        <span class="wn-eyebrow">CÓ GÌ MỚI · VELODESK</span>
+        <span id="wn-pc-title">Có gì mới trên VeloDesk v3.7.1</span>
+      </div>
+      <button type="button" class="modal-close" onclick="WhatsNewModule.close()" title="Đóng">✕</button>
+    </div>
+    <div class="wn-ver-tabs" id="wn-pc-tabs"></div>
+    <div class="wn-card-list" id="wn-pc-cards"></div>
+    <div class="wn-modal-foot">
+      <button type="button" class="cal-action-btn" id="wn-pc-check-btn" onclick="WhatsNewModule.checkUpdate()">🔄 Kiểm tra cập nhật</button>
+      <button type="button" class="btn-save" onclick="WhatsNewModule.close()">Đã hiểu</button>
+    </div>
+  </div>
+</div>
+
 <!-- Telegram Bot Settings -->
 <div id="telegram-modal-overlay" onclick="if(event.target===this)TelegramModule.closeSettings()">
   <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="telegram-modal-title">
@@ -2513,11 +2596,11 @@ body.music-mode #sora-art-layer {
       <span class="arrow">‹</span>
     </button>
 
-    <div class="brand-pill" onclick="AppUpdater.onBrandClick()" title="VeloDesk v3.7.0 · Nhấn để kiểm tra cập nhật">
+    <div class="brand-pill" onclick="AppUpdater.onBrandClick()" title="VeloDesk v3.7.1 · Tính năng mới & Cập nhật">
       <span class="brand-mark"><img src="./images/sora-tanabata.jpg" alt="Sora"></span>
       <span class="brand-copy">
         <span class="brand-name">VeloDesk</span>
-        <span class="brand-sub">v3.7.0</span>
+        <span class="brand-sub">v3.7.1</span>
       </span>
       <span id="brand-update-dot" hidden aria-hidden="true"></span>
     </div>
@@ -4379,6 +4462,7 @@ document.addEventListener('keydown',e=>{
     if(typeof MusicStage!=='undefined' && typeof MusicStage.closeContextMenu==='function') MusicStage.closeContextMenu();
     document.getElementById('suggest-modal-overlay').classList.remove('open');
     if(typeof QuickDropModule!=='undefined') QuickDropModule.closeModal();
+    if(typeof WhatsNewModule!=='undefined') WhatsNewModule.close();
     TelegramModule.closeSettings();
     return;
   }

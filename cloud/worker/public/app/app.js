@@ -10,7 +10,9 @@
   const ZEN_MODE_STORAGE = 'vd_ayaka_zen_mode';
   const AUTO_ROTATE_STORAGE = 'vd_ayaka_auto_rotate';
   const HF_TOKEN_STORAGE = 'vd_pwa_hf_token';
-  const PWA_VERSION = 'v3.7.0';
+  const WHATS_NEW_VER_STORAGE = 'vd_ayaka_last_seen_ver';
+  const CURRENT_APP_VER = '3.7.1';
+  const PWA_VERSION = 'v3.7.1';
   const LATEST_NATIVE_APK_VERSION = '3.7.0';
   const APK_DOWNLOAD_URL = 'https://github.com/Sora-techOS/velodesk/releases/latest/download/AyakaDesk.apk';
   const UPSCALE_PRIMARY_SPACE = 'https://phips-upscaler.hf.space';
@@ -2415,7 +2417,7 @@
     const pushText = $('push-status-text');
     const tgText = $('tg-status-text');
     const verEl = $('pwa-version-label');
-    if (verEl) verEl.textContent = `Phiên bản ${PWA_VERSION}`;
+    if (verEl) verEl.textContent = `Phiên bản ${PWA_VERSION} · Xem có gì mới`;
     $('toggle-auto-rotate').checked = App.autoRotate;
 
     const isNative = Boolean(window.AyakaNative && typeof window.AyakaNative.getNotificationStatus === 'function');
@@ -2996,6 +2998,211 @@
     if (window.location.hash === '#drop') openDropSheet();
     window.AyakaSharePublish?.checkIncomingShare();
     consumeNativeWidgetAction();
+    scheduleWhatsNewAutoShow();
+  }
+
+  /* ---------- What's New Showcase (Kiểu A, v3.7.1) ---------- */
+  const MOBILE_RELEASES = [
+    {
+      version: '3.7.1',
+      title: 'Có gì mới ở v3.7.1',
+      items: [
+        {
+          icon: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>',
+          title: 'Bảng giới thiệu tính năng mới mỗi lần lên đời',
+          tag: 'MỚI',
+          desc: 'Tự trượt nhẹ 1 lần sau khi cập nhật (vuốt xuống để đóng ngay). Xem lại bất cứ lúc nào tại mục Cập nhật ứng dụng trong Cài đặt.',
+          action: 'settings',
+          actionLabel: 'Mở Cài đặt →',
+        },
+        {
+          icon: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>',
+          title: 'Mở sảnh tức thì < 0.2s & Đặt nền Nhạc PC 1 chạm',
+          tag: 'TỐC ĐỘ',
+          desc: 'Vào app ngay lập tức kể cả khi 4G yếu; sau khi làm nét ảnh có ngay nút đẩy thẳng sang làm hình nền Sân khấu Nhạc trên PC.',
+          action: 'upscale',
+          actionLabel: 'Mở Làm nét HD →',
+        },
+        {
+          icon: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="8" x="3" y="3" rx="2"/><rect width="8" height="8" x="13" y="3" rx="2"/><rect width="18" height="8" x="3" y="13" rx="2"/></svg>',
+          title: 'Widget 4×3 cuộn tick việc & Ô gạt nhanh OriginOS',
+          tag: 'TIỆN ÍCH',
+          desc: 'Kéo dài dọc widget ngoài màn hình chính lên 4×3 để cuộn lịch và tick xong việc trực tiếp; kéo thanh trạng thái iQOO thêm ô “Gửi sang PC”.',
+          action: 'widget',
+          actionLabel: 'Ghim Widget →',
+        },
+        {
+          icon: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+          title: 'Giáp bảo vệ Chuông Thi Chuẩn Xác trên OriginOS',
+          tag: 'BÁO THI',
+          desc: 'Giữ chuông nhắc giờ thi kêu đúng từng giây, không bị hệ thống pin đóng băng ngầm.',
+          action: 'alarm_armor',
+          actionLabel: 'Kiểm tra Chuông →',
+        },
+      ],
+    },
+    {
+      version: '3.7.0',
+      title: 'Đồng bộ Gzip & Lối tắt nhanh',
+      items: [
+        {
+          icon: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>',
+          title: 'Nén Gzip trước khi mã hóa AES-GCM',
+          tag: 'CLOUD',
+          desc: 'Nhẹ băng thông 4G hơn 60–80% và tự dọn lịch sử xóa cũ sau 14 ngày.',
+        },
+        {
+          icon: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>',
+          title: 'Lối tắt nhấn giữ biểu tượng App',
+          tag: 'LỐI TẮT',
+          desc: 'Nhấn giữ icon AyakaDesk ngoài màn hình chính để mở thẳng Quét đề, Làm nét HD, Gửi sang PC hoặc Ghi chú.',
+        },
+      ],
+    },
+    {
+      version: '3.6.6',
+      title: 'Widget iQOO Z11 & Cắt khung ảnh',
+      items: [
+        {
+          icon: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="14" x="3" y="5" rx="2"/><path d="M3 10h18"/></svg>',
+          title: 'Widget 4×2 chuẩn OriginOS & Huy hiệu phòng thi',
+          tag: 'WIDGET',
+          desc: 'Tự bung khít 4 cột trên màn hình iQOO Z11 và ghim riêng phòng thi [B1.04] không bị cắt chữ.',
+          action: 'widget',
+          actionLabel: 'Ghim Widget →',
+        },
+        {
+          icon: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>',
+          title: 'Cắt khung 8 góc trước khi đăng Web',
+          tag: 'GALLERY',
+          desc: 'Cắt ảnh tỉ lệ 16:10 khít thẻ trước khi đăng lên gkietsosad.pages.dev.',
+          action: 'upscale',
+          actionLabel: 'Mở Làm nét HD →',
+        },
+      ],
+    },
+  ];
+
+  function renderWhatsNewSheet(ver = CURRENT_APP_VER) {
+    const rel = MOBILE_RELEASES.find((r) => r.version === ver) || MOBILE_RELEASES[0];
+    const titleEl = $('wn-sheet-title');
+    const subEl = $('wn-sheet-sub');
+    if (titleEl) titleEl.textContent = rel.title;
+    if (subEl) subEl.textContent = `AyakaDesk v${rel.version} · Tính năng nổi bật`;
+
+    const tabsEl = $('wn-version-tabs');
+    if (tabsEl) {
+      tabsEl.innerHTML = '';
+      MOBILE_RELEASES.forEach((r) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = `math-chip${r.version === rel.version ? ' active' : ''}`;
+        chip.dataset.wnVer = r.version;
+        chip.textContent = `v${r.version}`;
+        tabsEl.appendChild(chip);
+      });
+    }
+
+    const listEl = $('wn-cards-list');
+    if (listEl) {
+      listEl.innerHTML = '';
+      rel.items.forEach((item) => {
+        const card = document.createElement('div');
+        card.className = 'wn-feature-card';
+
+        const ico = document.createElement('div');
+        ico.className = 'wn-feature-ico';
+        ico.innerHTML = item.icon;
+        card.appendChild(ico);
+
+        const body = document.createElement('div');
+        body.className = 'wn-feature-body';
+
+        const top = document.createElement('div');
+        top.className = 'wn-feature-top';
+        const t = document.createElement('span');
+        t.className = 'wn-feature-title';
+        t.textContent = item.title;
+        const tag = document.createElement('span');
+        tag.className = 'wn-feature-tag';
+        tag.textContent = item.tag;
+        top.appendChild(t);
+        top.appendChild(tag);
+        body.appendChild(top);
+
+        const desc = document.createElement('div');
+        desc.className = 'wn-feature-desc';
+        desc.textContent = item.desc;
+        body.appendChild(desc);
+
+        if (item.action && item.actionLabel) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'pill-btn btn-xs wn-feature-btn';
+          btn.dataset.wnAction = item.action;
+          btn.textContent = item.actionLabel;
+          body.appendChild(btn);
+        }
+
+        card.appendChild(body);
+        listEl.appendChild(card);
+      });
+    }
+  }
+
+  function openWhatsNewSheet(ver = CURRENT_APP_VER) {
+    renderWhatsNewSheet(ver);
+    openSheet('whats-new-sheet');
+  }
+
+  function handleWhatsNewAction(action) {
+    closeSheet('whats-new-sheet');
+    if (action === 'upscale') {
+      openUpscaleSheet();
+    } else if (action === 'drop') {
+      openDropSheet();
+    } else if (action === 'ocr') {
+      openOcrSheet();
+    } else if (action === 'settings') {
+      refreshSettingsSheet();
+      openSheet('settings-sheet');
+    } else if (action === 'widget') {
+      if (window.AyakaNative && typeof window.AyakaNative.requestPinHomeWidget === 'function') {
+        try {
+          window.AyakaNative.requestPinHomeWidget();
+          showToast('Đã gửi yêu cầu ghim Widget ra màn hình chính.');
+        } catch (_e) {
+          refreshSettingsSheet();
+          openSheet('settings-sheet');
+        }
+      } else {
+        refreshSettingsSheet();
+        openSheet('settings-sheet');
+      }
+    } else if (action === 'alarm_armor') {
+      refreshSettingsSheet();
+      openSheet('settings-sheet');
+      setTimeout(() => {
+        $('setting-alarm-armor-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
+    }
+  }
+
+  function scheduleWhatsNewAutoShow() {
+    let lastSeen = '';
+    try {
+      lastSeen = localStorage.getItem(WHATS_NEW_VER_STORAGE) || '';
+    } catch (_e) {
+      return;
+    }
+    if (lastSeen === CURRENT_APP_VER) return;
+    setTimeout(() => {
+      if (document.querySelector('.sheet-overlay:not([hidden])')) return;
+      const drawer = $('chat-drawer');
+      if (drawer && !drawer.hidden) return;
+      try { localStorage.setItem(WHATS_NEW_VER_STORAGE, CURRENT_APP_VER); } catch (_e) {}
+      openWhatsNewSheet(CURRENT_APP_VER);
+    }, 700);
   }
 
   /* ---------- Event Wiring (Zero Inline Handlers, Strict CSP) ---------- */
@@ -3024,6 +3231,7 @@
         if (customUrl) localStorage.setItem(BASE_URL_STORAGE, customUrl);
         else localStorage.removeItem(BASE_URL_STORAGE);
         applySnapshot(data);
+        try { localStorage.setItem(WHATS_NEW_VER_STORAGE, CURRENT_APP_VER); } catch (_e) {}
         enterApp();
       } catch (err) {
         errEl.textContent = err.message || 'Khóa đồng bộ chưa đúng hoặc chưa kết nối được.';
@@ -3514,6 +3722,27 @@
     $('btn-apk-update-dismiss')?.addEventListener('click', () => {
       const b = $('apk-update-banner');
       if (b) b.hidden = true;
+    });
+    $('btn-open-whats-new')?.addEventListener('click', () => {
+      closeSheet('settings-sheet');
+      openWhatsNewSheet(CURRENT_APP_VER);
+    });
+    $('pwa-version-label')?.addEventListener('click', () => {
+      closeSheet('settings-sheet');
+      openWhatsNewSheet(CURRENT_APP_VER);
+    });
+    $('btn-wn-got-it')?.addEventListener('click', () => closeSheet('whats-new-sheet'));
+    $('btn-wn-check-update')?.addEventListener('click', () => {
+      closeSheet('whats-new-sheet');
+      forceCheckPwaUpdate();
+    });
+    $('wn-version-tabs')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-wn-ver]');
+      if (btn) renderWhatsNewSheet(btn.dataset.wnVer);
+    });
+    $('wn-cards-list')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-wn-action]');
+      if (btn) handleWhatsNewAction(btn.dataset.wnAction);
     });
     window.addEventListener('ayaka:apk-update', (e) => {
       const detail = (e && e.detail) || {};

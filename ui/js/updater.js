@@ -1,8 +1,239 @@
 'use strict';
 
 /* =====================================================
-   IN-APP AUTO-UPDATER (Antigravity-style "Restart to update")
+   IN-APP AUTO-UPDATER & WHAT'S NEW SHOWCASE (v3.7.1)
    ===================================================== */
+const CURRENT_PC_VERSION = '3.7.1';
+const PC_LAST_SEEN_VER_KEY = 'vd_pc_last_seen_ver';
+
+const HAD_PRIOR_PC_SESSION = (() => {
+  try {
+    return Boolean(
+      localStorage.getItem('vd_pc_last_seen_ver') ||
+      localStorage.getItem('ls_v33_music_defaulted') ||
+      localStorage.getItem('ls_ui_theme') ||
+      localStorage.getItem('ls_events') ||
+      localStorage.getItem('velodesk_events_v1')
+    );
+  } catch (_e) {
+    return false;
+  }
+})();
+
+function wnEscapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+const WhatsNewModule = {
+  activeVersion: CURRENT_PC_VERSION,
+  autoShowTimer: null,
+
+  RELEASES: [
+    {
+      version: '3.7.1',
+      title: 'Có gì mới trên VeloDesk v3.7.1',
+      badge: 'Mới nhất',
+      items: [
+        {
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>',
+          title: 'Bảng "Có gì mới" tương tác sau mỗi bản cập nhật',
+          tag: 'MỚI',
+          desc: 'Tự trượt nhẹ 1 lần duy nhất khi vừa lên bản mới; bấm huy hiệu VeloDesk v3.7.1 góc trên trái bất cứ lúc nào để xem lại hoặc kiểm tra cập nhật.',
+        },
+        {
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+          title: 'Lyrics ngân sáng theo nhịp nhạc thật & Karaoke từng chữ',
+          tag: 'NHẠC',
+          desc: 'Bắt biên độ âm thanh Spotify trực tiếp qua Windows WASAPI làm chữ sáng theo nhịp vocal, hỗ trợ nạp .lrc có timestamp từng chữ <mm:ss.xx>.',
+          action: 'music',
+          actionLabel: 'Mở Sân khấu Nhạc →',
+        },
+        {
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.4-4.4a2 2 0 0 0-2.8 0L6 18.4"/></svg>',
+          title: '1 chạm đặt hình nền Nhạc PC từ Điện thoại',
+          tag: 'ĐỒNG BỘ',
+          desc: 'Làm nét ảnh trên AyakaDesk rồi bấm "Đặt nền Nhạc PC", máy tính tự nhận ngầm qua kênh AES-GCM và đổi nền ngay.',
+          action: 'airdrop',
+          actionLabel: 'Mở hộp AirDrop →',
+        },
+        {
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>',
+          title: 'Ngủ đông siêu nhẹ RAM trên khay hệ thống',
+          tag: 'HIỆU NĂNG',
+          desc: 'Thu xuống System Tray sau 15 giây tự giải phóng ~85–90% RAM WebView2 (TrySuspend), bấm lại mở tức thì dưới 20 ms.',
+          action: 'calendar',
+          actionLabel: 'Xem Lịch & Kỳ thi →',
+        },
+      ],
+    },
+    {
+      version: '3.7.0',
+      title: 'Tối ưu Đồng bộ Gzip & Truyền tải',
+      badge: '',
+      items: [
+        {
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>',
+          title: 'Nén Gzip trước khi mã hóa AES-GCM',
+          tag: 'CLOUD',
+          desc: 'Giảm 60–80% dung lượng gói đồng bộ mà vẫn tương thích ngược 100% dữ liệu cũ.',
+        },
+        {
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>',
+          title: 'Tự động dọn lịch sử xóa sau 14 ngày',
+          tag: 'TỐI ƯU',
+          desc: 'Giữ bộ nhớ đồng bộ luôn gọn nhẹ qua nhiều học kỳ.',
+        },
+      ],
+    },
+    {
+      version: '3.6.5',
+      title: 'AirDrop Riêng Tư & Delta Sync',
+      badge: '',
+      items: [
+        {
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+          title: 'AirDrop Riêng Tư (PC ↔ Điện thoại)',
+          tag: 'AIRDROP',
+          desc: 'Dán Ctrl+V chữ, link hoặc ảnh gốc để bắn sang điện thoại; tự chép link vào Clipboard Windows.',
+          action: 'airdrop',
+          actionLabel: 'Mở hộp AirDrop →',
+        },
+        {
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/></svg>',
+          title: 'Delta Sync 0-Byte',
+          tag: 'TỐC ĐỘ',
+          desc: 'Chỉ tải dữ liệu khi lịch thực sự có thay đổi mới.',
+        },
+      ],
+    },
+  ],
+
+  scheduleAutoShow() {
+    let lastSeen = '';
+    try {
+      lastSeen = localStorage.getItem(PC_LAST_SEEN_VER_KEY) || '';
+    } catch (_e) {
+      return;
+    }
+    if (!HAD_PRIOR_PC_SESSION && !lastSeen) {
+      try { localStorage.setItem(PC_LAST_SEEN_VER_KEY, CURRENT_PC_VERSION); } catch (_e) {}
+      return;
+    }
+    if (lastSeen === CURRENT_PC_VERSION) return;
+    if (this.autoShowTimer) clearTimeout(this.autoShowTimer);
+    this.autoShowTimer = setTimeout(() => {
+      this.autoShowTimer = null;
+      const openOther = typeof document.querySelector === 'function'
+        ? document.querySelector('#modal-overlay.open, #suggest-modal-overlay.open, #subject-modal-overlay.open, #telegram-modal-overlay.open, #note-event-modal-overlay.open, #exercise-modal-overlay.open, #quick-drop-modal-overlay.open')
+        : null;
+      if (openOther) return;
+      try { localStorage.setItem(PC_LAST_SEEN_VER_KEY, CURRENT_PC_VERSION); } catch (_e) {}
+      this.open(CURRENT_PC_VERSION);
+    }, 650);
+  },
+
+  render(ver) {
+    const rel = this.RELEASES.find((r) => r.version === ver) || this.RELEASES[0];
+    this.activeVersion = rel.version;
+    const titleEl = document.getElementById('wn-pc-title');
+    if (titleEl) titleEl.textContent = rel.title;
+
+    const tabsEl = document.getElementById('wn-pc-tabs');
+    if (tabsEl) {
+      tabsEl.innerHTML = this.RELEASES.map((r) => {
+        const active = r.version === rel.version ? ' active' : '';
+        return `<button type="button" class="wn-ver-pill${active}" onclick="WhatsNewModule.selectVersion('${wnEscapeHtml(r.version)}')">v${wnEscapeHtml(r.version)}</button>`;
+      }).join('');
+    }
+
+    const cardsEl = document.getElementById('wn-pc-cards');
+    if (cardsEl) {
+      cardsEl.innerHTML = rel.items.map((item) => {
+        const actionBtn = item.action && item.actionLabel
+          ? `<button type="button" class="wn-card-action" onclick="WhatsNewModule.runAction('${wnEscapeHtml(item.action)}')">${wnEscapeHtml(item.actionLabel)}</button>`
+          : '';
+        return (
+          `<div class="wn-card">`
+          + `<div class="wn-card-ico" aria-hidden="true">${item.icon}</div>`
+          + `<div class="wn-card-body">`
+          + `<div class="wn-card-head">`
+          + `<span class="wn-card-title">${wnEscapeHtml(item.title)}</span>`
+          + `<span class="wn-card-tag">${wnEscapeHtml(item.tag)}</span>`
+          + `</div>`
+          + `<div class="wn-card-desc">${wnEscapeHtml(item.desc)}</div>`
+          + actionBtn
+          + `</div></div>`
+        );
+      }).join('');
+    }
+  },
+
+  selectVersion(ver) {
+    this.render(ver);
+  },
+
+  open(ver = CURRENT_PC_VERSION) {
+    const overlay = document.getElementById('whats-new-modal-overlay');
+    if (!overlay) return;
+    this.render(ver);
+    const checkBtn = document.getElementById('wn-pc-check-btn');
+    if (checkBtn) {
+      checkBtn.disabled = false;
+      checkBtn.textContent = (typeof AppUpdater !== 'undefined' && AppUpdater.availableInfo)
+        ? `✨ Cập nhật lên v${AppUpdater.availableInfo.version}`
+        : '🔄 Kiểm tra cập nhật';
+    }
+    overlay.classList.add('open');
+  },
+
+  close() {
+    const overlay = document.getElementById('whats-new-modal-overlay');
+    if (overlay) overlay.classList.remove('open');
+  },
+
+  runAction(actionId) {
+    this.close();
+    if (actionId === 'music' && typeof switchMainView === 'function') {
+      switchMainView('music');
+    } else if (actionId === 'calendar' && typeof switchMainView === 'function') {
+      switchMainView('calendar');
+    } else if (actionId === 'airdrop' && typeof QuickDropModule !== 'undefined' && typeof QuickDropModule.openModal === 'function') {
+      QuickDropModule.openModal();
+    }
+  },
+
+  async checkUpdate() {
+    if (typeof AppUpdater !== 'undefined' && AppUpdater.availableInfo) {
+      this.close();
+      AppUpdater.showBanner(AppUpdater.availableInfo);
+      return;
+    }
+    const checkBtn = document.getElementById('wn-pc-check-btn');
+    if (checkBtn) {
+      checkBtn.disabled = true;
+      checkBtn.textContent = '⏳ Đang kiểm tra...';
+    }
+    try {
+      if (typeof AppUpdater !== 'undefined') {
+        await AppUpdater.check({ manual: true });
+      }
+    } finally {
+      if (checkBtn) {
+        checkBtn.disabled = false;
+        checkBtn.textContent = (typeof AppUpdater !== 'undefined' && AppUpdater.availableInfo)
+          ? `✨ Cập nhật lên v${AppUpdater.availableInfo.version}`
+          : '🔄 Kiểm tra cập nhật';
+      }
+    }
+  },
+};
+
+globalThis.WhatsNewModule = WhatsNewModule;
+
 const AppUpdater = {
   availableInfo: null,
   installing: false,
@@ -11,6 +242,7 @@ const AppUpdater = {
   progressSubscribed: false,
 
   init() {
+    WhatsNewModule.scheduleAutoShow();
     if (!window.electronAPI || typeof window.electronAPI.checkAppUpdate !== 'function') return;
     if (!this.progressSubscribed && typeof window.electronAPI.onUpdateProgress === 'function') {
       this.progressSubscribed = true;
@@ -41,7 +273,7 @@ const AppUpdater = {
       this.availableInfo = null;
       this.setBrandDot(false);
       if (manual && typeof showToast === 'function') {
-        showToast('✨', 'Đã là bản mới nhất', `VeloDesk v${(result && result.currentVersion) || '3.6.1'} đang ở phiên bản mới nhất.`, 'success');
+        showToast('✨', 'Đã là bản mới nhất', `VeloDesk v${(result && result.currentVersion) || CURRENT_PC_VERSION} đang ở phiên bản mới nhất.`, 'success');
       }
       return result;
     } catch (error) {
@@ -99,7 +331,7 @@ const AppUpdater = {
     if (this.availableInfo) {
       this.showBanner(this.availableInfo);
     } else {
-      this.check({ manual: true });
+      WhatsNewModule.open();
     }
   },
 
@@ -149,3 +381,5 @@ const AppUpdater = {
     }
   },
 };
+
+globalThis.AppUpdater = AppUpdater;

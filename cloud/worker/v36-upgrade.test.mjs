@@ -474,8 +474,8 @@ test('Portfolio deep-link ?m=<id> injects dynamic OG tags, reactions toggle per 
 
 test('Desktop Quick Drop modal overlay is properly styled and closes via Escape, and Mobile PWA includes native APK updater hooks', () => {
   const desktopHtml = fs.readFileSync('ui/index.html', 'utf8');
-  assert.match(desktopHtml, /#exercise-modal-overlay,\s*#quick-drop-modal-overlay\s*\{/);
-  assert.match(desktopHtml, /#exercise-modal-overlay\.open,\s*#quick-drop-modal-overlay\.open\s*\{/);
+  assert.match(desktopHtml, /#exercise-modal-overlay,\s*#quick-drop-modal-overlay(?:,\s*#whats-new-modal-overlay)?\s*\{/);
+  assert.match(desktopHtml, /#exercise-modal-overlay\.open,\s*#quick-drop-modal-overlay\.open(?:,\s*#whats-new-modal-overlay\.open)?\s*\{/);
   assert.match(desktopHtml, /#quick-drop-modal-overlay\.open \.modal-box/);
   assert.match(desktopHtml, /QuickDropModule\.closeModal\(\)/);
   assert.match(desktopHtml, /QuickDropModule\.toggleModal\(\)/);
@@ -666,4 +666,109 @@ test('v3.7.0 Enhanced LRC parser extracts word timestamps while preserving clean
   const rustLib = fs.readFileSync('src-tauri/src/lib.rs', 'utf8');
   assert.match(rustLib, /TrySuspend/);
   assert.match(rustLib, /IAudioMeterInformation/);
+});
+
+test('v3.7.1 What\'s New Showcase (Kieu A) works on PC and Mobile without blocking fresh installs or violating CSP', async () => {
+  const vm = await import('node:vm');
+  const pcHtml = fs.readFileSync('ui/index.html', 'utf8');
+  const updaterSrc = fs.readFileSync('ui/js/updater.js', 'utf8');
+
+  // Verify PC modal overlay is wired in all 3 modal CSS blocks, Escape handler, and topbar v3.7.1
+  assert.match(pcHtml, /#quick-drop-modal-overlay,\s*#whats-new-modal-overlay\s*\{/);
+  assert.match(pcHtml, /#quick-drop-modal-overlay\.open,\s*#whats-new-modal-overlay\.open\s*\{/);
+  assert.match(pcHtml, /#quick-drop-modal-overlay\.open \.modal-box,\s*#whats-new-modal-overlay\.open \.modal-box\s*\{/);
+  assert.match(pcHtml, /id="whats-new-modal-overlay"/);
+  assert.match(pcHtml, /WhatsNewModule\.close\(\)/);
+  assert.match(pcHtml, /class="brand-sub">v3\.7\.1</);
+
+  function createUpdaterSandbox(initialStore = {}) {
+    const store = new Map(Object.entries(initialStore));
+    const elements = new Map();
+    const makeEl = (id) => {
+      const classes = new Set();
+      return {
+        id,
+        hidden: false,
+        disabled: false,
+        textContent: '',
+        innerHTML: '',
+        title: '',
+        classList: {
+          add: (c) => classes.add(c),
+          remove: (c) => classes.delete(c),
+          contains: (c) => classes.has(c),
+        },
+      };
+    };
+    ['whats-new-modal-overlay', 'wn-pc-title', 'wn-pc-tabs', 'wn-pc-cards', 'wn-pc-check-btn', 'update-banner', 'update-banner-title', 'update-banner-desc', 'update-restart-btn', 'update-progress-wrap'].forEach((id) => {
+      elements.set(id, makeEl(id));
+    });
+    const timers = [];
+    const sandbox = {
+      globalThis: null,
+      console,
+      localStorage: {
+        getItem: (k) => (store.has(k) ? store.get(k) : null),
+        setItem: (k, v) => store.set(k, String(v)),
+      },
+      document: {
+        getElementById: (id) => elements.get(id) || null,
+        querySelector: () => null,
+      },
+      window: {},
+      requestAnimationFrame: (fn) => fn(),
+      setTimeout: (fn) => { timers.push(fn); return timers.length; },
+      clearTimeout: () => {},
+      setInterval: () => 1,
+      clearInterval: () => {},
+    };
+    sandbox.globalThis = sandbox;
+    vm.runInNewContext(updaterSrc, sandbox);
+    return { sandbox, store, elements, timers };
+  }
+
+  // Case 1: Fresh install -> silently sets version, does NOT pop modal
+  const fresh = createUpdaterSandbox({});
+  fresh.sandbox.WhatsNewModule.scheduleAutoShow();
+  assert.equal(fresh.store.get('vd_pc_last_seen_ver'), '3.7.1');
+  assert.equal(fresh.timers.length, 0);
+  assert.equal(fresh.elements.get('whats-new-modal-overlay').classList.contains('open'), false);
+
+  // Case 2: Existing user upgrading from v3.7.0 -> auto-opens once, renders cards & tabs
+  const upgrade = createUpdaterSandbox({ ls_v33_music_defaulted: '1', vd_pc_last_seen_ver: '3.7.0' });
+  upgrade.sandbox.WhatsNewModule.scheduleAutoShow();
+  assert.equal(upgrade.timers.length, 1);
+  upgrade.timers[0]();
+  assert.equal(upgrade.store.get('vd_pc_last_seen_ver'), '3.7.1');
+  assert.equal(upgrade.elements.get('whats-new-modal-overlay').classList.contains('open'), true);
+  assert.match(upgrade.elements.get('wn-pc-tabs').innerHTML, /v3\.7\.1/);
+  assert.match(upgrade.elements.get('wn-pc-cards').innerHTML, /Lyrics ngân sáng/);
+  upgrade.sandbox.WhatsNewModule.close();
+  assert.equal(upgrade.elements.get('whats-new-modal-overlay').classList.contains('open'), false);
+
+  // Subsequent boot does not auto-open again
+  upgrade.sandbox.WhatsNewModule.scheduleAutoShow();
+  assert.equal(upgrade.timers.length, 1);
+
+  // Brand-pill click opens What's New when no update pending, or update banner when pending
+  upgrade.sandbox.AppUpdater.availableInfo = null;
+  upgrade.sandbox.AppUpdater.onBrandClick();
+  assert.equal(upgrade.elements.get('whats-new-modal-overlay').classList.contains('open'), true);
+  upgrade.sandbox.WhatsNewModule.close();
+  upgrade.sandbox.AppUpdater.availableInfo = { version: '3.8.0', notes: '- New feature' };
+  upgrade.sandbox.AppUpdater.onBrandClick();
+  assert.equal(upgrade.elements.get('update-banner').classList.contains('open'), true);
+
+  // Verify Mobile What's New sheet, strict CSP, zero banned emojis, and SW v3.7.1
+  const mobileHtml = fs.readFileSync('cloud/worker/public/app/index.html', 'utf8');
+  const mobileJs = fs.readFileSync('cloud/worker/public/app/app.js', 'utf8');
+  const swJs = fs.readFileSync('cloud/worker/public/sw.js', 'utf8');
+  assert.match(mobileHtml, /id="whats-new-sheet"/);
+  assert.match(mobileHtml, /id="btn-open-whats-new"/);
+  assert.doesNotMatch(mobileHtml, /\sonclick=|\sonchange=|\soninput=|\sonsubmit=/i);
+  assert.doesNotMatch(mobileHtml, /[⏮▶⏸⏭✂💻📱]/u);
+  assert.doesNotMatch(mobileJs, /[⏮▶⏸⏭✂💻📱]/u);
+  assert.match(mobileJs, /const PWA_VERSION = 'v3\.7\.1';/);
+  assert.match(mobileJs, /scheduleWhatsNewAutoShow/);
+  assert.match(swJs, /velodesk-ayaka-pwa-v3\.7\.1/);
 });
