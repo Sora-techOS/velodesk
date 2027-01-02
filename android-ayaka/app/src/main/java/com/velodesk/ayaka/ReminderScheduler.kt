@@ -37,6 +37,7 @@ object ReminderScheduler {
     private const val KEY_ENABLED = "enabled"
     private const val KEY_SYNC_KEY = "sync_key"
     private const val KEY_BASE_URL = "base_url"
+    private const val KEY_LAST_UPDATED_AT = "last_updated_at"
     private const val KEY_ALARM_IDS = "alarm_ids"
     private const val WORK_NAME = "ayaka_schedule_sync"
     private val VN_TZ: TimeZone = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
@@ -249,6 +250,19 @@ object ReminderScheduler {
         wm.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, req)
     }
 
+    internal fun readLastUpdatedAt(context: Context): Long {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getLong(KEY_LAST_UPDATED_AT, 0L)
+    }
+
+    internal fun saveLastUpdatedAt(context: Context, updatedAt: Long) {
+        if (updatedAt <= 0L) return
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(KEY_LAST_UPDATED_AT, updatedAt)
+            .apply()
+    }
+
     internal fun readCredentials(context: Context): Pair<String, String> {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val key = prefs.getString(KEY_SYNC_KEY, "") ?: ""
@@ -278,8 +292,10 @@ class ScheduleSyncWorker(appContext: Context, params: WorkerParameters) : Corout
     override suspend fun doWork(): Result {
         val (syncKey, baseUrl) = ReminderScheduler.readCredentials(applicationContext)
         if (syncKey.isBlank()) return Result.success()
+        val lastUpdatedAt = ReminderScheduler.readLastUpdatedAt(applicationContext)
+        val sinceParam = if (lastUpdatedAt > 0L) "&since=$lastUpdatedAt" else ""
         return try {
-            val conn = (URL("$baseUrl/api/state?persona=ayaka").openConnection() as HttpURLConnection).apply {
+            val conn = (URL("$baseUrl/api/state?persona=ayaka$sinceParam").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 5000
                 readTimeout = 8000
@@ -288,6 +304,12 @@ class ScheduleSyncWorker(appContext: Context, params: WorkerParameters) : Corout
             if (conn.responseCode in 200..299) {
                 val text = conn.inputStream.bufferedReader().use { it.readText() }
                 val json = JSONObject(text)
+                if (json.optBoolean("unchanged", false)) {
+                    conn.disconnect()
+                    return Result.success()
+                }
+                val newUpdatedAt = json.optLong("updatedAt", 0L)
+                if (newUpdatedAt > 0L) ReminderScheduler.saveLastUpdatedAt(applicationContext, newUpdatedAt)
                 val events = json.optJSONArray("events")?.toString() ?: "[]"
                 val prefs = json.optJSONObject("notificationPrefs")
                 val enabled = prefs?.optBoolean("webPushEnabled", true) ?: true

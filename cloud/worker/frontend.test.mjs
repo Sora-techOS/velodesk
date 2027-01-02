@@ -71,7 +71,7 @@ test('desktop refreshes cloud data every ten seconds', () => {
   vm.runInContext(`${source}\nthis.telegram = TelegramModule;`, sandbox);
   sandbox.telegram.startCloudRefresh();
 
-  assert.equal(sandbox.refreshInterval, 10_000);
+  assert.equal(sandbox.refreshInterval, 5_000);
 });
 
 test('desktop Sora greets without slash commands and saves natural notes and building classes', async () => {
@@ -207,7 +207,7 @@ test('cloud initialization keeps auto-refresh active even if startup sync fails 
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync('ui/js/telegram.js', 'utf8'), sandbox);
   await sandbox.globalThis.TelegramModule.initialize();
-  assert.equal(intervalMs, 10_000);
+  assert.equal(intervalMs, 5_000);
 });
 
 test('desktop Sora answers subject links, detects conflicts, and prioritizes acronym subjects', async () => {

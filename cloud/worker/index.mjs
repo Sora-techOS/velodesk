@@ -31,6 +31,24 @@ const MAX_EX_CHAPTERS = 500;
 const MAX_EX_ITEMS = 2000;
 const MAX_EX_CUSTOM_SUBJECTS = 200;
 const MAX_PUSH_SUBSCRIPTIONS = 10;
+const MAX_QUICK_DROPS = 12;
+const MAX_QUICK_DROP_FILE_BYTES = 5 * 1024 * 1024;
+const QUICK_DROP_CHUNK_BYTES = 512 * 1024;
+const QUICK_DROP_TTL_MS = 7 * 86400 * 1000;
+const PC_MEDIA_TTL_MS = 10 * 60 * 1000;
+const REMOTE_MEDIA_CMD_TTL_MS = 60 * 1000;
+const VALID_REMOTE_MEDIA_ACTIONS = new Set([
+  'playpause',
+  'play',
+  'pause',
+  'prev',
+  'next',
+  'vol_up',
+  'vol_down',
+  'mute',
+  'set_volume',
+]);
+let dropSchemaReady = false;
 const HANDOFF_TTL_MS = 24 * 3600 * 1000;
 const PHOTO_BATCH_TTL_MS = 30 * 60 * 1000;
 const TIME_ZONE = 'Asia/Ho_Chi_Minh';
@@ -104,29 +122,183 @@ async function getEncryptionKey(env) {
   );
 }
 
-async function encryptPayload(payload, env) {
+async function encryptPayload(payload, env, aad = 'velodesk-state-v1') {
   const key = await getEncryptionKey(env);
   const nonce = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv: nonce, additionalData: enc.encode('velodesk-state-v1') },
+    { name: 'AES-GCM', iv: nonce, additionalData: enc.encode(aad) },
     key,
     enc.encode(JSON.stringify(payload))
   );
   return { ciphertext: bytesToBase64(new Uint8Array(ciphertext)), nonce: bytesToBase64(nonce) };
 }
 
-async function decryptPayload(row, env) {
+async function decryptPayload(row, env, aad = 'velodesk-state-v1') {
   const key = await getEncryptionKey(env);
   const plaintext = await crypto.subtle.decrypt(
     {
       name: 'AES-GCM',
       iv: Uint8Array.from(atob(row.nonce), (char) => char.charCodeAt(0)),
-      additionalData: enc.encode('velodesk-state-v1'),
+      additionalData: enc.encode(aad),
     },
     key,
     Uint8Array.from(atob(row.ciphertext), (char) => char.charCodeAt(0))
   );
   return JSON.parse(dec.decode(plaintext));
+}
+
+async function encryptBytes(bytes, env, aad) {
+  const key = await getEncryptionKey(env);
+  const nonce = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: nonce, additionalData: enc.encode(aad) },
+    key,
+    bytes
+  );
+  return { ciphertext: arrayBufferToBase64(ciphertext), nonce: bytesToBase64(nonce) };
+}
+
+async function decryptBytes(ciphertextB64, nonceB64, env, aad) {
+  const key = await getEncryptionKey(env);
+  const iv = Uint8Array.from(atob(nonceB64), (c) => c.charCodeAt(0));
+  const ct = Uint8Array.from(atob(ciphertextB64), (c) => c.charCodeAt(0));
+  const plaintext = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv, additionalData: enc.encode(aad) },
+    key,
+    ct
+  );
+  return new Uint8Array(plaintext);
+}
+
+function base64ToUint8Array(raw) {
+  const clean = String(raw || '').replace(/\s+/g, '');
+  if (!clean || !/^[A-Za-z0-9+/]+={0,2}$/.test(clean)) return null;
+  try {
+    const bin = atob(clean);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+function concatUint8Arrays(arrays) {
+  const total = arrays.reduce((sum, a) => sum + a.byteLength, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const arr of arrays) {
+    out.set(arr, offset);
+    offset += arr.byteLength;
+  }
+  return out;
+}
+
+async function ensureDropTables(env) {
+  if (dropSchemaReady || !env?.DB || typeof env.DB.prepare !== 'function') return;
+  try {
+    await env.DB.prepare(
+      'CREATE TABLE IF NOT EXISTS encrypted_drops (id TEXT PRIMARY KEY, sender TEXT NOT NULL, kind TEXT NOT NULL, meta_cipher TEXT NOT NULL, meta_nonce TEXT NOT NULL, byte_size INTEGER NOT NULL DEFAULT 0, chunk_count INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)'
+    ).run();
+    await env.DB.prepare(
+      'CREATE INDEX IF NOT EXISTS idx_encrypted_drops_created ON encrypted_drops(created_at DESC)'
+    ).run();
+    await env.DB.prepare(
+      'CREATE TABLE IF NOT EXISTS encrypted_drop_chunks (drop_id TEXT NOT NULL, chunk_index INTEGER NOT NULL, ciphertext TEXT NOT NULL, nonce TEXT NOT NULL, PRIMARY KEY (drop_id, chunk_index))'
+    ).run();
+    dropSchemaReady = true;
+  } catch {
+    // Allow mock DBs without DDL support to continue cleanly.
+  }
+}
+
+async function touchBotStateTimestamp(env, nowMs = Date.now()) {
+  try {
+    await env.DB.prepare('UPDATE bot_state SET updated_at = ? WHERE id = 1').bind(nowMs).run();
+  } catch {
+    // Ignore if bot_state is not initialized yet.
+  }
+}
+
+async function pruneEncryptedDrops(env, nowMs = Date.now()) {
+  try {
+    const cutoff = nowMs - QUICK_DROP_TTL_MS;
+    await env.DB.prepare('DELETE FROM encrypted_drops WHERE created_at < ?').bind(cutoff).run();
+    await env.DB.prepare(
+      'DELETE FROM encrypted_drops WHERE id NOT IN (SELECT id FROM encrypted_drops ORDER BY created_at DESC LIMIT ?)'
+    ).bind(MAX_QUICK_DROPS).run();
+    await env.DB.prepare(
+      'DELETE FROM encrypted_drop_chunks WHERE drop_id NOT IN (SELECT id FROM encrypted_drops)'
+    ).run();
+  } catch {
+    // Ignore on minimal mock DBs.
+  }
+}
+
+async function listQuickDropsMeta(env) {
+  if (!env?.DB || typeof env.DB.prepare !== 'function') return [];
+  try {
+    await ensureDropTables(env);
+    const res = await env.DB.prepare(
+      'SELECT id, sender, kind, meta_cipher, meta_nonce, byte_size, chunk_count, created_at FROM encrypted_drops ORDER BY created_at DESC LIMIT ?'
+    ).bind(MAX_QUICK_DROPS).all();
+    const rows = Array.isArray(res?.results) ? res.results : [];
+    const items = [];
+    for (const r of rows) {
+      if (!r || !r.id || !r.meta_cipher || !r.meta_nonce) continue;
+      try {
+        const meta = await decryptPayload(
+          { ciphertext: r.meta_cipher, nonce: r.meta_nonce },
+          env,
+          'velodesk-drop-meta-v1'
+        );
+        items.push({
+          id: String(r.id),
+          sender: r.sender === 'pc' ? 'pc' : 'mobile',
+          kind: cleanString(String(r.kind || 'text'), 16),
+          text: cleanString(String(meta?.text || ''), 2000),
+          url: cleanString(String(meta?.url || ''), 1000),
+          fileName: cleanString(String(meta?.fileName || ''), 180),
+          mimeType: cleanString(String(meta?.mimeType || ''), 120),
+          byteSize: Number(r.byte_size) || 0,
+          hasFile: (Number(r.chunk_count) || 0) > 0,
+          createdAt: Number(r.created_at) || 0,
+        });
+      } catch {
+        // Skip corrupted entries.
+      }
+    }
+    return items;
+  } catch {
+    return [];
+  }
+}
+
+function getActivePcMedia(state, nowMs = Date.now()) {
+  const pm = state && state.pcMedia;
+  if (!pm || typeof pm !== 'object' || !pm.found) return null;
+  const updatedAt = Number(pm.updatedAt) || 0;
+  if (!updatedAt || (nowMs - updatedAt) > PC_MEDIA_TTL_MS) return null;
+  return {
+    found: true,
+    isPlaying: Boolean(pm.isPlaying),
+    track: cleanString(String(pm.track || '').trim(), 160),
+    artist: cleanString(String(pm.artist || '').trim(), 140),
+    album: cleanString(String(pm.album || '').trim(), 140),
+    positionMs: Math.max(0, Number(pm.positionMs) || 0),
+    durationMs: Math.max(0, Number(pm.durationMs) || 0),
+    volumePct: Math.max(0, Math.min(100, Math.round(Number(pm.volumePct ?? 100)))),
+    muted: Boolean(pm.muted),
+    updatedAt,
+  };
+}
+
+function pruneRemoteMediaQueue(queue, nowMs = Date.now()) {
+  if (!Array.isArray(queue)) return [];
+  const cutoff = nowMs - REMOTE_MEDIA_CMD_TTL_MS;
+  return queue
+    .filter((cmd) => cmd && typeof cmd.id === 'string' && VALID_REMOTE_MEDIA_ACTIONS.has(cmd.action) && (Number(cmd.createdAt) || 0) >= cutoff)
+    .slice(-10);
 }
 
 function cleanString(value, maxLength) {
@@ -1600,11 +1772,12 @@ async function saveSnapshot(env, snapshot, currentState, { source = '' } = {}) {
       recordDeviceHandoff(nextState, source === 'mobile' ? 'ayaka' : 'sora', delta, Date.now());
     }
   }
+  const nowMs = Date.now();
   const sealed = await encryptPayload(nextState, env);
   await env.DB.prepare(
     'UPDATE bot_state SET ciphertext = ?, nonce = ?, updated_at = ? WHERE id = 1'
-  ).bind(sealed.ciphertext, sealed.nonce, Date.now()).run();
-  return { merged, nextState };
+  ).bind(sealed.ciphertext, sealed.nonce, nowMs).run();
+  return { merged, nextState, updatedAt: nowMs };
 }
 
 function createPhotoBatch(addedEvents, addedTasks, addedNotes, nowMs = Date.now(), personaKey = 'sora') {
@@ -2567,6 +2740,7 @@ async function runGradioZeroGpuUpscale({ imageBuffer, mimeType, fileName, preset
 }
 
 function buildClientSnapshot(state, personaKey = 'sora', nowMs = Date.now(), env = null) {
+  const isDesktop = normalizePersona(personaKey) === 'sora';
   return {
     events: state.events || [],
     tasks: state.tasks || [],
@@ -2579,6 +2753,8 @@ function buildClientSnapshot(state, personaKey = 'sora', nowMs = Date.now(), env
     crossContext: getCrossDeviceContextLine(state, personaKey, nowMs),
     notificationPrefs: getNotificationPrefs(state),
     hfTokenConfigured: Boolean(state?.hfToken || env?.HF_TOKEN),
+    pcMedia: getActivePcMedia(state, nowMs),
+    ...(isDesktop ? { remoteMediaQueue: pruneRemoteMediaQueue(state.remoteMediaQueue, nowMs) } : {}),
   };
 }
 
@@ -3508,10 +3684,14 @@ async function handleApi(request, env, cors) {
       if (!row || !state) return jsonResponse({ error: 'Cloud bot is not configured.' }, 409, cors);
       const source = snapshot?.source === 'mobile' ? 'mobile' : (snapshot?.source === 'pc' ? 'pc' : '');
       const personaKey = source === 'mobile' ? 'ayaka' : 'sora';
-      const { nextState } = await saveSnapshot(env, snapshot, state, { source });
+      const { nextState, updatedAt } = await saveSnapshot(env, snapshot, state, { source });
+      const snap = buildClientSnapshot(nextState, personaKey, updatedAt, env);
+      snap.updatedAt = updatedAt;
+      snap.quickDrops = await listQuickDropsMeta(env);
       return jsonResponse({
         ok: true,
-        snapshot: buildClientSnapshot(nextState, personaKey, Date.now(), env),
+        updatedAt,
+        snapshot: snap,
       }, 200, cors);
     } catch {
       return jsonResponse({ error: 'Could not sync data.' }, 400, cors);
@@ -3519,18 +3699,302 @@ async function handleApi(request, env, cors) {
   }
 
   if (path === '/api/state' && request.method === 'GET') {
-    const { state } = await loadState(env);
+    const since = Number(url.searchParams.get('since') || 0);
+    if (Number.isFinite(since) && since > 0) {
+      const metaRow = await env.DB.prepare('SELECT updated_at FROM bot_state WHERE id = 1').first();
+      if (!metaRow) return jsonResponse({ error: 'Cloud bot is not configured.' }, 404, cors);
+      const rowUpdatedAt = Number(metaRow.updated_at) || 0;
+      if (rowUpdatedAt > 0 && rowUpdatedAt <= since) {
+        return jsonResponse({ unchanged: true, updatedAt: rowUpdatedAt }, 200, cors);
+      }
+    }
+    const { row, state } = await loadState(env);
     if (!state) return jsonResponse({ error: 'Cloud bot is not configured.' }, 404, cors);
+    const nowMs = Date.now();
     const personaKey = normalizePersona(url.searchParams.get('persona'));
     const memKey = memoryKeyForPersona(personaKey);
-    const snap = buildClientSnapshot(state, personaKey, Date.now(), env);
+    const snap = buildClientSnapshot(state, personaKey, nowMs, env);
+    snap.updatedAt = Number(row?.updated_at) || nowMs;
+    snap.quickDrops = await listQuickDropsMeta(env);
     if (url.searchParams.get('persona')) {
-      snap.chatMemory = pruneChatMemory(state[memKey], Date.now());
+      snap.chatMemory = pruneChatMemory(state[memKey], nowMs);
       snap.telegramConfigured = Boolean(state.botToken && state.chatId);
       snap.pushConfigured = Boolean(getVapidConfig(env));
       snap.pushSubscriptionCount = (state.pushSubscriptions || []).length;
     }
     return jsonResponse(snap, 200, cors);
+  }
+
+  if (path === '/api/drop' && request.method === 'GET') {
+    const items = await listQuickDropsMeta(env);
+    return jsonResponse({ ok: true, items }, 200, cors);
+  }
+
+  if (path === '/api/drop' && request.method === 'POST') {
+    let input;
+    try {
+      input = await readJson(request, 8 * 1024 * 1024);
+    } catch {
+      return jsonResponse({ error: 'Invalid drop payload.' }, 400, cors);
+    }
+    const sender = input?.sender === 'pc' ? 'pc' : 'mobile';
+    const rawText = cleanString(String(input?.text || '').trim(), 2000);
+    let cleanUrl = '';
+    const rawUrl = String(input?.url || '').trim();
+    if (rawUrl) {
+      try {
+        const parsedUrl = new URL(rawUrl);
+        if (parsedUrl.protocol === 'https:' || parsedUrl.protocol === 'http:') {
+          cleanUrl = parsedUrl.href.slice(0, 1000);
+        }
+      } catch {
+        cleanUrl = '';
+      }
+    } else if (/^https?:\/\/\S+$/i.test(rawText)) {
+      try {
+        const parsedUrl = new URL(rawText);
+        if (parsedUrl.protocol === 'https:' || parsedUrl.protocol === 'http:') {
+          cleanUrl = parsedUrl.href.slice(0, 1000);
+        }
+      } catch {}
+    }
+
+    const fileName = cleanString(
+      String(input?.fileName || '').replace(/[<>:"/\\|?*\x00-\x1F]+/g, '_').trim(),
+      180
+    );
+    const mimeType = cleanString(String(input?.mimeType || 'application/octet-stream').trim().toLowerCase(), 120);
+    let rawBytes = null;
+    if (input?.dataBase64) {
+      rawBytes = base64ToUint8Array(input.dataBase64);
+      if (!rawBytes || !rawBytes.byteLength) {
+        return jsonResponse({ error: 'Invalid file data.' }, 400, cors);
+      }
+      if (rawBytes.byteLength > MAX_QUICK_DROP_FILE_BYTES) {
+        return jsonResponse({ error: 'File vượt quá giới hạn 5 MB.' }, 413, cors);
+      }
+    }
+
+    if (!rawText && !cleanUrl && !rawBytes) {
+      return jsonResponse({ error: 'Cần có nội dung chữ, link hoặc file để gửi.' }, 400, cors);
+    }
+
+    const kind = rawBytes
+      ? (mimeType.startsWith('image/') ? 'image' : 'file')
+      : (cleanUrl ? 'link' : 'text');
+
+    await ensureDropTables(env);
+    const dropId = crypto.randomUUID();
+    const nowMs = Date.now();
+    const safeFileName = rawBytes ? (fileName || `drop_${nowMs}${mimeType.includes('png') ? '.png' : mimeType.includes('webp') ? '.webp' : mimeType.includes('jpeg') ? '.jpg' : '.bin'}`) : '';
+    const metaSealed = await encryptPayload(
+      { text: rawText, url: cleanUrl, fileName: safeFileName, mimeType: rawBytes ? mimeType : '' },
+      env,
+      'velodesk-drop-meta-v1'
+    );
+
+    let chunkCount = 0;
+    if (rawBytes) {
+      for (let off = 0; off < rawBytes.byteLength; off += QUICK_DROP_CHUNK_BYTES) {
+        const slice = rawBytes.subarray(off, Math.min(rawBytes.byteLength, off + QUICK_DROP_CHUNK_BYTES));
+        const sealedChunk = await encryptBytes(slice, env, `velodesk-drop-chunk-v1:${dropId}:${chunkCount}`);
+        await env.DB.prepare(
+          'INSERT INTO encrypted_drop_chunks (drop_id, chunk_index, ciphertext, nonce) VALUES (?, ?, ?, ?)'
+        ).bind(dropId, chunkCount, sealedChunk.ciphertext, sealedChunk.nonce).run();
+        chunkCount += 1;
+      }
+    }
+
+    await env.DB.prepare(
+      'INSERT INTO encrypted_drops (id, sender, kind, meta_cipher, meta_nonce, byte_size, chunk_count, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).bind(
+      dropId,
+      sender,
+      kind,
+      metaSealed.ciphertext,
+      metaSealed.nonce,
+      rawBytes ? rawBytes.byteLength : 0,
+      chunkCount,
+      nowMs
+    ).run();
+
+    await pruneEncryptedDrops(env, nowMs);
+    await touchBotStateTimestamp(env, nowMs);
+
+    if (sender === 'pc') {
+      try {
+        const { state } = await loadState(env);
+        const prefs = getNotificationPrefs(state);
+        if (state && prefs.webPushEnabled && Array.isArray(state.pushSubscriptions) && state.pushSubscriptions.length) {
+          const preview = safeFileName || rawText || cleanUrl;
+          await broadcastWebPush(state, env, {
+            title: '⚡ Máy tính vừa gửi sang',
+            body: preview.length > 140 ? `${preview.slice(0, 137)}…` : preview,
+            url: '/app#drop',
+            tag: `velodesk-drop-${dropId}`,
+          });
+        }
+      } catch {
+        // Push notification is best-effort.
+      }
+    }
+
+    const item = {
+      id: dropId,
+      sender,
+      kind,
+      text: rawText,
+      url: cleanUrl,
+      fileName: safeFileName,
+      mimeType: rawBytes ? mimeType : '',
+      byteSize: rawBytes ? rawBytes.byteLength : 0,
+      hasFile: chunkCount > 0,
+      createdAt: nowMs,
+    };
+    const items = await listQuickDropsMeta(env);
+    return jsonResponse({ ok: true, item, items, updatedAt: nowMs }, 200, cors);
+  }
+
+  const dropFileMatch = path.match(/^\/api\/drop\/([A-Za-z0-9_-]{1,128})\/file$/);
+  if (dropFileMatch && request.method === 'GET') {
+    await ensureDropTables(env);
+    const dropId = dropFileMatch[1];
+    const row = await env.DB.prepare(
+      'SELECT id, meta_cipher, meta_nonce, chunk_count FROM encrypted_drops WHERE id = ?'
+    ).bind(dropId).first();
+    if (!row || !row.chunk_count) {
+      return jsonResponse({ error: 'Drop file not found.' }, 404, cors);
+    }
+    const meta = await decryptPayload(
+      { ciphertext: row.meta_cipher, nonce: row.meta_nonce },
+      env,
+      'velodesk-drop-meta-v1'
+    );
+    const chunksRes = await env.DB.prepare(
+      'SELECT chunk_index, ciphertext, nonce FROM encrypted_drop_chunks WHERE drop_id = ? ORDER BY chunk_index ASC'
+    ).bind(dropId).all();
+    const chunkRows = Array.isArray(chunksRes?.results) ? chunksRes.results : [];
+    const plainChunks = [];
+    for (const ch of chunkRows) {
+      plainChunks.push(await decryptBytes(
+        ch.ciphertext,
+        ch.nonce,
+        env,
+        `velodesk-drop-chunk-v1:${dropId}:${ch.chunk_index}`
+      ));
+    }
+    const fullBytes = concatUint8Arrays(plainChunks);
+    const safeMime = meta?.mimeType || 'application/octet-stream';
+    const safeName = String(meta?.fileName || 'drop.bin').replace(/"/g, '');
+    return new Response(fullBytes, {
+      status: 200,
+      headers: {
+        'content-type': safeMime,
+        'content-length': String(fullBytes.byteLength),
+        'content-disposition': `inline; filename="${safeName}"`,
+        'cache-control': 'no-store',
+        ...cors,
+      },
+    });
+  }
+
+  if (path === '/api/drop/delete' && request.method === 'POST') {
+    let input;
+    try {
+      input = await readJson(request);
+    } catch {
+      return jsonResponse({ error: 'Invalid request.' }, 400, cors);
+    }
+    await ensureDropTables(env);
+    if (input?.all === true) {
+      await env.DB.prepare('DELETE FROM encrypted_drop_chunks').run();
+      await env.DB.prepare('DELETE FROM encrypted_drops').run();
+    } else {
+      const id = cleanId(input?.id);
+      if (!id) return jsonResponse({ error: 'Missing drop id.' }, 400, cors);
+      await env.DB.prepare('DELETE FROM encrypted_drop_chunks WHERE drop_id = ?').bind(id).run();
+      await env.DB.prepare('DELETE FROM encrypted_drops WHERE id = ?').bind(id).run();
+    }
+    const nowMs = Date.now();
+    await touchBotStateTimestamp(env, nowMs);
+    const items = await listQuickDropsMeta(env);
+    return jsonResponse({ ok: true, items, updatedAt: nowMs }, 200, cors);
+  }
+
+  if (path === '/api/remote-media/command' && request.method === 'POST') {
+    let input;
+    try {
+      input = await readJson(request);
+    } catch {
+      return jsonResponse({ error: 'Invalid command payload.' }, 400, cors);
+    }
+    const action = String(input?.action || '').trim().toLowerCase();
+    if (!VALID_REMOTE_MEDIA_ACTIONS.has(action)) {
+      return jsonResponse({ error: 'Unsupported media action.' }, 400, cors);
+    }
+    const { row, state } = await loadState(env);
+    if (!row || !state) return jsonResponse({ error: 'Cloud bot is not configured.' }, 409, cors);
+    const nowMs = Date.now();
+    const queue = pruneRemoteMediaQueue(state.remoteMediaQueue, nowMs);
+    const value = Number.isFinite(Number(input?.value)) ? Math.max(0, Math.min(100, Math.round(Number(input.value)))) : null;
+    queue.push({ id: crypto.randomUUID(), action, value, createdAt: nowMs });
+    state.remoteMediaQueue = queue.slice(-10);
+
+    // Optimistic update so phone UI updates instantly
+    const active = getActivePcMedia(state, nowMs);
+    if (active) {
+      if (action === 'playpause') active.isPlaying = !active.isPlaying;
+      else if (action === 'play') active.isPlaying = true;
+      else if (action === 'pause') active.isPlaying = false;
+      else if (action === 'vol_up') { active.volumePct = Math.min(100, active.volumePct + 10); active.muted = false; }
+      else if (action === 'vol_down') { active.volumePct = Math.max(0, active.volumePct - 10); }
+      else if (action === 'mute') active.muted = !active.muted;
+      else if (action === 'set_volume' && value !== null) { active.volumePct = value; if (value > 0) active.muted = false; }
+      active.updatedAt = nowMs;
+      state.pcMedia = active;
+    }
+
+    const sealed = await encryptPayload(state, env);
+    await env.DB.prepare(
+      'UPDATE bot_state SET ciphertext = ?, nonce = ?, updated_at = ? WHERE id = 1'
+    ).bind(sealed.ciphertext, sealed.nonce, nowMs).run();
+    return jsonResponse({ ok: true, pcMedia: getActivePcMedia(state, nowMs), updatedAt: nowMs }, 200, cors);
+  }
+
+  if (path === '/api/remote-media/state' && request.method === 'POST') {
+    let input;
+    try {
+      input = await readJson(request, 16 * 1024);
+    } catch {
+      return jsonResponse({ error: 'Invalid media state.' }, 400, cors);
+    }
+    const { row, state } = await loadState(env);
+    if (!row || !state) return jsonResponse({ error: 'Cloud bot is not configured.' }, 409, cors);
+    const nowMs = Date.now();
+    const found = Boolean(input?.found && String(input?.track || '').trim());
+    state.pcMedia = found ? {
+      found: true,
+      isPlaying: Boolean(input.isPlaying),
+      track: cleanString(String(input.track || '').trim(), 160),
+      artist: cleanString(String(input.artist || '').trim(), 140),
+      album: cleanString(String(input.album || '').trim(), 140),
+      positionMs: Math.max(0, Math.floor(Number(input.positionMs) || 0)),
+      durationMs: Math.max(0, Math.floor(Number(input.durationMs) || 0)),
+      volumePct: Math.max(0, Math.min(100, Math.round(Number(input.volumePct ?? 100)))),
+      muted: Boolean(input.muted),
+      updatedAt: nowMs,
+    } : { found: false, updatedAt: nowMs };
+
+    const pending = pruneRemoteMediaQueue(state.remoteMediaQueue, nowMs);
+    const ackIds = new Set(Array.isArray(input?.ackIds) ? input.ackIds.map((x) => cleanId(x)).filter(Boolean) : []);
+    const commands = pending.filter((cmd) => !ackIds.has(cmd.id));
+    state.remoteMediaQueue = [];
+
+    const sealed = await encryptPayload(state, env);
+    await env.DB.prepare(
+      'UPDATE bot_state SET ciphertext = ?, nonce = ?, updated_at = ? WHERE id = 1'
+    ).bind(sealed.ciphertext, sealed.nonce, nowMs).run();
+    return jsonResponse({ ok: true, commands, updatedAt: nowMs }, 200, cors);
   }
 
   if (path === '/api/chat' && request.method === 'POST') {
@@ -3584,6 +4048,7 @@ async function handleApi(request, env, cors) {
       replyJa: '',
       mood: result.mood,
       mutated: result.mutated,
+      updatedAt: nowMs,
       chatMemory: stateToSave[memKey] || [],
       crossContext: getCrossDeviceContextLine(stateToSave, personaKey, nowMs),
       ...(result.batch ? { batch: result.batch } : {}),
@@ -3656,6 +4121,7 @@ async function handleApi(request, env, cors) {
       reply: scanned.reply,
       mood: scanned.mood,
       mutated: scanned.mutated,
+      updatedAt: nowMs,
       batch: scanned.batch,
       skipped: scanned.skipped,
       conflicts: scanned.conflicts,
@@ -3691,6 +4157,7 @@ async function handleApi(request, env, cors) {
     return jsonResponse({
       ok: true,
       reply: edited.reply,
+      updatedAt: nowMs,
       batch: buildPhotoBatchPayload(state, nowMs),
       snapshot: buildClientSnapshot(state, personaKey, nowMs, env),
     }, 200, cors);
@@ -4164,12 +4631,26 @@ async function handleRequest(request, env, ctx) {
     return isHead ? new Response(null, { status: res.status, headers: res.headers }) : res;
   }
   if (url.pathname.startsWith('/assets/') && env.ASSETS && isGetOrHead) {
-    const assetReq = isHead ? new Request(request.url, { method: 'GET', headers: request.headers }) : request;
-    const assetRes = await env.ASSETS.fetch(assetReq);
+    const hasVersion = Boolean(url.searchParams.get('v'));
+    let assetRes = null;
+    if (hasVersion && (url.pathname === '/assets/portfolio.js' || url.pathname === '/assets/portfolio.css')) {
+      const minUrl = new URL(request.url);
+      minUrl.pathname = url.pathname.replace(/\.(js|css)$/, '.min.$1');
+      const minRes = await env.ASSETS.fetch(new Request(minUrl.toString(), { method: 'GET', headers: request.headers }));
+      if (minRes && minRes.ok) {
+        assetRes = minRes;
+      }
+    }
+    if (!assetRes) {
+      const assetReq = isHead ? new Request(request.url, { method: 'GET', headers: request.headers }) : request;
+      assetRes = await env.ASSETS.fetch(assetReq);
+    }
     if (!assetRes.ok) return assetRes;
     const headers = new Headers(assetRes.headers);
-    const hasVersion = Boolean(url.searchParams.get('v'));
-    headers.set('cache-control', hasVersion ? 'public, max-age=31536000, immutable' : 'no-cache, must-revalidate');
+    if (url.pathname.endsWith('.js')) headers.set('content-type', 'application/javascript; charset=utf-8');
+    else if (url.pathname.endsWith('.css')) headers.set('content-type', 'text/css; charset=utf-8');
+    else if (url.pathname.endsWith('.woff2')) headers.set('content-type', 'font/woff2');
+    headers.set('cache-control', hasVersion || url.pathname.endsWith('.woff2') ? 'public, max-age=31536000, immutable' : 'no-cache, must-revalidate');
     return new Response(isHead ? null : assetRes.body, { status: assetRes.status, headers });
   }
   if ((url.pathname.startsWith('/images/') || url.pathname.startsWith('/vendor/')) && env.ASSETS && isGetOrHead) {

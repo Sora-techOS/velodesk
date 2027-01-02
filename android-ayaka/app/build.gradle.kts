@@ -11,8 +11,8 @@ android {
         applicationId = "com.velodesk.ayaka"
         minSdk = 26
         targetSdk = 35
-        versionCode = 360
-        versionName = "3.6.0"
+        versionCode = 362
+        versionName = "3.6.2"
     }
 
     signingConfigs {
@@ -73,7 +73,7 @@ val syncWebAssets by tasks.registering {
         }
         copy {
             from(srcPublic.resolve("images")) {
-                include("ayaka-*")
+                include("ayaka-*.webp", "ayaka-icon-*.png")
             }
             into(outAssets.resolve("images"))
         }

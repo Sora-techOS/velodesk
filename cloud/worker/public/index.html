@@ -16,9 +16,6 @@
   <meta name="twitter:image" content="https://gkietsosad.pages.dev/images/og-card.png">
   <link rel="canonical" href="https://gkietsosad.pages.dev/">
   <link rel="icon" type="image/jpeg" href="/images/sora-honda-favicon.jpg">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/portfolio.css">
   <title>gkiet.dev — VeloDesk &amp; About</title>
   <style>
@@ -353,6 +350,22 @@
         <div id="memories-load-more-wrap" class="load-more-wrap" hidden>
           <button type="button" id="btn-load-more-memories" class="r2-btn r2-btn-sm r2-btn-ghost" data-i18n="loadMoreBtn">Load more</button>
         </div>
+      </div>
+
+      <!-- Minimalist 1-Line Guestbook -->
+      <div id="guestbook-panel" class="r2-sub-block" data-reveal>
+        <div class="r2-sub-head">
+          <span class="r2-mono" data-i18n="guestbookHeading">GUESTBOOK</span>
+          <span id="guestbook-count" class="r2-mono muted">0 notes</span>
+        </div>
+        <form id="guestbook-form" class="gb-form" autocomplete="off">
+          <input id="gb-nickname" type="text" maxlength="28" placeholder="Nickname" required>
+          <input id="gb-message" type="text" maxlength="180" placeholder="Leave a short 1-line note..." required>
+          <input id="gb-website" type="text" tabindex="-1" autocomplete="off" class="gb-hp" aria-hidden="true">
+          <button type="submit" id="gb-submit-btn" class="r2-btn r2-btn-sm r2-btn-primary" data-i18n="guestbookSendBtn">Send</button>
+        </form>
+        <div id="guestbook-error" class="form-error" hidden></div>
+        <div id="guestbook-list" class="gb-list"></div>
       </div>
     </section>
 
@@ -822,7 +835,9 @@
           <span id="lb-date" class="r2-mono muted"></span>
         </div>
         <p id="lb-caption" class="lb-caption" hidden></p>
+        <div id="lb-reactions" class="lb-reactions" aria-label="Reactions"></div>
         <div class="lb-actions">
+          <button type="button" id="lb-share-btn" class="r2-btn r2-btn-sm r2-btn-ghost" data-i18n="copyMemLinkBtn">Copy link</button>
           <a id="lb-download-btn" class="r2-btn r2-btn-sm r2-btn-ghost" href="#" download>Download</a>
           <a id="lb-link" class="r2-btn r2-btn-sm r2-btn-ghost" href="#" target="_blank" rel="noopener noreferrer" hidden>Open link ↗</a>
           <button type="button" id="lb-pin-btn" class="r2-btn r2-btn-sm r2-btn-ghost owner-only" hidden>Pin</button>

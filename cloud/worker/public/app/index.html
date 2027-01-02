@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/app/app.css">
   <title>VeloDesk — Ayaka Sakurai</title>
 </head>
-<body>
+<body data-katex-js="/vendor/katex/katex.min.js" data-katex-autorender="/vendor/katex/contrib/auto-render.min.js">
   <!-- 1-Time Cloud Sync Key Login Gate -->
   <section id="login-gate" class="login-gate" hidden>
     <div class="login-backdrop" aria-hidden="true"></div>
@@ -57,7 +57,7 @@
       <div class="vn-stage" id="ayaka-stage">
         <div class="vn-parallax" id="ayaka-parallax">
           <div class="vn-portrait-wrap" id="ayaka-portrait-wrap">
-            <img id="ayaka-scene-img" src="/images/ayaka-selfie.jpg" alt="Ayaka Sakurai" class="vn-scene-img">
+            <img id="ayaka-scene-img" src="/images/ayaka-selfie.webp" alt="Ayaka Sakurai" class="vn-scene-img">
           </div>
           <div id="ayaka-hotspots" class="vn-hotspots" aria-label="Điểm chạm tương tác"></div>
         </div>
@@ -84,11 +84,34 @@
             <button type="button" id="btn-hotspot-pulse" class="hud-icon-btn" title="Soi điểm chạm" aria-label="Soi điểm chạm">
               <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/></svg>
             </button>
+            <button type="button" id="btn-open-drop" class="hud-icon-btn hud-drop-btn" title="AirDrop PC ↔ Điện thoại" aria-label="AirDrop nhanh">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span id="drop-unread-dot" class="drop-dot" hidden></span>
+            </button>
             <button type="button" id="btn-open-settings" class="hud-icon-btn" title="Thông báo &amp; Cài đặt" aria-label="Cài đặt">
               <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="7" y2="7"/><line x1="4" x2="20" y1="17" y2="17"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
             </button>
           </div>
         </header>
+
+        <!-- Compact Remote PC Spotify Bar (shown when PC Spotify is active) -->
+        <div id="pc-spotify-bar" class="pc-spotify-bar" hidden>
+          <div class="pc-sp-info">
+            <span class="sp-eq" id="pc-sp-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+            <div class="pc-sp-copy">
+              <strong id="pc-sp-track">Spotify PC</strong>
+              <small id="pc-sp-artist"></small>
+            </div>
+          </div>
+          <div class="pc-sp-controls">
+            <button type="button" id="btn-sp-prev" class="sp-btn" aria-label="Bài trước">⏮</button>
+            <button type="button" id="btn-sp-play" class="sp-btn is-main" aria-label="Phát hoặc tạm dừng">▶</button>
+            <button type="button" id="btn-sp-next" class="sp-btn" aria-label="Bài sau">⏭</button>
+            <button type="button" id="btn-sp-voldown" class="sp-btn sp-vol" aria-label="Giảm âm lượng">−</button>
+            <span id="pc-sp-vol-label" class="sp-vol-lbl">100%</span>
+            <button type="button" id="btn-sp-volup" class="sp-btn sp-vol" aria-label="Tăng âm lượng">+</button>
+          </div>
+        </div>
 
         <!-- Authentic Comic Manga Speech Bubble -->
         <div id="ayaka-bubble" class="manga-bubble" data-mood="calm" hidden>
@@ -125,6 +148,10 @@
             <button type="button" class="q-chip q-chip-upscale" id="chip-open-upscale">
               <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/></svg>
               <span>Tăng nét ảnh</span>
+            </button>
+            <button type="button" class="q-chip q-chip-drop" id="chip-open-drop">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span>Gửi qua PC</span>
             </button>
           </div>
 
@@ -692,7 +719,7 @@
             </span>
             <div class="setting-copy">
               <strong>Cập nhật ứng dụng</strong>
-              <small id="pwa-version-label">Phiên bản v3.5.0</small>
+              <small id="pwa-version-label">Phiên bản v3.6.2</small>
             </div>
             <button type="button" id="btn-check-pwa-update" class="pill-btn btn-xs">Cập nhật ngay</button>
           </div>
@@ -873,10 +900,42 @@
     </div>
   </div>
 
+  <!-- QUICK DROP SHEET (Encrypted PC ↔ Phone AirDrop) -->
+  <div id="drop-sheet" class="sheet-overlay" hidden>
+    <div class="sheet-panel sheet-tall">
+      <div class="sheet-head">
+        <div>
+          <h3>AirDrop Riêng Tư</h3>
+          <small>Mã hóa AES-GCM · Chuyển thẳng PC ↔ Điện thoại</small>
+        </div>
+        <button type="button" class="icon-pill sheet-close" data-close="drop-sheet" aria-label="Đóng">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="sheet-body form-stack">
+        <form id="drop-send-form" class="add-card" autocomplete="off">
+          <textarea id="drop-text-input" rows="2" maxlength="2000" placeholder="Dán link hoặc đoạn chữ cần gửi sang máy tính..."></textarea>
+          <div class="drop-compose-row">
+            <button type="button" id="btn-drop-paste" class="pill-btn btn-xs">Dán nhanh</button>
+            <label class="pill-btn btn-xs">
+              <span>Chọn ảnh/file gốc</span>
+              <input id="drop-file-input" type="file" accept="image/*,.pdf,.txt,.lrc,.ics" hidden>
+            </label>
+            <button type="submit" id="btn-drop-send" class="btn-primary btn-xs">⚡ Gửi sang PC</button>
+          </div>
+          <div id="drop-picked-file" class="muted-text" hidden></div>
+        </form>
+        <div class="section-row">
+          <h4>Hộp nhận gần đây</h4>
+          <button type="button" id="btn-drop-clear-all" class="link-btn danger">Dọn sạch</button>
+        </div>
+        <div id="drop-list" class="item-stack"></div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="/vendor/katex/katex.min.js" defer></script>
-  <script src="/vendor/katex/contrib/auto-render.min.js" defer></script>
   <script src="/app/natural-language.js" defer></script>
   <script src="/app/ayaka-persona.js" defer></script>
   <script src="/app/share-and-publish.js" defer></script>

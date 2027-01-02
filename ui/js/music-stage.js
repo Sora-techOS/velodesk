@@ -568,6 +568,19 @@
           isPlaying: Boolean(this.state.found && this.state.playing),
         });
       }
+      if (typeof TelegramModule !== 'undefined' && TelegramModule && typeof TelegramModule.publishPcMediaState === 'function') {
+        TelegramModule.publishPcMediaState({
+          found: this.state.found,
+          playing: this.state.playing,
+          track: this.state.track,
+          artist: this.state.artist,
+          album: this.state.album,
+          positionMs: this.getEstimatedPositionMs(),
+          durationMs: this.state.durationMs,
+          volume: this.state.volume,
+          muted: this.state.muted,
+        });
+      }
     },
 
     startTicker() {

@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'velodesk-ayaka-pwa-v3.6.1';
+const CACHE_NAME = 'velodesk-ayaka-pwa-v3.6.2';
 const SHARE_DB_NAME = 'velodesk_share_db';
 const SHARE_DB_VERSION = 1;
 const SHARE_INBOX_STORE = 'inbox';
@@ -15,14 +15,12 @@ const APP_SHELL = [
   '/app/ayaka-persona.js',
   '/app/natural-language.js',
   '/manifest.webmanifest',
-  '/images/ayaka-selfie.jpg',
-  '/images/ayaka-classroom.jpg',
-  '/images/ayaka-cat.jpg',
+  '/images/ayaka-selfie.webp',
+  '/images/ayaka-classroom.webp',
+  '/images/ayaka-cat.webp',
   '/images/ayaka-icon-192.png',
   '/images/ayaka-icon-512.png',
   '/vendor/katex/katex.min.css',
-  '/vendor/katex/katex.min.js',
-  '/vendor/katex/contrib/auto-render.min.js',
 ];
 
 function openShareDb() {

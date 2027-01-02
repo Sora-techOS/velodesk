@@ -1,3 +1,21 @@
+@font-face {
+  font-family: "Outfit";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/assets/fonts/outfit-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Outfit";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/assets/fonts/outfit-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
   color-scheme: dark;
   --bg: #0a0a0b;
@@ -2122,3 +2140,168 @@ textarea:focus {
 
 .lb-nav-btn.is-prev { left: 12px; }
 .lb-nav-btn.is-next { right: 12px; }
+
+/* ==================== REACTIONS & GUESTBOOK (v3.6) ==================== */
+.memory-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.lb-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.react-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--fg-2);
+  font-size: 12px;
+  line-height: 1.25;
+  transition: border-color 0.16s var(--ease), background 0.16s var(--ease), color 0.16s var(--ease), transform 0.12s var(--ease);
+}
+
+.react-pill:hover {
+  border-color: var(--line-2);
+  background: var(--fill-hover);
+  color: var(--fg);
+}
+
+.react-pill:active {
+  transform: scale(0.94);
+}
+
+.react-pill.is-active {
+  border-color: color-mix(in srgb, var(--brand) 60%, transparent);
+  background: color-mix(in srgb, var(--brand) 18%, transparent);
+  color: #fff;
+}
+
+.lb-reactions .react-pill {
+  padding: 5px 11px;
+  font-size: 13px;
+}
+
+.gb-form {
+  display: grid;
+  grid-template-columns: 160px 1fr auto;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.gb-form input[type="text"] {
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 13.5px;
+  outline: none;
+  transition: border-color 0.18s var(--ease), background 0.18s var(--ease);
+}
+
+.gb-form input[type="text"]:focus {
+  border-color: color-mix(in srgb, var(--brand) 65%, transparent);
+  background: rgba(255, 255, 255, 0.055);
+}
+
+.gb-hp {
+  position: absolute !important;
+  left: -9999px !important;
+  width: 1px !important;
+  height: 1px !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.gb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gb-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--plate-line);
+  background: var(--plate-fill);
+  font-size: 13.5px;
+}
+
+.gb-row.is-pinned {
+  border-color: color-mix(in srgb, var(--brand) 42%, transparent);
+  background: color-mix(in srgb, var(--brand) 7%, var(--plate-fill));
+}
+
+.gb-row-main {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 9px;
+  min-width: 0;
+}
+
+.gb-nick {
+  font-weight: 600;
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.gb-pin {
+  font-size: 11px;
+  color: var(--brand);
+}
+
+.gb-msg {
+  color: var(--fg-2);
+  word-break: break-word;
+}
+
+.gb-row-side {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.gb-time {
+  font-size: 11px;
+  color: var(--fg-3);
+  white-space: nowrap;
+}
+
+.gb-empty {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--line);
+  color: var(--fg-3);
+  font-size: 13px;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .gb-form {
+    grid-template-columns: 1fr;
+  }
+  .gb-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .gb-row-side {
+    align-self: flex-end;
+  }
+}

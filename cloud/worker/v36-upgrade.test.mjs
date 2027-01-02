@@ -1,0 +1,473 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import fs from 'node:fs';
+import worker, { testUtils } from './index.mjs';
+
+function makeRichMockEnv() {
+  const syncSecret = 's'.repeat(40);
+  const webhookSecret = 'w'.repeat(24);
+  const keyBytes = new Uint8Array(32);
+  for (let i = 0; i < 32; i += 1) keyBytes[i] = i + 1;
+  const encKey = Buffer.from(keyBytes).toString('base64');
+
+  const botState = new Map();
+  const publicKv = new Map();
+  const publicMemories = new Map();
+  const publicReactions = new Set(); // `${memory_id}|${emoji}|${ip_hash}`
+  const publicGuestbook = new Map();
+  const encryptedDrops = new Map();
+  const encryptedDropChunks = new Map(); // `${drop_id}|${chunk_index}`
+
+  const DB = {
+    prepare(sql) {
+      const s = sql.replace(/\s+/g, ' ').trim();
+      let args = [];
+      const stmt = {
+        bind(...vals) {
+          args = vals;
+          return stmt;
+        },
+        async first() {
+          if (s.startsWith('SELECT updated_at FROM bot_state')) {
+            const row = botState.get(1);
+            return row ? { updated_at: row.updated_at } : null;
+          }
+          if (s.includes('FROM bot_state')) {
+            return botState.get(1) || null;
+          }
+          if (s.startsWith('SELECT value, updated_at FROM public_kv')) {
+            return publicKv.get(args[0]) || null;
+          }
+          if (s.startsWith('SELECT id FROM public_memories WHERE id = ?')) {
+            const m = publicMemories.get(args[0]);
+            return m ? { id: m.id } : null;
+          }
+          if (s.startsWith('SELECT id, game, title, badge, caption, link_url, created_at, updated_at FROM public_memories WHERE id = ?')) {
+            return publicMemories.get(args[0]) || null;
+          }
+          if (s.startsWith('SELECT image_data, updated_at, created_at FROM public_memories WHERE id = ?')) {
+            return publicMemories.get(args[0]) || null;
+          }
+          if (s.startsWith('SELECT id, image_data, created_at FROM public_memories WHERE id = ?')) {
+            return publicMemories.get(args[0]) || null;
+          }
+          if (s.startsWith('SELECT 1 AS found FROM public_reactions')) {
+            const key = `${args[0]}|${args[1]}|${args[2]}`;
+            return publicReactions.has(key) ? { found: 1 } : null;
+          }
+          if (s.startsWith('SELECT COUNT(*) AS cnt, MAX(created_at) AS last_ts FROM public_guestbook')) {
+            const ipHash = args[0];
+            const since = Number(args[1]) || 0;
+            const matching = [...publicGuestbook.values()].filter((r) => r.ip_hash === ipHash && r.created_at > since);
+            const lastTs = matching.reduce((m, r) => Math.max(m, r.created_at), 0);
+            return { cnt: matching.length, last_ts: lastTs || null };
+          }
+          if (s.startsWith('SELECT id, meta_cipher, meta_nonce, chunk_count FROM encrypted_drops WHERE id = ?')) {
+            return encryptedDrops.get(args[0]) || null;
+          }
+          return null;
+        },
+        async all() {
+          if (s.includes('FROM public_memories ORDER BY created_at DESC')) {
+            const results = [...publicMemories.values()].sort((a, b) => b.created_at - a.created_at);
+            return { results };
+          }
+          if (s.startsWith('SELECT memory_id, emoji, COUNT(*) AS cnt FROM public_reactions GROUP BY')) {
+            const counts = new Map();
+            for (const key of publicReactions) {
+              const [memory_id, emoji] = key.split('|');
+              const k = `${memory_id}|${emoji}`;
+              counts.set(k, (counts.get(k) || 0) + 1);
+            }
+            const results = [...counts.entries()].map(([k, cnt]) => {
+              const [memory_id, emoji] = k.split('|');
+              return { memory_id, emoji, cnt };
+            });
+            return { results };
+          }
+          if (s.startsWith('SELECT emoji, COUNT(*) AS cnt FROM public_reactions WHERE memory_id = ?')) {
+            const mid = args[0];
+            const counts = new Map();
+            for (const key of publicReactions) {
+              const [memory_id, emoji] = key.split('|');
+              if (memory_id === mid) counts.set(emoji, (counts.get(emoji) || 0) + 1);
+            }
+            return { results: [...counts.entries()].map(([emoji, cnt]) => ({ emoji, cnt })) };
+          }
+          if (s.includes('FROM public_guestbook ORDER BY pinned DESC, created_at DESC')) {
+            const limit = Number(args[0]) || 30;
+            const results = [...publicGuestbook.values()]
+              .sort((a, b) => (b.pinned - a.pinned) || (b.created_at - a.created_at))
+              .slice(0, limit);
+            return { results };
+          }
+          if (s.includes('FROM encrypted_drops ORDER BY created_at DESC')) {
+            const limit = Number(args[0]) || 12;
+            const results = [...encryptedDrops.values()]
+              .sort((a, b) => b.created_at - a.created_at)
+              .slice(0, limit);
+            return { results };
+          }
+          if (s.includes('FROM encrypted_drop_chunks WHERE drop_id = ?')) {
+            const did = args[0];
+            const results = [...encryptedDropChunks.values()]
+              .filter((c) => c.drop_id === did)
+              .sort((a, b) => a.chunk_index - b.chunk_index);
+            return { results };
+          }
+          return { results: [] };
+        },
+        async run() {
+          if (s.startsWith('CREATE TABLE') || s.startsWith('CREATE INDEX')) return { success: true };
+          if (s.startsWith('INSERT INTO bot_state')) {
+            botState.set(1, {
+              id: 1,
+              ciphertext: args[0],
+              nonce: args[1],
+              updated_at: args[2],
+              morning_sent_date: null,
+              evening_sent_date: null,
+              last_update_id: 0,
+            });
+            return { success: true };
+          }
+          if (s.startsWith('UPDATE bot_state SET updated_at = ?')) {
+            const row = botState.get(1);
+            if (row) row.updated_at = args[0];
+            return { success: true };
+          }
+          if (s.startsWith('UPDATE bot_state SET ciphertext = ?')) {
+            const row = botState.get(1);
+            if (row) {
+              row.ciphertext = args[0];
+              row.nonce = args[1];
+              row.updated_at = args[2];
+            }
+            return { success: true };
+          }
+          if (s.startsWith('INSERT INTO public_kv')) {
+            publicKv.set(args[0], { key: args[0], value: args[1], updated_at: args[2] });
+            return { success: true };
+          }
+          if (s.startsWith('INSERT INTO public_memories')) {
+            publicMemories.set(args[0], {
+              id: args[0],
+              game: args[1],
+              title: args[2],
+              badge: args[3],
+              caption: args[4],
+              link_url: args[5],
+              image_data: args[6],
+              created_at: args[7],
+              updated_at: args[8],
+            });
+            return { success: true };
+          }
+          if (s.startsWith('INSERT OR IGNORE INTO public_reactions')) {
+            publicReactions.add(`${args[0]}|${args[1]}|${args[2]}`);
+            return { success: true };
+          }
+          if (s.startsWith('DELETE FROM public_reactions WHERE memory_id = ? AND emoji = ? AND ip_hash = ?')) {
+            publicReactions.delete(`${args[0]}|${args[1]}|${args[2]}`);
+            return { success: true };
+          }
+          if (s.startsWith('DELETE FROM public_reactions WHERE memory_id = ?')) {
+            for (const k of [...publicReactions]) {
+              if (k.startsWith(`${args[0]}|`)) publicReactions.delete(k);
+            }
+            return { success: true };
+          }
+          if (s.startsWith('INSERT INTO public_guestbook')) {
+            publicGuestbook.set(args[0], {
+              id: args[0],
+              nickname: args[1],
+              message: args[2],
+              pinned: 0,
+              ip_hash: args[3],
+              created_at: args[4],
+            });
+            return { success: true };
+          }
+          if (s.startsWith('UPDATE public_guestbook SET pinned = ? WHERE id = ?')) {
+            const row = publicGuestbook.get(args[1]);
+            if (row) row.pinned = args[0];
+            return { success: true };
+          }
+          if (s.startsWith('DELETE FROM public_guestbook WHERE id = ?')) {
+            publicGuestbook.delete(args[0]);
+            return { success: true };
+          }
+          if (s.startsWith('INSERT INTO encrypted_drops')) {
+            encryptedDrops.set(args[0], {
+              id: args[0],
+              sender: args[1],
+              kind: args[2],
+              meta_cipher: args[3],
+              meta_nonce: args[4],
+              byte_size: args[5],
+              chunk_count: args[6],
+              created_at: args[7],
+            });
+            return { success: true };
+          }
+          if (s.startsWith('INSERT INTO encrypted_drop_chunks')) {
+            encryptedDropChunks.set(`${args[0]}|${args[1]}`, {
+              drop_id: args[0],
+              chunk_index: args[1],
+              ciphertext: args[2],
+              nonce: args[3],
+            });
+            return { success: true };
+          }
+          if (s === 'DELETE FROM encrypted_drop_chunks') {
+            encryptedDropChunks.clear();
+            return { success: true };
+          }
+          if (s === 'DELETE FROM encrypted_drops') {
+            encryptedDrops.clear();
+            return { success: true };
+          }
+          if (s.startsWith('DELETE FROM encrypted_drop_chunks WHERE drop_id = ?')) {
+            for (const k of [...encryptedDropChunks.keys()]) {
+              if (k.startsWith(`${args[0]}|`)) encryptedDropChunks.delete(k);
+            }
+            return { success: true };
+          }
+          if (s.startsWith('DELETE FROM encrypted_drops WHERE id = ?')) {
+            encryptedDrops.delete(args[0]);
+            return { success: true };
+          }
+          return { success: true };
+        },
+      };
+      return stmt;
+    },
+  };
+
+  const env = {
+    DB,
+    SYNC_SECRET: syncSecret,
+    TELEGRAM_WEBHOOK_SECRET: webhookSecret,
+    DATA_ENCRYPTION_KEY: encKey,
+    ASSETS: {
+      fetch: async (req) => {
+        const p = new URL(req.url).pathname;
+        const diskPath = `cloud/worker/public${p}`;
+        if (!fs.existsSync(diskPath)) return new Response(null, { status: 404 });
+        return new Response(fs.readFileSync(diskPath), { status: 200 });
+      },
+    },
+  };
+
+  async function seedState(stateObj, updatedAt = 1000) {
+    const sealed = await testUtils.encryptPayload(stateObj, env);
+    botState.set(1, {
+      id: 1,
+      ciphertext: sealed.ciphertext,
+      nonce: sealed.nonce,
+      updated_at: updatedAt,
+      morning_sent_date: null,
+      evening_sent_date: null,
+      last_update_id: 0,
+    });
+  }
+
+  return { env, syncSecret, seedState, botState, publicMemories, encryptedDrops, encryptedDropChunks };
+}
+
+test('Delta sync GET /api/state?since= returns unchanged:true without full state when current', async () => {
+  const { env, syncSecret, seedState } = makeRichMockEnv();
+  await seedState({ events: [], tasks: [], subjects: [], notes: [] }, 1700000005000);
+  const auth = { authorization: `Bearer ${syncSecret}` };
+
+  const hitRes = await worker.fetch(new Request('https://worker.example/api/state?since=1700000005000', { headers: auth }), env);
+  assert.equal(hitRes.status, 200);
+  const hitJson = await hitRes.json();
+  assert.equal(hitJson.unchanged, true);
+  assert.equal(hitJson.updatedAt, 1700000005000);
+  assert.equal(hitJson.events, undefined);
+
+  const staleRes = await worker.fetch(new Request('https://worker.example/api/state?since=1700000001000', { headers: auth }), env);
+  assert.equal(staleRes.status, 200);
+  const staleJson = await staleRes.json();
+  assert.equal(staleJson.unchanged, undefined);
+  assert.equal(staleJson.updatedAt, 1700000005000);
+  assert.deepEqual(staleJson.events, []);
+});
+
+test('Encrypted chunked Quick Drop stores zero plaintext in D1 and round-trips multi-chunk binary files', async () => {
+  const { env, syncSecret, seedState, encryptedDrops, encryptedDropChunks } = makeRichMockEnv();
+  await seedState({ events: [], tasks: [], subjects: [], notes: [] }, 1000);
+  const auth = { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' };
+
+  // 1. Secret text drop
+  const textDropRes = await worker.fetch(new Request('https://worker.example/api/drop', {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({ sender: 'mobile', text: 'SUPER_SECRET_CLIPBOARD_NOTE' }),
+  }), env);
+  assert.equal(textDropRes.status, 200);
+  const textJson = await textDropRes.json();
+  assert.equal(textJson.ok, true);
+  assert.equal(textJson.item.text, 'SUPER_SECRET_CLIPBOARD_NOTE');
+  const storedRow = encryptedDrops.get(textJson.item.id);
+  assert.equal(storedRow.meta_cipher.includes('SUPER_SECRET_CLIPBOARD_NOTE'), false);
+
+  // 2. Multi-chunk binary drop (> 512 KB -> 2 encrypted chunks)
+  const bigBytes = new Uint8Array(600 * 1024);
+  for (let i = 0; i < bigBytes.length; i += 1) bigBytes[i] = (i * 37) & 0xff;
+  const b64 = Buffer.from(bigBytes).toString('base64');
+
+  const fileDropRes = await worker.fetch(new Request('https://worker.example/api/drop', {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({
+      sender: 'pc',
+      fileName: 'aoi_hd.bin',
+      mimeType: 'application/octet-stream',
+      dataBase64: b64,
+    }),
+  }), env);
+  assert.equal(fileDropRes.status, 200);
+  const fileJson = await fileDropRes.json();
+  assert.equal(fileJson.item.hasFile, true);
+  assert.equal(encryptedDrops.get(fileJson.item.id).chunk_count, 2);
+  assert.equal(encryptedDropChunks.size, 2);
+
+  // 3. Download & verify exact byte equality
+  const dlRes = await worker.fetch(new Request(`https://worker.example/api/drop/${fileJson.item.id}/file`, {
+    headers: { authorization: `Bearer ${syncSecret}` },
+  }), env);
+  assert.equal(dlRes.status, 200);
+  const dlBytes = new Uint8Array(await dlRes.arrayBuffer());
+  assert.equal(dlBytes.byteLength, bigBytes.byteLength);
+  assert.equal(Buffer.compare(Buffer.from(dlBytes), Buffer.from(bigBytes)), 0);
+
+  // 4. Delete drop cleans chunks too
+  const delRes = await worker.fetch(new Request('https://worker.example/api/drop/delete', {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({ id: fileJson.item.id }),
+  }), env);
+  assert.equal(delRes.status, 200);
+  assert.equal(encryptedDropChunks.size, 0);
+});
+
+test('Remote Spotify state sync and command queue execute and drain atomically', async () => {
+  const { env, syncSecret, seedState } = makeRichMockEnv();
+  await seedState({ events: [], tasks: [], subjects: [], notes: [] }, 1000);
+  const auth = { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' };
+
+  await worker.fetch(new Request('https://worker.example/api/remote-media/state', {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({ found: true, isPlaying: true, track: 'Haru', artist: 'Yorushika', volumePct: 60, muted: false }),
+  }), env);
+
+  const cmdRes = await worker.fetch(new Request('https://worker.example/api/remote-media/command', {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({ action: 'vol_up' }),
+  }), env);
+  assert.equal(cmdRes.status, 200);
+  const cmdJson = await cmdRes.json();
+  assert.equal(cmdJson.pcMedia.volumePct, 70);
+
+  const drainRes = await worker.fetch(new Request('https://worker.example/api/remote-media/state', {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({ found: true, isPlaying: true, track: 'Haru', artist: 'Yorushika', volumePct: 70, muted: false }),
+  }), env);
+  const drainJson = await drainRes.json();
+  assert.equal(drainJson.commands.length, 1);
+  assert.equal(drainJson.commands[0].action, 'vol_up');
+
+  const drainAgain = await worker.fetch(new Request('https://worker.example/api/remote-media/state', {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({ found: true, isPlaying: true, track: 'Haru', artist: 'Yorushika', volumePct: 70, muted: false }),
+  }), env);
+  assert.equal((await drainAgain.json()).commands.length, 0);
+});
+
+test('Portfolio deep-link ?m=<id> injects dynamic OG tags, reactions toggle per visitor, and guestbook enforces anti-spam + moderation', async () => {
+  testUtils.resetAuthRateLimitForTests();
+  const { env, syncSecret, publicMemories } = makeRichMockEnv();
+  publicMemories.set('mem-aoi-1', {
+    id: 'mem-aoi-1',
+    game: 'Liên Quân Mobile',
+    title: 'Aoi Pentakill',
+    badge: 'MVP',
+    caption: 'Ranked match',
+    link_url: '',
+    image_data: 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=',
+    created_at: 1700000000000,
+    updated_at: 1700000001000,
+  });
+
+  // 1. Deep-link HTML serves exact memory OpenGraph image & title + self-hosted font CSP
+  const pageRes = await worker.fetch(new Request('https://gkietsosad.pages.dev/?m=mem-aoi-1'), env);
+  assert.equal(pageRes.status, 200);
+  assert.doesNotMatch(pageRes.headers.get('content-security-policy'), /fonts\.googleapis\.com/);
+  const html = await pageRes.text();
+  assert.match(html, /Aoi Pentakill/);
+  assert.match(html, /\/api\/public\/memories\/mem-aoi-1\/image\?v=1700000001000/);
+
+  // 2. Minified assets are served transparently when version query is present
+  const minJsRes = await worker.fetch(new Request('https://gkietsosad.pages.dev/assets/portfolio.js?v=3.7.0'), env);
+  assert.equal(minJsRes.status, 200);
+  assert.match(minJsRes.headers.get('cache-control') || '', /immutable/);
+  assert.equal((await minJsRes.text()).length < fs.statSync('cloud/worker/public/assets/portfolio.js').size, true);
+
+  // 3. Anonymous reaction toggle on/off
+  const r1 = await worker.fetch(new Request('https://gkietsosad.pages.dev/api/public/memories/react', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'cf-connecting-ip': '1.2.3.4' },
+    body: JSON.stringify({ id: 'mem-aoi-1', emoji: '🔥' }),
+  }), env);
+  assert.equal(r1.status, 200);
+  const r1Json = await r1.json();
+  assert.equal(r1Json.active, true);
+  assert.equal(r1Json.reactions['🔥'], 1);
+
+  const r2 = await worker.fetch(new Request('https://gkietsosad.pages.dev/api/public/memories/react', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'cf-connecting-ip': '1.2.3.4' },
+    body: JSON.stringify({ id: 'mem-aoi-1', emoji: '🔥' }),
+  }), env);
+  const r2Json = await r2.json();
+  assert.equal(r2Json.active, false);
+  assert.equal(r2Json.reactions['🔥'], undefined);
+
+  // 4. Guestbook rejects links and posts clean message, then enforces 45s cooldown + Owner moderation
+  const spamRes = await worker.fetch(new Request('https://gkietsosad.pages.dev/api/public/guestbook', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'cf-connecting-ip': '9.9.9.9' },
+    body: JSON.stringify({ nickname: 'bot', message: 'visit https://spam.example.com' }),
+  }), env);
+  assert.equal(spamRes.status, 400);
+
+  const gbOk = await worker.fetch(new Request('https://gkietsosad.pages.dev/api/public/guestbook', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'cf-connecting-ip': '9.9.9.9' },
+    body: JSON.stringify({ nickname: 'minh', message: 'web xịn quá bạn ơi' }),
+  }), env);
+  assert.equal(gbOk.status, 200);
+  const gbJson = await gbOk.json();
+  assert.equal(gbJson.items.length, 1);
+
+  const gbCooldown = await worker.fetch(new Request('https://gkietsosad.pages.dev/api/public/guestbook', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'cf-connecting-ip': '9.9.9.9' },
+    body: JSON.stringify({ nickname: 'minh', message: 'spam nhanh' }),
+  }), env);
+  assert.equal(gbCooldown.status, 429);
+
+  const pinRes = await worker.fetch(new Request('https://gkietsosad.pages.dev/api/public/guestbook/moderate', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${syncSecret}` },
+    body: JSON.stringify({ id: gbJson.entry.id, action: 'pin' }),
+  }), env);
+  assert.equal(pinRes.status, 200);
+  assert.equal((await pinRes.json()).items[0].pinned, true);
+});

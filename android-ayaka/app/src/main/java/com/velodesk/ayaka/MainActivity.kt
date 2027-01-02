@@ -33,6 +33,8 @@ import java.io.FileInputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
@@ -49,6 +51,8 @@ class MainActivity : AppCompatActivity() {
     private var cameraOutputUri: Uri? = null
     private var pendingSharePayload: String? = null
     private val sharedFilesMap = mutableMapOf<String, Pair<File, String>>()
+    private val swrExecutor = Executors.newSingleThreadExecutor()
+    private val swrLastRefresh = ConcurrentHashMap<String, Long>()
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -99,7 +103,7 @@ class MainActivity : AppCompatActivity() {
                 mediaPlaybackRequiresUserGesture = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 cacheMode = WebSettings.LOAD_DEFAULT
-                userAgentString = "$userAgentString AyakaDeskNative/3.6.0"
+                userAgentString = "$userAgentString AyakaDeskNative/3.6.2"
             }
             addJavascriptInterface(
                 AyakaJsBridge(
@@ -360,7 +364,79 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun swrRelKey(path: String): String = when {
+        path == "/app" || path == "/app/" -> "app/index.html"
+        else -> path.trimStart('/')
+    }
+
+    private fun refreshSwrInBackground(fullUrl: String, relKey: String) {
+        val now = System.currentTimeMillis()
+        val prev = swrLastRefresh[relKey] ?: 0L
+        if (now - prev < 20_000L) return
+        swrLastRefresh[relKey] = now
+        swrExecutor.execute {
+            try {
+                val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 4000
+                    readTimeout = 4000
+                    requestMethod = "GET"
+                    setRequestProperty("Cache-Control", "no-cache")
+                }
+                if (conn.responseCode in 200..299) {
+                    val bytes = conn.inputStream.use { it.readBytes() }
+                    if (bytes.isNotEmpty()) {
+                        val cacheDir = File(filesDir, "web_swr_cache")
+                        val target = File(cacheDir, relKey)
+                        target.parentFile?.mkdirs()
+                        val tmp = File(target.parentFile, "${target.name}.tmp")
+                        tmp.writeBytes(bytes)
+                        tmp.renameTo(target)
+                    }
+                }
+                conn.disconnect()
+            } catch (_: Exception) {
+                // Keep existing cached/bundled file on flaky mobile networks.
+            }
+        }
+    }
+
     private fun fetchAppWithOfflineFallback(fullUrl: String, path: String): WebResourceResponse? {
+        val relKey = swrRelKey(path)
+        val cachedFile = File(File(filesDir, "web_swr_cache"), relKey)
+        val mime = guessMime(relKey)
+        val encoding = if (mime.startsWith("text/") || mime.contains("javascript")) "utf-8" else null
+
+        if (fullUrl.contains("_swr_reload=1")) {
+            try {
+                val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 4000
+                    readTimeout = 4000
+                    requestMethod = "GET"
+                }
+                if (conn.responseCode in 200..299) {
+                    val bytes = conn.inputStream.use { it.readBytes() }
+                    if (bytes.isNotEmpty()) {
+                        cachedFile.parentFile?.mkdirs()
+                        cachedFile.writeBytes(bytes)
+                    }
+                    conn.disconnect()
+                    return WebResourceResponse(mime, encoding, ByteArrayInputStream(bytes))
+                }
+                conn.disconnect()
+            } catch (_: Exception) {}
+        }
+
+        // Stale-While-Revalidate: serve cached or bundled APK shell in 0 ms, refresh silently in background.
+        refreshSwrInBackground(fullUrl, relKey)
+        if (cachedFile.exists() && cachedFile.length() > 0L) {
+            return try {
+                WebResourceResponse(mime, encoding, FileInputStream(cachedFile))
+            } catch (_: Exception) {
+                serveBundledAsset(path)
+            }
+        }
+        serveBundledAsset(path)?.let { return it }
+
         try {
             val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 3500
@@ -369,17 +445,12 @@ class MainActivity : AppCompatActivity() {
             }
             if (conn.responseCode in 200..299) {
                 val bytes = conn.inputStream.use { it.readBytes() }
-                val rawCt = conn.contentType ?: guessMime(path)
-                val mime = rawCt.substringBefore(';').trim().ifBlank { guessMime(path) }
-                val encoding = if (mime.startsWith("text/") || mime.contains("javascript")) "utf-8" else null
                 conn.disconnect()
                 return WebResourceResponse(mime, encoding, ByteArrayInputStream(bytes))
             }
             conn.disconnect()
-        } catch (_: Exception) {
-            // Fall through to bundled APK asset when offline
-        }
-        return serveBundledAsset(path)
+        } catch (_: Exception) {}
+        return null
     }
 
     private fun notFoundResponse(): WebResourceResponse =

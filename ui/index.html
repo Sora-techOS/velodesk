@@ -2164,6 +2164,42 @@ body.music-mode #sora-art-layer {
   </div>
 </div>
 
+<!-- Quick Drop Modal (Encrypted PC <-> Phone) -->
+<div id="quick-drop-modal-overlay" onclick="if(event.target===this)QuickDropModule.closeModal()">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="qd-modal-title" style="max-width:500px">
+    <div class="modal-title">
+      <span id="qd-modal-title">⚡ AirDrop Riêng Tư (PC ↔ Điện thoại)</span>
+      <button class="modal-close" onclick="QuickDropModule.closeModal()" title="Đóng">✕</button>
+    </div>
+    <div class="form-row">
+      <textarea class="form-textarea" id="qd-text-input" rows="2" maxlength="2000" placeholder="Dán link, đoạn chữ hoặc nhấn Ctrl+V để dán ảnh gốc gửi sang điện thoại..."></textarea>
+    </div>
+    <div class="form-row" style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+      <div style="display:flex;gap:6px;align-items:center">
+        <input type="file" id="qd-file-input" style="display:none" onchange="QuickDropModule.selectFile(this.files[0]);this.value=''">
+        <button type="button" class="cal-action-btn" onclick="document.getElementById('qd-file-input').click()">📎 Chọn ảnh / file</button>
+        <span id="qd-picked-file" style="font-size:0.7rem;color:var(--accent3)" hidden></span>
+      </div>
+      <button type="button" class="btn-save" id="qd-send-btn" onclick="QuickDropModule.sendFromModal()">⚡ Gửi sang điện thoại</button>
+    </div>
+    <div class="form-row" style="display:flex;flex-direction:column;gap:5px;font-size:0.71rem;color:var(--text-soft)">
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="checkbox" id="qd-autocopy-toggle" onchange="QuickDropModule.setAutoCopy(this.checked)">
+        Tự chép chữ/link mới từ điện thoại vào Clipboard Windows
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="checkbox" id="qd-autosave-toggle" onchange="QuickDropModule.setAutoSave(this.checked)">
+        Tự lưu ảnh/file mới vào Downloads\VeloDesk
+      </label>
+    </div>
+    <div class="form-row" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+      <span style="font-size:0.72rem;font-weight:700;color:var(--text-soft)">Hộp nhận gần đây (mã hóa AES-GCM)</span>
+      <button type="button" class="cal-action-btn" style="font-size:0.66rem;color:var(--accent-danger)" onclick="QuickDropModule.clearAll()">Dọn sạch</button>
+    </div>
+    <div id="qd-items-list" style="display:flex;flex-direction:column;gap:7px;max-height:240px;overflow-y:auto"></div>
+  </div>
+</div>
+
 <!-- Telegram Bot Settings -->
 <div id="telegram-modal-overlay" onclick="if(event.target===this)TelegramModule.closeSettings()">
   <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="telegram-modal-title">
@@ -2467,11 +2503,11 @@ body.music-mode #sora-art-layer {
       <span class="arrow">‹</span>
     </button>
 
-    <div class="brand-pill" onclick="AppUpdater.onBrandClick()" title="VeloDesk v3.5.0 · Nhấn để kiểm tra cập nhật">
+    <div class="brand-pill" onclick="AppUpdater.onBrandClick()" title="VeloDesk v3.6.0 · Nhấn để kiểm tra cập nhật">
       <span class="brand-mark"><img src="./images/sora-tanabata.jpg" alt="Sora"></span>
       <span class="brand-copy">
         <span class="brand-name">VeloDesk</span>
-        <span class="brand-sub">v3.5</span>
+        <span class="brand-sub">v3.6</span>
       </span>
       <span id="brand-update-dot" hidden aria-hidden="true"></span>
     </div>
@@ -2489,6 +2525,10 @@ body.music-mode #sora-art-layer {
     </div>
 
     <div class="topbar-right">
+      <button class="top-pill-btn" id="quick-drop-top-btn" onclick="QuickDropModule.openModal()" title="AirDrop PC ↔ Điện thoại (Mã hóa AES-GCM)">
+        <span>⚡</span><span class="pill-lbl">AirDrop</span>
+        <span id="quick-drop-badge" style="background:#f59e0b;color:#090a0c;font-size:0.6rem;font-weight:800;padding:1px 5px;border-radius:99px" hidden>0</span>
+      </button>
       <button class="top-pill-btn" onclick="TelegramModule.openSettings()" title="Cài đặt bot Telegram Sora Honda">
         <img class="sora-mini-av" src="./images/sora-tanabata.jpg" alt="">
         <span class="status-dot"></span>
@@ -2790,6 +2830,7 @@ body.music-mode #sora-art-layer {
 <script src="./js/natural-language.js"></script>
 <script src="./js/sora-persona.js"></script>
 <script src="./js/telegram.js"></script>
+<script src="./js/quick-drop.js"></script>
 <script src="./js/storage.js"></script>
 <script src="./js/subjects.js"></script>
 <script src="./js/exercises.js"></script>

@@ -639,7 +639,7 @@ test('image and asset requests are served by the Worker static assets binding', 
   });
 
   assert.equal(scriptResponse.status, 200);
-  assert.equal(scriptResponse.headers.get('content-type'), 'application/javascript');
+  assert.equal(scriptResponse.headers.get('content-type'), 'application/javascript; charset=utf-8');
 });
 
 test('evening report includes completed tasks and finished events with Sora voice', () => {

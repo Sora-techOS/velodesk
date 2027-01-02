@@ -144,6 +144,14 @@
       cropSelectAllBtn: 'Full',
       cropApplyBtn: 'Apply crop',
       cropSaveDirectBtn: 'Save crop',
+      copyMemLinkBtn: 'Copy link',
+      memLinkCopied: 'Memory link copied!',
+      guestbookHeading: 'GUESTBOOK',
+      guestbookSendBtn: 'Send',
+      guestbookEmpty: 'Be the first to leave a short note!',
+      guestbookSent: 'Note posted!',
+      guestbookNickPh: 'Nickname',
+      guestbookMsgPh: 'Leave a short 1-line note...',
       footerTag: 'Built with Rust, Tauri v2 & Cloudflare Workers. Hosting VeloDesk, Ayaka PWA, and Sora 24/7.',
       footerCol1: 'Site',
       footerCol2: 'Apps',
@@ -244,6 +252,14 @@
       cropSelectAllBtn: 'Full ảnh',
       cropApplyBtn: 'Áp dụng cắt',
       cropSaveDirectBtn: 'Lưu ảnh đã cắt',
+      copyMemLinkBtn: 'Copy link',
+      memLinkCopied: 'Đã sao chép link kỷ niệm!',
+      guestbookHeading: 'SỔ LƯU BÚT',
+      guestbookSendBtn: 'Gửi',
+      guestbookEmpty: 'Chưa có lời nhắn nào — để lại dòng đầu tiên nha!',
+      guestbookSent: 'Đã gửi lời nhắn!',
+      guestbookNickPh: 'Tên của bạn',
+      guestbookMsgPh: 'Để lại 1 dòng lời nhắn ngắn...',
       footerTag: 'Xây bằng Rust, Tauri v2 & Cloudflare Workers. Vận hành VeloDesk, Ayaka PWA và Sora 24/7.',
       footerCol1: 'Trang',
       footerCol2: 'Ứng dụng',
@@ -294,6 +310,9 @@
     osu: null,
     release: null,
     nowPlaying: null,
+    guestbook: [],
+    deepMemory: null,
+    myReactions: {},
     pendingImageDataUrl: '',
     originalImageSource: '',
     isImageCropped: false,
@@ -352,10 +371,15 @@
       if (key === 'ownerBtn') el.textContent = State.isOwner ? t('ownerActive') : t('ownerBtn');
       else el.textContent = t(key);
     });
+    const gbNick = $('gb-nickname');
+    const gbMsg = $('gb-message');
+    if (gbNick) gbNick.placeholder = t('guestbookNickPh');
+    if (gbMsg) gbMsg.placeholder = t('guestbookMsgPh');
     renderProfile();
     renderRelease();
     renderGameTabs();
     renderMemories();
+    renderGuestbook();
   }
 
   function applyOwnerUi() {
@@ -371,6 +395,7 @@
     if (unlocked) unlocked.hidden = !State.isOwner;
     renderProfile();
     renderMemories();
+    renderGuestbook();
   }
 
   function renderNowPlaying() {
@@ -1258,10 +1283,192 @@
         cap.textContent = item.caption;
         body.appendChild(cap);
       }
+      const rxRow = document.createElement('div');
+      rxRow.className = 'memory-reactions';
+      const counts = item.reactions && typeof item.reactions === 'object' ? item.reactions : {};
+      let shownAny = false;
+      for (const emoji of VALID_REACTIONS) {
+        const cnt = Number(counts[emoji]) || 0;
+        if (cnt > 0 || isMyReactionActive(item.id, emoji)) {
+          shownAny = true;
+          const pill = document.createElement('span');
+          pill.className = `react-pill${isMyReactionActive(item.id, emoji) ? ' is-active' : ''}`;
+          pill.setAttribute('role', 'button');
+          pill.tabIndex = 0;
+          pill.textContent = cnt > 0 ? `${emoji} ${cnt}` : emoji;
+          pill.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleReaction(item, emoji);
+          });
+          rxRow.appendChild(pill);
+        }
+      }
+      if (!shownAny) {
+        const quick = document.createElement('span');
+        quick.className = 'react-pill';
+        quick.setAttribute('role', 'button');
+        quick.tabIndex = 0;
+        quick.textContent = '🔥';
+        quick.title = 'React';
+        quick.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleReaction(item, '🔥');
+        });
+        rxRow.appendChild(quick);
+      }
+      body.appendChild(rxRow);
       card.append(cover, body);
       card.addEventListener('click', () => openLightbox(items, idx));
       grid.appendChild(card);
     });
+  }
+
+  const VALID_REACTIONS = ['🔥', '❤️', '👑', '🎯'];
+  const MY_REACTIONS_STORAGE = 'gkiet_my_reactions_v1';
+
+  function loadMyReactions() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(MY_REACTIONS_STORAGE) || '{}');
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveMyReactions() {
+    try {
+      localStorage.setItem(MY_REACTIONS_STORAGE, JSON.stringify(State.myReactions || {}));
+    } catch {}
+  }
+
+  function isMyReactionActive(memId, emoji) {
+    const arr = State.myReactions && State.myReactions[memId];
+    return Array.isArray(arr) && arr.includes(emoji);
+  }
+
+  function setMyReactionActive(memId, emoji, active) {
+    if (!State.myReactions) State.myReactions = {};
+    const cur = Array.isArray(State.myReactions[memId]) ? [...State.myReactions[memId]] : [];
+    const next = active
+      ? [...new Set([...cur, emoji])]
+      : cur.filter((x) => x !== emoji);
+    if (next.length) State.myReactions[memId] = next;
+    else delete State.myReactions[memId];
+    saveMyReactions();
+  }
+
+  async function toggleReaction(item, emoji) {
+    if (!item || !item.id || !VALID_REACTIONS.includes(emoji)) return;
+    try {
+      const res = await apiJson('/api/public/memories/react', {
+        method: 'POST',
+        body: { id: item.id, emoji },
+      });
+      if (res && res.reactions && typeof res.reactions === 'object') {
+        item.reactions = res.reactions;
+        const found = State.memories.find((m) => m.id === item.id);
+        if (found) found.reactions = res.reactions;
+        setMyReactionActive(item.id, emoji, Boolean(res.active));
+        renderMemories();
+        if (State.activeLightboxItem && State.activeLightboxItem.id === item.id) {
+          renderLightboxReactions(item);
+        }
+      }
+    } catch (err) {
+      showToast(err.message || 'Could not react.');
+    }
+  }
+
+  function renderLightboxReactions(item) {
+    const host = $('lb-reactions');
+    if (!host || !item) return;
+    host.textContent = '';
+    const counts = item.reactions && typeof item.reactions === 'object' ? item.reactions : {};
+    for (const emoji of VALID_REACTIONS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const cnt = Number(counts[emoji]) || 0;
+      btn.className = `react-pill${isMyReactionActive(item.id, emoji) ? ' is-active' : ''}`;
+      btn.textContent = cnt > 0 ? `${emoji} ${cnt}` : emoji;
+      btn.addEventListener('click', () => toggleReaction(item, emoji));
+      host.appendChild(btn);
+    }
+  }
+
+  function renderGuestbook() {
+    const list = $('guestbook-list');
+    const countEl = $('guestbook-count');
+    if (!list) return;
+    const items = Array.isArray(State.guestbook) ? State.guestbook : [];
+    if (countEl) {
+      countEl.textContent = State.lang === 'vi' ? `${items.length} lời nhắn` : `${items.length} notes`;
+    }
+    list.textContent = '';
+    if (!items.length) {
+      const empty = document.createElement('div');
+      empty.className = 'gb-empty';
+      empty.textContent = t('guestbookEmpty');
+      list.appendChild(empty);
+      return;
+    }
+    for (const entry of items) {
+      const row = document.createElement('div');
+      row.className = `gb-row${entry.pinned ? ' is-pinned' : ''}`;
+      const main = document.createElement('div');
+      main.className = 'gb-row-main';
+      if (entry.pinned) {
+        const pin = document.createElement('span');
+        pin.className = 'gb-pin';
+        pin.textContent = '★';
+        main.appendChild(pin);
+      }
+      const nick = document.createElement('span');
+      nick.className = 'gb-nick';
+      nick.textContent = entry.nickname || 'anon';
+      const msg = document.createElement('span');
+      msg.className = 'gb-msg';
+      msg.textContent = entry.message || '';
+      main.append(nick, msg);
+
+      const side = document.createElement('div');
+      side.className = 'gb-row-side';
+      const tm = document.createElement('span');
+      tm.className = 'gb-time r2-mono';
+      tm.textContent = fmtDateShort(entry.createdAt);
+      side.appendChild(tm);
+      if (State.isOwner) {
+        const pinBtn = document.createElement('button');
+        pinBtn.type = 'button';
+        pinBtn.className = 'r2-btn r2-btn-sm r2-btn-ghost';
+        pinBtn.textContent = entry.pinned ? t('unpinBtn') : t('pinBtn');
+        pinBtn.addEventListener('click', () => moderateGuestbook(entry.id, entry.pinned ? 'unpin' : 'pin'));
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn-danger';
+        delBtn.textContent = '✕';
+        delBtn.setAttribute('aria-label', 'Delete note');
+        delBtn.addEventListener('click', () => moderateGuestbook(entry.id, 'delete'));
+        side.append(pinBtn, delBtn);
+      }
+      row.append(main, side);
+      list.appendChild(row);
+    }
+  }
+
+  async function moderateGuestbook(id, action) {
+    try {
+      const res = await apiJson('/api/public/guestbook/moderate', {
+        method: 'POST',
+        body: { id, action },
+      });
+      if (Array.isArray(res.items)) State.guestbook = res.items;
+      renderGuestbook();
+      showToast(action === 'delete'
+        ? (State.lang === 'vi' ? 'Đã xóa lời nhắn.' : 'Note deleted.')
+        : (State.lang === 'vi' ? 'Đã cập nhật ghim.' : 'Pin updated.'));
+    } catch (err) {
+      showToast(err.message || 'Moderation failed.');
+    }
   }
 
   function openModal(id) {
@@ -1278,6 +1485,11 @@
     if (id === 'lightbox-modal') {
       const wrap = $('lb-media-wrap');
       if (wrap) wrap.classList.remove('is-zoomed');
+      try {
+        if (window.location.search.includes('m=')) {
+          history.replaceState(null, '', window.location.pathname + window.location.hash);
+        }
+      } catch {}
     }
   }
 
@@ -1327,6 +1539,12 @@
     if (cropBtn) cropBtn.hidden = !State.isOwner;
     $('lb-edit-btn').hidden = !State.isOwner;
     $('lb-delete-btn').hidden = !State.isOwner;
+    renderLightboxReactions(item);
+    try {
+      if (item.id) {
+        history.replaceState(null, '', `/?m=${encodeURIComponent(item.id)}`);
+      }
+    } catch {}
   }
 
   function openLightbox(items, idx) {
@@ -1961,6 +2179,8 @@
       if (boot.osu) State.osu = boot.osu;
       if (boot.release) State.release = boot.release;
       if (boot.nowPlaying) State.nowPlaying = boot.nowPlaying;
+      if (Array.isArray(boot.guestbook)) State.guestbook = boot.guestbook;
+      if (boot.deepMemory) State.deepMemory = boot.deepMemory;
       return true;
     } catch {
       return false;
@@ -1995,11 +2215,13 @@
       if (data.gameCounts && typeof data.gameCounts === 'object') State.gameCounts = data.gameCounts;
       if (!append && !isFiltered && data.release) State.release = data.release;
       if (!append && !isFiltered) State.nowPlaying = data.nowPlaying || null;
+      if (!append && !isFiltered && Array.isArray(data.guestbook)) State.guestbook = data.guestbook;
       renderProfile();
       renderNowPlaying();
       renderRelease();
       renderGameTabs();
       renderMemories();
+      renderGuestbook();
     } catch (_e) {}
   }
 
@@ -2655,7 +2877,48 @@
       }
     });
 
-    // Lightbox actions: Prev / Next / Swipe / 1:1 Zoom / Pin / Edit / Delete
+    // Lightbox actions: Share / Prev / Next / Swipe / 1:1 Zoom / Pin / Edit / Delete
+    $('lb-share-btn')?.addEventListener('click', async () => {
+      const item = State.activeLightboxItem;
+      if (!item || !item.id) return;
+      const shareUrl = `${window.location.origin}/?m=${encodeURIComponent(item.id)}`;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        showToast(t('memLinkCopied'));
+      } catch {
+        showToast(shareUrl);
+      }
+    });
+
+    $('guestbook-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = $('guestbook-error');
+      const btn = $('gb-submit-btn');
+      if (errEl) errEl.hidden = true;
+      const nickname = ($('gb-nickname')?.value || '').trim();
+      const message = ($('gb-message')?.value || '').trim();
+      const website = ($('gb-website')?.value || '').trim();
+      if (!nickname || !message) return;
+      if (btn) btn.disabled = true;
+      try {
+        const res = await apiJson('/api/public/guestbook', {
+          method: 'POST',
+          body: { nickname, message, website },
+        });
+        if (Array.isArray(res.items)) State.guestbook = res.items;
+        if ($('gb-message')) $('gb-message').value = '';
+        renderGuestbook();
+        showToast(t('guestbookSent'));
+      } catch (err) {
+        if (errEl) {
+          errEl.textContent = err.message || 'Could not post note.';
+          errEl.hidden = false;
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
     $('lb-prev-btn').addEventListener('click', () => stepLightbox(-1));
     $('lb-next-btn').addEventListener('click', () => stepLightbox(1));
     $('lb-zoom-btn').addEventListener('click', () => {
@@ -2811,6 +3074,7 @@
 
   function boot() {
     const hydrated = hydrateFromBootData();
+    State.myReactions = loadMyReactions();
     try {
       const savedLang = localStorage.getItem(LANG_STORAGE);
       if (savedLang === 'vi' || savedLang === 'en') State.lang = savedLang;
@@ -2823,11 +3087,26 @@
     renderNowPlaying();
     renderRelease();
     renderVeloDeskPreview('calendar');
+    renderGuestbook();
     if (State.osu) renderOsu();
     bindEvents();
     bindTileSpotlights();
     startBackdropShapes();
     setupScrollEffects();
+
+    // Auto-open Lightbox if URL carries ?m=<id> deep-link
+    try {
+      const mParam = new URLSearchParams(window.location.search).get('m');
+      if (mParam) {
+        const list = State.memories || [];
+        const idx = list.findIndex((x) => x.id === mParam);
+        if (idx >= 0) {
+          openLightbox(list, idx);
+        } else if (State.deepMemory && State.deepMemory.id === mParam) {
+          openLightbox([State.deepMemory], 0);
+        }
+      }
+    } catch {}
 
     // If edge-hydrated, still refresh osu! if missing; otherwise load live API
     if (!hydrated) {

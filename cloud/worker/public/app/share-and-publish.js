@@ -573,8 +573,30 @@
     const textCombined = [payload.title, payload.text, payload.url].filter(Boolean).join(' · ').trim();
     if (!payload.files.length) {
       if (textCombined) {
-        host?.prefillChatInput(textCombined);
-        host?.showBubble('Tớ nhận được đoạn chữ cậu vừa chia sẻ rồi nè — bấm gửi để lưu ghi chú nha!', { mood: 'happy' });
+        pendingIncoming = { ...payload, textCombined, thumbUrls: [], verdict: { kind: 'text', badgeText: 'Văn bản / Liên kết chia sẻ' } };
+        const thumbsWrap = $('share-thumbs');
+        if (thumbsWrap) thumbsWrap.textContent = '';
+        const badgeEl = $('share-detect-badge');
+        if (badgeEl) { badgeEl.textContent = 'Văn bản / Liên kết'; badgeEl.dataset.kind = 'study'; }
+        const countEl = $('share-meta-label');
+        if (countEl) countEl.textContent = textCombined;
+        const primaryBtn = $('btn-share-primary');
+        if (primaryBtn) { primaryBtn.textContent = '⚡ Gửi sang Clipboard máy tính'; primaryBtn.dataset.action = 'drop-pc'; }
+        const secondaryRow = $('share-secondary-row');
+        if (secondaryRow) {
+          secondaryRow.textContent = '';
+          const noteBtn = document.createElement('button');
+          noteBtn.type = 'button';
+          noteBtn.className = 'pill-btn btn-xs';
+          noteBtn.textContent = '📝 Lưu ghi chú Ayaka';
+          noteBtn.addEventListener('click', () => {
+            host?.closeSheet('share-action-sheet');
+            host?.prefillChatInput(textCombined);
+            host?.showBubble('Tớ điền sẵn rồi nè — bấm gửi để lưu ghi chú nha!', { mood: 'happy' });
+          });
+          secondaryRow.appendChild(noteBtn);
+        }
+        host?.openSheet('share-action-sheet');
       }
       return;
     }
@@ -655,14 +677,36 @@
       altOcr.addEventListener('click', () => runShareAction('ocr'));
       secondaryRow.append(altPub, altOcr);
     }
+    const dropPcBtn = document.createElement('button');
+    dropPcBtn.type = 'button';
+    dropPcBtn.className = 'pill-btn btn-xs';
+    dropPcBtn.textContent = '⚡ Gửi gốc sang PC';
+    dropPcBtn.addEventListener('click', () => runShareAction('drop-pc'));
+    secondaryRow.appendChild(dropPcBtn);
 
     host?.openSheet('share-action-sheet');
   }
 
   async function runShareAction(action) {
-    if (!pendingIncoming || !pendingIncoming.files.length) return;
+    if (!pendingIncoming) return;
     const data = pendingIncoming;
     host?.closeSheet('share-action-sheet');
+
+    if (action === 'drop-pc') {
+      try {
+        if (window.AyakaQuickDrop && typeof window.AyakaQuickDrop.sendToPc === 'function') {
+          await window.AyakaQuickDrop.sendToPc({
+            text: data.textCombined || '',
+            url: data.url || '',
+            file: data.files && data.files[0] ? data.files[0] : null,
+          });
+        }
+      } catch (err) {
+        host?.showToast(err.message || 'Gửi sang PC thất bại.');
+      }
+      return;
+    }
+    if (!data.files || !data.files.length) return;
 
     if (action === 'batch-upscale') {
       host?.openUpscaleWithFiles(data.files, { autoBatch: true });
@@ -856,7 +900,10 @@
       });
 
       const relImg = res?.item?.imageUrl || '';
-      lastPublishedImageUrl = relImg ? `${PORTFOLIO_ORIGIN}${relImg}` : `${PORTFOLIO_ORIGIN}/#games`;
+      const memId = res?.item?.id || '';
+      lastPublishedImageUrl = memId
+        ? `${PORTFOLIO_ORIGIN}/?m=${encodeURIComponent(memId)}`
+        : (relImg ? `${PORTFOLIO_ORIGIN}${relImg}` : `${PORTFOLIO_ORIGIN}/#games`);
       $('pf-post-result').hidden = false;
       btn.textContent = 'Đã đăng ✓';
       host?.showToast(`Đã đăng "${title}" vào mục ${game} ✨`);

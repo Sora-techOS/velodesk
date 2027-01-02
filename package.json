@@ -1,6 +1,6 @@
 {
   "name": "velodesk",
-  "version": "3.5.0",
+  "version": "3.6.0",
   "description": "VeloDesk — Ambient Study Planner & UIT Schedule Manager (Tauri v2)",
   "private": true,
   "scripts": {
@@ -8,7 +8,8 @@
     "dev": "tauri dev",
     "build": "tauri build",
     "cloud:dev": "wrangler dev --config cloud/worker/wrangler.toml",
-    "cloud:deploy": "wrangler deploy --config cloud/worker/wrangler.toml",
+    "cloud:minify": "node scripts/minify-web.mjs",
+    "cloud:deploy": "npm run cloud:minify && wrangler deploy --config cloud/worker/wrangler.toml",
     "pages:deploy": "cd cloud/pages-gateway && npx --no-install wrangler pages deploy dist --project-name gkietsosad --branch main --commit-dirty=true",
     "cloud:test": "node --test cloud/worker/*.test.mjs"
   },

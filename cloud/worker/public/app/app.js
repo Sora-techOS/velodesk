@@ -4,10 +4,12 @@
   const SYNC_KEY_STORAGE = 'vd_pwa_sync_key';
   const BASE_URL_STORAGE = 'vd_pwa_base_url';
   const CACHE_STATE_STORAGE = 'vd_pwa_cached_state';
+  const DIRTY_SYNC_STORAGE = 'vd_pwa_dirty_sync';
+  const SEEN_DROP_STORAGE = 'vd_pwa_seen_drop_ids';
   const SCENE_STORAGE = 'vd_ayaka_scene_id';
   const AUTO_ROTATE_STORAGE = 'vd_ayaka_auto_rotate';
   const HF_TOKEN_STORAGE = 'vd_pwa_hf_token';
-  const PWA_VERSION = 'v3.6.0';
+  const PWA_VERSION = 'v3.6.2';
   const UPSCALE_PRIMARY_SPACE = 'https://phips-upscaler.hf.space';
   const UPSCALE_FALLBACK_SPACE = 'https://nick088-real-esrgan-pytorch.hf.space';
   const REFRESH_MS = 15000;
@@ -27,7 +29,7 @@
     {
       id: 'selfie',
       shortLabel: 'Selfie',
-      img: '/images/ayaka-selfie.jpg',
+      img: '/images/ayaka-selfie.webp',
       hotspots: [
         { id: 'hs-selfie-window', left: 3, top: 32, width: 22, height: 28, tipPos: 'tip-left', label: 'Lịch & Radar thi', action: 'calendar' },
         { id: 'hs-selfie-face', left: 27, top: 20, width: 44, height: 32, tipPos: 'tip-below', label: 'Xoa đầu Ayaka', action: 'pat' },
@@ -39,7 +41,7 @@
     {
       id: 'classroom',
       shortLabel: 'Cửa sổ',
-      img: '/images/ayaka-classroom.jpg',
+      img: '/images/ayaka-classroom.webp',
       hotspots: [
         { id: 'hs-cls-sky', left: 2, top: 40, width: 24, height: 28, tipPos: 'tip-left', label: 'Gợi ý giờ trống', action: 'freeSlots' },
         { id: 'hs-cls-hair', left: 16, top: 14, width: 58, height: 20, tipPos: 'tip-below', label: 'Xoa đầu Ayaka', action: 'pat' },
@@ -50,7 +52,7 @@
     {
       id: 'cat',
       shortLabel: 'Mèo trắng',
-      img: '/images/ayaka-cat.jpg',
+      img: '/images/ayaka-cat.webp',
       hotspots: [
         { id: 'hs-cat-pet', left: 4, top: 34, width: 44, height: 36, tipPos: 'tip-left', label: 'Vuốt mèo · Việc', action: 'cat' },
         { id: 'hs-cat-ayaka', left: 48, top: 16, width: 46, height: 28, tipPos: 'tip-right', label: 'Trò chuyện', action: 'talk' },
@@ -77,7 +79,13 @@
       telegramConfigured: false,
       pushConfigured: false,
       hfTokenConfigured: false,
+      pcMedia: null,
+      quickDrops: [],
+      updatedAt: 0,
     },
+    lastServerUpdatedAt: 0,
+    pendingDropFile: null,
+    katexLoadPromise: null,
     activeTab: 'lobby',
     sceneIndex: 0,
     autoRotate: true,
@@ -161,10 +169,39 @@
     else if (status === 'offline') dot.classList.add('offline');
   }
 
+  function hasMathSyntax(rawText) {
+    return /(\$\$|\\\[|\\\(|[$][^$\n]+[$])/.test(String(rawText || ''));
+  }
+
+  function loadScriptOnce(src) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.async = true;
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error(`Failed to load ${src}`));
+      document.head.appendChild(s);
+    });
+  }
+
+  function ensureKatexLoaded() {
+    if (typeof window.renderMathInElement === 'function') return Promise.resolve();
+    if (App.katexLoadPromise) return App.katexLoadPromise;
+    const katexUrl = document.body?.dataset?.katexJs || '/vendor/katex/katex.min.js';
+    const autoUrl = document.body?.dataset?.katexAutorender || '/vendor/katex/contrib/auto-render.min.js';
+    App.katexLoadPromise = loadScriptOnce(katexUrl)
+      .then(() => loadScriptOnce(autoUrl))
+      .catch(() => { App.katexLoadPromise = null; });
+    return App.katexLoadPromise;
+  }
+
   function renderMathInto(el, rawText) {
     if (!el) return;
-    el.textContent = rawText == null ? '' : String(rawText);
-    if (typeof window.renderMathInElement === 'function') {
+    const str = rawText == null ? '' : String(rawText);
+    el.textContent = str;
+    if (!hasMathSyntax(str)) return;
+    const apply = () => {
+      if (typeof window.renderMathInElement !== 'function') return;
       try {
         window.renderMathInElement(el, {
           delimiters: KATEX_DELIMITERS,
@@ -173,6 +210,11 @@
           trust: false,
         });
       } catch (_e) {}
+    };
+    if (typeof window.renderMathInElement === 'function') {
+      apply();
+    } else {
+      ensureKatexLoaded().then(apply);
     }
   }
 
@@ -240,6 +282,12 @@
     if (typeof snap.telegramConfigured === 'boolean') App.state.telegramConfigured = snap.telegramConfigured;
     if (typeof snap.pushConfigured === 'boolean') App.state.pushConfigured = snap.pushConfigured;
     if (typeof snap.hfTokenConfigured === 'boolean') App.state.hfTokenConfigured = snap.hfTokenConfigured;
+    if ('pcMedia' in snap) App.state.pcMedia = snap.pcMedia || null;
+    if (Array.isArray(snap.quickDrops)) App.state.quickDrops = snap.quickDrops;
+    if (Number(snap.updatedAt) > 0) {
+      App.state.updatedAt = Number(snap.updatedAt);
+      App.lastServerUpdatedAt = Math.max(App.lastServerUpdatedAt || 0, Number(snap.updatedAt));
+    }
     if (persistCache) saveCachedState();
     syncNativeAlarms();
     renderAll();
@@ -266,12 +314,22 @@
 
   async function pullState(silent = true) {
     if (!App.syncKey) return;
-    if (App.dirtySync || App.syncInFlight) return;
+    if (App.dirtySync) {
+      await pushSync();
+      return;
+    }
+    if (App.syncInFlight) return;
     const seqAtStart = App.mutationSeq;
     setSyncDot('syncing');
     try {
-      const data = await apiRequest('/api/state?persona=ayaka');
+      const sinceParam = silent && App.lastServerUpdatedAt > 0 ? `&since=${App.lastServerUpdatedAt}` : '';
+      const data = await apiRequest(`/api/state?persona=ayaka${sinceParam}`);
       if (App.dirtySync || App.syncInFlight || App.mutationSeq !== seqAtStart) return;
+      if (data && data.unchanged === true) {
+        if (Number(data.updatedAt) > 0) App.lastServerUpdatedAt = Number(data.updatedAt);
+        setSyncDot('ok');
+        return;
+      }
       applySnapshot(data);
       setSyncDot('ok');
       if (!silent) showToast('Đã đồng bộ dữ liệu mới nhất ✨');
@@ -284,6 +342,7 @@
   function schedulePushSync() {
     App.mutationSeq += 1;
     App.dirtySync = true;
+    try { localStorage.setItem(DIRTY_SYNC_STORAGE, '1'); } catch (_e) {}
     saveCachedState();
     renderAll();
     clearTimeout(App.syncDebounceTimer);
@@ -315,7 +374,9 @@
       });
       if (App.mutationSeq === seqSent) {
         App.dirtySync = false;
+        try { localStorage.removeItem(DIRTY_SYNC_STORAGE); } catch (_e) {}
         if (res && res.snapshot) applySnapshot(res.snapshot);
+        if (Number(res?.updatedAt) > 0) App.lastServerUpdatedAt = Number(res.updatedAt);
         setSyncDot('ok');
       } else {
         clearTimeout(App.syncDebounceTimer);
@@ -357,6 +418,7 @@
   /* ---------- Navigation & Sheets ---------- */
   function switchTab(tab) {
     App.activeTab = tab;
+    if (tab === 'exercises') ensureKatexLoaded();
     document.querySelectorAll('.tab-view').forEach((el) => {
       el.classList.toggle('active', el.id === `tab-${tab}`);
     });
@@ -2287,9 +2349,238 @@
     }
   }
 
+  /* ---------- Remote PC Spotify Control & Quick Drop ---------- */
+  function renderPcSpotifyBar() {
+    const bar = $('pc-spotify-bar');
+    if (!bar) return;
+    const pm = App.state.pcMedia;
+    if (!pm || !pm.found || !pm.track) {
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+    $('pc-sp-track').textContent = pm.track;
+    $('pc-sp-artist').textContent = pm.artist || 'Spotify PC';
+    $('btn-sp-play').textContent = pm.isPlaying ? '⏸' : '▶';
+    $('pc-sp-vol-label').textContent = pm.muted ? 'Mute' : `${Math.round(Number(pm.volumePct ?? 100))}%`;
+    const eq = $('pc-sp-eq');
+    if (eq) eq.classList.toggle('playing', Boolean(pm.isPlaying));
+  }
+
+  async function sendRemoteMedia(action) {
+    const pm = App.state.pcMedia;
+    if (pm) {
+      if (action === 'playpause') pm.isPlaying = !pm.isPlaying;
+      else if (action === 'vol_up') { pm.volumePct = Math.min(100, (Number(pm.volumePct) || 0) + 10); pm.muted = false; }
+      else if (action === 'vol_down') { pm.volumePct = Math.max(0, (Number(pm.volumePct) || 0) - 10); }
+      renderPcSpotifyBar();
+    }
+    try {
+      const res = await apiRequest('/api/remote-media/command', {
+        method: 'POST',
+        body: { action },
+      });
+      if (res && res.pcMedia) {
+        App.state.pcMedia = res.pcMedia;
+        renderPcSpotifyBar();
+      }
+      if (Number(res?.updatedAt) > 0) App.lastServerUpdatedAt = Number(res.updatedAt);
+    } catch (err) {
+      showToast(err.message || 'Chưa gửi được lệnh Spotify tới PC.');
+    }
+  }
+
+  function readSeenDropIds() {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(SEEN_DROP_STORAGE) || '[]'));
+    } catch {
+      return new Set();
+    }
+  }
+
+  function markDropsSeen(ids) {
+    try {
+      const set = readSeenDropIds();
+      for (const id of ids) if (id) set.add(id);
+      localStorage.setItem(SEEN_DROP_STORAGE, JSON.stringify([...set].slice(-60)));
+    } catch {}
+    const dot = $('drop-unread-dot');
+    if (dot) dot.hidden = true;
+  }
+
+  function updateDropUnreadDot() {
+    const dot = $('drop-unread-dot');
+    if (!dot) return;
+    const seen = readSeenDropIds();
+    const hasUnread = (App.state.quickDrops || []).some((d) => d && d.sender === 'pc' && !seen.has(d.id));
+    dot.hidden = !hasUnread;
+  }
+
+  function fmtBytesShort(bytes) {
+    const n = Number(bytes) || 0;
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function fileToBase64Async(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => {
+        const s = String(r.result || '');
+        const idx = s.indexOf(',');
+        resolve(idx >= 0 ? s.slice(idx + 1) : s);
+      };
+      r.onerror = () => reject(new Error('Không đọc được file.'));
+      r.readAsDataURL(file);
+    });
+  }
+
+  async function sendDropToPc({ text = '', url = '', file = null } = {}) {
+    const payload = { sender: 'mobile', text: String(text || '').trim(), url: String(url || '').trim() };
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        throw new Error('File vượt quá 5 MB (giới hạn Quick Drop).');
+      }
+      payload.fileName = file.name || `shared_${Date.now()}.bin`;
+      payload.mimeType = file.type || 'application/octet-stream';
+      payload.dataBase64 = await fileToBase64Async(file);
+    }
+    const res = await apiRequest('/api/drop', { method: 'POST', body: payload });
+    if (Array.isArray(res?.items)) App.state.quickDrops = res.items;
+    if (Number(res?.updatedAt) > 0) App.lastServerUpdatedAt = Number(res.updatedAt);
+    renderDropList();
+    showToast('⚡ Đã gửi sang máy tính rồi nè!');
+    return res;
+  }
+
+  function renderDropList() {
+    const host = $('drop-list');
+    if (!host) return;
+    host.textContent = '';
+    const items = Array.isArray(App.state.quickDrops) ? App.state.quickDrops : [];
+    if (!items.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-box';
+      empty.textContent = 'Chưa có mục nào. Dán link hoặc chọn ảnh gốc bên trên để bắn thẳng qua PC nha!';
+      host.appendChild(empty);
+      return;
+    }
+    for (const item of items) {
+      const card = document.createElement('div');
+      card.className = 'drop-card';
+      const head = document.createElement('div');
+      head.className = 'drop-card-head';
+      const who = document.createElement('span');
+      who.className = 'drop-card-sender';
+      who.textContent = item.sender === 'pc' ? '💻 Từ máy tính' : '📱 Từ điện thoại';
+      const tm = document.createElement('span');
+      tm.textContent = item.hasFile
+        ? `${fmtBytesShort(item.byteSize)} · ${new Date(item.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
+        : new Date(item.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      head.append(who, tm);
+      card.appendChild(head);
+
+      const body = document.createElement('div');
+      body.className = 'drop-card-text';
+      body.textContent = item.hasFile
+        ? `${item.fileName}${item.text ? `\n${item.text}` : ''}`
+        : (item.text || item.url || '');
+      card.appendChild(body);
+
+      const actions = document.createElement('div');
+      actions.className = 'drop-card-actions';
+      if (item.text || item.url) {
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'pill-btn btn-xs';
+        copyBtn.textContent = 'Copy';
+        copyBtn.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(item.text || item.url);
+            showToast('Đã copy vào bộ nhớ tạm ✨');
+          } catch {
+            showToast('Không copy được.');
+          }
+        });
+        actions.appendChild(copyBtn);
+      }
+      if (item.url) {
+        const openA = document.createElement('a');
+        openA.className = 'pill-btn btn-xs';
+        openA.href = item.url;
+        openA.target = '_blank';
+        openA.rel = 'noopener noreferrer';
+        openA.style.textDecoration = 'none';
+        openA.textContent = 'Mở link ↗';
+        actions.appendChild(openA);
+      }
+      if (item.hasFile) {
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'btn-primary btn-xs';
+        saveBtn.textContent = 'Lưu về máy';
+        saveBtn.addEventListener('click', async () => {
+          saveBtn.disabled = true;
+          try {
+            const resp = await fetch(`${getApiBase()}/api/drop/${encodeURIComponent(item.id)}/file`, {
+              headers: { authorization: `Bearer ${App.syncKey}` },
+            });
+            if (!resp.ok) throw new Error('Không tải được file.');
+            const blob = await resp.blob();
+            if (window.AyakaSharePublish && item.kind === 'image') {
+              await window.AyakaSharePublish.savePngBlob(blob, item.fileName || `pc_${item.id}.png`);
+              showToast('Đã lưu ảnh gốc vào album AyakaDesk ✨');
+            } else {
+              const u = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = u;
+              a.download = item.fileName || 'drop.bin';
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              setTimeout(() => URL.revokeObjectURL(u), 2000);
+              showToast('Đã tải file xuống máy.');
+            }
+          } catch (err) {
+            showToast(err.message || 'Lỗi tải file.');
+          } finally {
+            saveBtn.disabled = false;
+          }
+        });
+        actions.appendChild(saveBtn);
+      }
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'link-btn danger';
+      delBtn.textContent = 'Xóa';
+      delBtn.addEventListener('click', async () => {
+        try {
+          const res = await apiRequest('/api/drop/delete', { method: 'POST', body: { id: item.id } });
+          if (Array.isArray(res?.items)) App.state.quickDrops = res.items;
+          if (Number(res?.updatedAt) > 0) App.lastServerUpdatedAt = Number(res.updatedAt);
+          renderDropList();
+        } catch (err) {
+          showToast(err.message || 'Không xóa được.');
+        }
+      });
+      actions.appendChild(delBtn);
+      card.appendChild(actions);
+      host.appendChild(card);
+    }
+  }
+
+  function openDropSheet() {
+    openSheet('drop-sheet');
+    markDropsSeen((App.state.quickDrops || []).map((d) => d.id));
+    renderDropList();
+  }
+
   /* ---------- Render Orchestrator ---------- */
   function renderAll() {
     renderLobbyHud();
+    renderPcSpotifyBar();
+    updateDropUnreadDot();
     if (App.drawerOpen) {
       renderChatHistory();
       renderDrawerBatch();
@@ -2298,6 +2589,7 @@
     if (App.activeTab === 'tasks') renderTasksTab();
     if (App.activeTab === 'exercises') renderExercisesTab();
     if (!$('ocr-sheet').hidden) renderOcrCards();
+    if (!$('drop-sheet')?.hidden) renderDropList();
   }
 
   function stopTimers() {
@@ -2335,6 +2627,9 @@
     $('login-gate').hidden = true;
     $('app-shell').hidden = false;
     loadCachedState();
+    try {
+      App.dirtySync = localStorage.getItem(DIRTY_SYNC_STORAGE) === '1';
+    } catch (_e) {}
     applyScene(App.sceneIndex, { persist: false });
     renderAll();
     const intro = globalThis.AyakaPersona
@@ -2342,8 +2637,13 @@
       : 'Ayaka đây nè! Hôm nay cậu cần tớ ghi chú hay xem lịch gì không?';
     showBubble(intro, { mood: 'calm', durationMs: 8500 });
     startTimers();
-    pullState(true);
+    if (App.dirtySync) {
+      pushSync().then(() => pullState(true));
+    } else {
+      pullState(true);
+    }
     registerServiceWorker();
+    if (window.location.hash === '#drop') openDropSheet();
     window.AyakaSharePublish?.checkIncomingShare();
   }
 
@@ -2407,6 +2707,66 @@
     $('btn-drawer-ocr').addEventListener('click', openOcrSheet);
     $('chip-open-ocr').addEventListener('click', openOcrSheet);
     $('chip-open-upscale').addEventListener('click', openUpscaleSheet);
+    $('btn-open-drop')?.addEventListener('click', openDropSheet);
+    $('chip-open-drop')?.addEventListener('click', openDropSheet);
+    $('btn-sp-prev')?.addEventListener('click', () => sendRemoteMedia('prev'));
+    $('btn-sp-play')?.addEventListener('click', () => sendRemoteMedia('playpause'));
+    $('btn-sp-next')?.addEventListener('click', () => sendRemoteMedia('next'));
+    $('btn-sp-voldown')?.addEventListener('click', () => sendRemoteMedia('vol_down'));
+    $('btn-sp-volup')?.addEventListener('click', () => sendRemoteMedia('vol_up'));
+
+    $('btn-drop-paste')?.addEventListener('click', async () => {
+      try {
+        const txt = await navigator.clipboard.readText();
+        if (txt) $('drop-text-input').value = txt.slice(0, 2000);
+        else showToast('Clipboard đang trống.');
+      } catch {
+        showToast('Nhấn giữ ô nhập để dán thủ công nha.');
+      }
+    });
+    $('drop-file-input')?.addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      App.pendingDropFile = f;
+      const el = $('drop-picked-file');
+      if (el) {
+        el.textContent = `Đã chọn: ${f.name} (${fmtBytesShort(f.size)})`;
+        el.hidden = false;
+      }
+    });
+    $('drop-send-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('btn-drop-send');
+      const text = $('drop-text-input').value.trim();
+      const file = App.pendingDropFile;
+      if (!text && !file) {
+        showToast('Nhập chữ/link hoặc chọn file trước nha.');
+        return;
+      }
+      if (btn) btn.disabled = true;
+      try {
+        await sendDropToPc({ text, file });
+        $('drop-text-input').value = '';
+        App.pendingDropFile = null;
+        const el = $('drop-picked-file');
+        if (el) { el.hidden = true; el.textContent = ''; }
+      } catch (err) {
+        showToast(err.message || 'Gửi thất bại.');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+    $('btn-drop-clear-all')?.addEventListener('click', async () => {
+      try {
+        const res = await apiRequest('/api/drop/delete', { method: 'POST', body: { all: true } });
+        App.state.quickDrops = res?.items || [];
+        renderDropList();
+        showToast('Đã dọn sạch hộp AirDrop.');
+      } catch (err) {
+        showToast(err.message || 'Không dọn được.');
+      }
+    });
     $('btn-ocr-to-upscale').addEventListener('click', () => {
       closeSheet('ocr-sheet');
       openUpscaleSheet();
@@ -2747,8 +3107,10 @@
       stopTimers();
       App.dirtySync = false;
       App.syncInFlight = false;
+      App.lastServerUpdatedAt = 0;
       localStorage.removeItem(SYNC_KEY_STORAGE);
       localStorage.removeItem(CACHE_STATE_STORAGE);
+      localStorage.removeItem(DIRTY_SYNC_STORAGE);
       App.syncKey = '';
       closeSheet('settings-sheet');
       $('app-shell').hidden = true;
@@ -2770,6 +3132,16 @@
       e.preventDefault();
       App.deferredInstallPrompt = e;
       $('btn-install-pwa').hidden = false;
+    });
+
+    window.addEventListener('online', () => {
+      if (!App.syncKey) return;
+      if (App.dirtySync) pushSync().then(() => pullState(true));
+      else pullState(true);
+    });
+
+    window.addEventListener('hashchange', () => {
+      if (window.location.hash === '#drop' && App.syncKey) openDropSheet();
     });
 
     document.addEventListener('visibilitychange', () => {
@@ -2795,6 +3167,11 @@
     } catch (_e) {}
 
     App.selectedDate = fmtDate(new Date());
+    window.AyakaQuickDrop = {
+      sendToPc: sendDropToPc,
+      openSheet: openDropSheet,
+    };
+
     window.AyakaSharePublish?.bindApp({
       getSyncKey: () => App.syncKey,
       getApiBase,

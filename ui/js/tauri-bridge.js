@@ -53,6 +53,13 @@
       const body = (payload && payload.body) || '';
       invoke('show_notification', { title, body }).catch(() => {});
     },
+    copyTextNative: (text) => invoke('copy_text_native', { text: String(text || '') }),
+    saveQuickDropFile: (fileName, dataBase64) =>
+      invoke('save_quick_drop_file', {
+        fileName: String(fileName || 'drop.bin'),
+        dataBase64: String(dataBase64 || ''),
+      }),
+    revealFileInFolder: (path) => invoke('reveal_file_in_folder', { path: String(path || '') }),
     openExternal: (url) => {
       invoke('open_external', { url }).catch(() => {});
     },

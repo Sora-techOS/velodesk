@@ -1317,6 +1317,159 @@ mod winrt_spotify {
     }
 }
 
+fn decode_standard_base64(input: &str) -> Result<Vec<u8>, String> {
+    let mut out = Vec::with_capacity(input.len() * 3 / 4);
+    let mut buf: u32 = 0;
+    let mut bits: u32 = 0;
+    for b in input.bytes() {
+        if b.is_ascii_whitespace() {
+            continue;
+        }
+        if b == b'=' {
+            break;
+        }
+        let val = match b {
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return Err("Dữ liệu base64 không hợp lệ.".into()),
+        } as u32;
+        buf = (buf << 6) | val;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((buf >> bits) & 0xFF) as u8);
+        }
+    }
+    Ok(out)
+}
+
+fn velodesk_downloads_dir() -> Result<PathBuf, String> {
+    let home = std::env::var("USERPROFILE")
+        .or_else(|_| std::env::var("HOME"))
+        .map_err(|_| "Không xác định được thư mục người dùng.".to_string())?;
+    let dir = PathBuf::from(home).join("Downloads").join("VeloDesk");
+    fs::create_dir_all(&dir).map_err(|e| format!("Không tạo được thư mục lưu: {e}"))?;
+    Ok(dir)
+}
+
+fn sanitize_drop_filename(raw: &str) -> String {
+    let cleaned: String = raw
+        .trim()
+        .chars()
+        .map(|c| {
+            if matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || (c as u32) < 32 {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim_matches(|c| c == '.' || c == ' ');
+    if trimmed.is_empty() {
+        format!("drop_{}.bin", unix_now_ms())
+    } else {
+        trimmed.chars().take(160).collect()
+    }
+}
+
+#[tauri::command]
+fn copy_text_native(text: String) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::System::DataExchange::{
+            CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+        };
+        use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+        let utf16: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+        let byte_len = utf16.len() * std::mem::size_of::<u16>();
+        unsafe {
+            OpenClipboard(None).map_err(|e| format!("Không mở được Clipboard: {e}"))?;
+            let result = (|| -> Result<(), String> {
+                EmptyClipboard().map_err(|e| format!("Không xóa được Clipboard: {e}"))?;
+                let hmem = GlobalAlloc(GMEM_MOVEABLE, byte_len)
+                    .map_err(|e| format!("Không cấp phát được bộ nhớ Clipboard: {e}"))?;
+                let ptr = GlobalLock(hmem) as *mut u16;
+                if ptr.is_null() {
+                    return Err("Không khóa được vùng nhớ Clipboard.".into());
+                }
+                std::ptr::copy_nonoverlapping(utf16.as_ptr(), ptr, utf16.len());
+                let _ = GlobalUnlock(hmem);
+                // CF_UNICODETEXT = 13
+                SetClipboardData(13, Some(HANDLE(hmem.0)))
+                    .map_err(|e| format!("Không ghi được vào Clipboard: {e}"))?;
+                Ok(())
+            })();
+            let _ = CloseClipboard();
+            result
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = text;
+        Ok(())
+    }
+}
+
+#[tauri::command]
+fn save_quick_drop_file(file_name: String, data_base64: String) -> Result<String, String> {
+    let bytes = decode_standard_base64(&data_base64)?;
+    if bytes.is_empty() {
+        return Err("File trống.".into());
+    }
+    if bytes.len() > 6 * 1024 * 1024 {
+        return Err("File vượt quá giới hạn 6 MB.".into());
+    }
+    let dir = velodesk_downloads_dir()?;
+    let safe_name = sanitize_drop_filename(&file_name);
+    let mut target = dir.join(&safe_name);
+    if target.exists() {
+        let stem = Path::new(&safe_name)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("drop");
+        let ext = Path::new(&safe_name)
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("");
+        for idx in 1..1000 {
+            let cand = if ext.is_empty() {
+                format!("{stem} ({idx})")
+            } else {
+                format!("{stem} ({idx}).{ext}")
+            };
+            let next = dir.join(cand);
+            if !next.exists() {
+                target = next;
+                break;
+            }
+        }
+    }
+    fs::write(&target, &bytes).map_err(|e| format!("Không ghi được file: {e}"))?;
+    Ok(target.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn reveal_file_in_folder(path: String) -> Result<(), String> {
+    let dir = velodesk_downloads_dir()?;
+    let canon_dir = fs::canonicalize(&dir).map_err(|e| e.to_string())?;
+    let canon_target = fs::canonicalize(Path::new(&path)).map_err(|_| "File không tồn tại.".to_string())?;
+    if !canon_target.starts_with(&canon_dir) {
+        return Err("Đường dẫn nằm ngoài thư mục Downloads\\VeloDesk.".into());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg(format!("/select,{}", canon_target.to_string_lossy()))
+            .spawn()
+            .map_err(|e| format!("Không mở được Explorer: {e}"))?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn set_spotify_volume(
     app: AppHandle,
@@ -1679,6 +1832,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_external,
             show_notification,
+            copy_text_native,
+            save_quick_drop_file,
+            reveal_file_in_folder,
             get_spotify_snapshot,
             send_media_key,
             set_spotify_volume,

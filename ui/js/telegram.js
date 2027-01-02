@@ -1,6 +1,6 @@
 'use strict';
 
-const CLOUD_REFRESH_INTERVAL_MS = 10000;
+const CLOUD_REFRESH_INTERVAL_MS = 5000;
 
 const TelegramModule = {
   tokenKey: 'ls_telegram_bot_token',
@@ -10,6 +10,10 @@ const TelegramModule = {
   nowPlayingShareKey: 'ls_cloud_share_now_playing',
   _lastNowPlayingKey: '',
   _lastNowPlayingSentAt: 0,
+  _lastPcMediaKey: '',
+  _lastPcMediaSentAt: 0,
+  _lastCloudUpdatedAt: 0,
+  _executedMediaCmdIds: new Set(),
   updateIdKey: 'ls_telegram_last_update_id',
   commandQueue: Promise.resolve(),
   pendingNaturalRequest: null,
@@ -487,22 +491,113 @@ const TelegramModule = {
     }
   },
 
+  publishPcMediaState(media, force = false) {
+    try {
+      const cfg = this.readConfig();
+      if (!cfg.cloudUrl || !media) return;
+      const found = Boolean(media.found && media.track);
+      const isPlaying = Boolean(found && media.playing);
+      const volumePct = Math.max(0, Math.min(100, Math.round((Number(media.volume ?? 1)) * 100)));
+      const muted = Boolean(media.muted);
+      const key = `${found ? 1 : 0}|${isPlaying ? 1 : 0}|${media.track || ''}|${media.artist || ''}|${Math.round(volumePct / 2)}|${muted ? 1 : 0}`;
+      const nowMs = Date.now();
+      if (!force && key === this._lastPcMediaKey && (nowMs - this._lastPcMediaSentAt) < 45000) return;
+      if (!force && (nowMs - this._lastPcMediaSentAt) < 1200 && key.split('|').slice(0, 4).join('|') === this._lastPcMediaKey.split('|').slice(0, 4).join('|')) return;
+      this._lastPcMediaKey = key;
+      this._lastPcMediaSentAt = nowMs;
+      this.cloudRequest('/api/remote-media/state', {
+        method: 'POST',
+        body: {
+          found,
+          isPlaying,
+          track: found ? String(media.track || '').trim() : '',
+          artist: found ? String(media.artist || '').trim() : '',
+          album: found ? String(media.album || '').trim() : '',
+          positionMs: Math.max(0, Math.floor(Number(media.positionMs) || 0)),
+          durationMs: Math.max(0, Math.floor(Number(media.durationMs) || 0)),
+          volumePct,
+          muted,
+        },
+      }).then((res) => {
+        if (Number(res?.updatedAt) > 0) this._lastCloudUpdatedAt = Number(res.updatedAt);
+        if (Array.isArray(res?.commands) && res.commands.length) {
+          this.executeRemoteMediaCommands(res.commands);
+        }
+      }).catch(() => {});
+    } catch (_e) {}
+  },
+
+  executeRemoteMediaCommands(commands) {
+    if (!Array.isArray(commands) || !commands.length) return;
+    if (typeof MusicStage === 'undefined' || !MusicStage) return;
+    let ranAny = false;
+    for (const cmd of commands) {
+      if (!cmd || !cmd.id || this._executedMediaCmdIds.has(cmd.id)) continue;
+      this._executedMediaCmdIds.add(cmd.id);
+      if (this._executedMediaCmdIds.size > 60) {
+        const first = this._executedMediaCmdIds.values().next().value;
+        if (first) this._executedMediaCmdIds.delete(first);
+      }
+      ranAny = true;
+      if (cmd.action === 'playpause') MusicStage.control('playpause');
+      else if (cmd.action === 'play' && !MusicStage.state.playing) MusicStage.control('playpause');
+      else if (cmd.action === 'pause' && MusicStage.state.playing) MusicStage.control('playpause');
+      else if (cmd.action === 'prev') MusicStage.control('prev');
+      else if (cmd.action === 'next') MusicStage.control('next');
+      else if (cmd.action === 'vol_up') MusicStage.adjustVolume(10);
+      else if (cmd.action === 'vol_down') MusicStage.adjustVolume(-10);
+      else if (cmd.action === 'mute') MusicStage.toggleMute();
+      else if (cmd.action === 'set_volume' && Number.isFinite(Number(cmd.value))) {
+        MusicStage.setVolumePercent(Number(cmd.value));
+      }
+    }
+    if (ranAny) {
+      setTimeout(() => {
+        this.publishPcMediaState({
+          found: MusicStage.state.found,
+          playing: MusicStage.state.playing,
+          track: MusicStage.state.track,
+          artist: MusicStage.state.artist,
+          album: MusicStage.state.album,
+          positionMs: MusicStage.getEstimatedPositionMs(),
+          durationMs: MusicStage.state.durationMs,
+          volume: MusicStage.state.volume,
+          muted: MusicStage.state.muted,
+        }, true);
+      }, 450);
+    }
+  },
+
   async syncCloudState(forcePush = false) {
     const config = this.readConfig();
     if (!config.cloudUrl) return;
     const needsV32Push = localStorage.getItem('ls_cloud_v32_migrated') !== '1';
     const dirty = localStorage.getItem('ls_cloud_dirty') === '1';
     const shouldPush = forcePush || dirty || needsV32Push;
+    const sinceParam = (!shouldPush && this._lastCloudUpdatedAt > 0) ? `?since=${this._lastCloudUpdatedAt}` : '';
     const response = shouldPush
       ? await this.cloudRequest('/api/sync', {
           method: 'POST',
           body: this.cloudSnapshot(),
         })
-      : await this.cloudRequest('/api/state');
+      : await this.cloudRequest(`/api/state${sinceParam}`);
+    if (response && response.unchanged === true) {
+      if (Number(response.updatedAt) > 0) this._lastCloudUpdatedAt = Number(response.updatedAt);
+      return;
+    }
     if (shouldPush && needsV32Push) {
       localStorage.setItem('ls_cloud_v32_migrated', '1');
     }
     const snapshot = response.snapshot || response;
+    if (Number(response?.updatedAt || snapshot?.updatedAt) > 0) {
+      this._lastCloudUpdatedAt = Number(response.updatedAt || snapshot.updatedAt);
+    }
+    if (Array.isArray(snapshot?.remoteMediaQueue) && snapshot.remoteMediaQueue.length) {
+      this.executeRemoteMediaCommands(snapshot.remoteMediaQueue);
+    }
+    if (Array.isArray(snapshot?.quickDrops) && typeof QuickDropModule !== 'undefined') {
+      QuickDropModule.onCloudDrops(snapshot.quickDrops);
+    }
     await this.applyCloudSnapshot(snapshot);
   },
 

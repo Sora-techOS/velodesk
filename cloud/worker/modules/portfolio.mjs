@@ -1,6 +1,6 @@
-export const PORTFOLIO_ASSET_REV = '3.6.5';
+export const PORTFOLIO_ASSET_REV = '3.7.0';
 
-export const PORTFOLIO_CSP = "default-src 'self'; img-src 'self' data: blob: https://a.ppy.sh https://assets.ppy.sh; media-src 'self' https://b.ppy.sh; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self'; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+export const PORTFOLIO_CSP = "default-src 'self'; img-src 'self' data: blob: https://a.ppy.sh https://assets.ppy.sh; media-src 'self' https://b.ppy.sh; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 export const DEFAULT_PUBLIC_PROFILE = {
   displayName: 'gkiet',
@@ -80,10 +80,10 @@ const OSU_FALLBACK_SEED = {
 };
 
 const VELODESK_FALLBACK_RELEASE = {
-  version: '3.5.0',
-  tagName: 'v3.5.0',
-  publishedAt: '2026-12-31T20:55:00Z',
-  exeName: 'VeloDesk_3.5.0_x64-setup.exe',
+  version: '3.6.0',
+  tagName: 'v3.6.0',
+  publishedAt: '2027-01-02T00:00:00Z',
+  exeName: 'VeloDesk_3.6.0_x64-setup.exe',
   exeSizeMb: 4.5,
   apkName: 'AyakaDesk.apk',
   apkSizeMb: 0,
@@ -94,8 +94,17 @@ const VELODESK_FALLBACK_RELEASE = {
   fetchedAt: 0,
 };
 
+const VALID_REACTIONS = ['🔥', '❤️', '👑', '🎯'];
+const REACTION_WINDOW_MS = 60 * 1000;
+const REACTION_MAX_PER_WINDOW = 25;
+const GUESTBOOK_COOLDOWN_MS = 45 * 1000;
+const GUESTBOOK_MAX_PER_DAY = 5;
+const GUESTBOOK_MAX_ROWS = 150;
+const GUESTBOOK_LINK_RE = /(?:https?:\/\/|www\.|discord\.gg\/|t\.me\/|\b[a-z0-9-]+\.(?:com|net|org|io|dev|xyz|me|gg|vn|ru|top|click)\b)/i;
+
 let portfolioSchemaReady = false;
 const authFailureBuckets = new Map();
+const reactionBuckets = new Map();
 
 function cleanString(value, maxLength) {
   return typeof value === 'string' ? value.slice(0, maxLength) : '';
@@ -385,9 +394,148 @@ export async function ensurePortfolioTables(env) {
     await env.DB.prepare(
       'CREATE INDEX IF NOT EXISTS idx_public_memories_created ON public_memories(created_at DESC)'
     ).run();
+    await env.DB.prepare(
+      'CREATE TABLE IF NOT EXISTS public_reactions (memory_id TEXT NOT NULL, emoji TEXT NOT NULL, ip_hash TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (memory_id, emoji, ip_hash))'
+    ).run();
+    await env.DB.prepare(
+      'CREATE INDEX IF NOT EXISTS idx_public_reactions_mem ON public_reactions(memory_id)'
+    ).run();
+    await env.DB.prepare(
+      'CREATE TABLE IF NOT EXISTS public_guestbook (id TEXT PRIMARY KEY, nickname TEXT NOT NULL, message TEXT NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, ip_hash TEXT NOT NULL, created_at INTEGER NOT NULL)'
+    ).run();
+    await env.DB.prepare(
+      'CREATE INDEX IF NOT EXISTS idx_public_guestbook_sort ON public_guestbook(pinned DESC, created_at DESC)'
+    ).run();
     portfolioSchemaReady = true;
   } catch {
     // Allow mock DBs without DDL support or pre-migrated schemas to continue cleanly.
+  }
+}
+
+async function hashVisitorIp(ip, env) {
+  const salt = String(env?.TELEGRAM_WEBHOOK_SECRET || 'gkiet-local');
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${ip}::velodesk-pub-v1::${salt}`));
+  return Array.from(new Uint8Array(buf)).slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function checkReactionRateLimit(ipHash, nowMs = Date.now()) {
+  const bucket = reactionBuckets.get(ipHash) || [];
+  const recent = bucket.filter((ts) => (nowMs - ts) < REACTION_WINDOW_MS);
+  if (recent.length >= REACTION_MAX_PER_WINDOW) return false;
+  recent.push(nowMs);
+  reactionBuckets.set(ipHash, recent);
+  if (reactionBuckets.size > 1024) {
+    const first = reactionBuckets.keys().next().value;
+    if (first) reactionBuckets.delete(first);
+  }
+  return true;
+}
+
+async function loadReactionCountsMap(env) {
+  const map = new Map();
+  if (!env?.DB || typeof env.DB.prepare !== 'function') return map;
+  try {
+    const res = await env.DB.prepare(
+      'SELECT memory_id, emoji, COUNT(*) AS cnt FROM public_reactions GROUP BY memory_id, emoji'
+    ).all();
+    const rows = Array.isArray(res?.results) ? res.results : [];
+    for (const r of rows) {
+      if (!r || !r.memory_id || !VALID_REACTIONS.includes(r.emoji)) continue;
+      const cnt = Number(r.cnt) || 0;
+      if (cnt <= 0) continue;
+      const mid = String(r.memory_id);
+      if (!map.has(mid)) map.set(mid, {});
+      map.get(mid)[r.emoji] = cnt;
+    }
+  } catch {
+    // Gracefully skip on minimal mocks without reactions table.
+  }
+  return map;
+}
+
+async function loadMemoryReactions(env, memoryId) {
+  const out = {};
+  if (!env?.DB || typeof env.DB.prepare !== 'function') return out;
+  try {
+    const res = await env.DB.prepare(
+      'SELECT emoji, COUNT(*) AS cnt FROM public_reactions WHERE memory_id = ? GROUP BY emoji'
+    ).bind(memoryId).all();
+    const rows = Array.isArray(res?.results) ? res.results : [];
+    for (const r of rows) {
+      if (!r || !VALID_REACTIONS.includes(r.emoji)) continue;
+      const cnt = Number(r.cnt) || 0;
+      if (cnt > 0) out[r.emoji] = cnt;
+    }
+  } catch {
+    // Ignore on minimal mocks.
+  }
+  return out;
+}
+
+async function getSinglePublicMemoryMeta(env, id) {
+  if (!id || !env?.DB || typeof env.DB.prepare !== 'function') return null;
+  try {
+    const [row, pinnedIds, reactions] = await Promise.all([
+      env.DB.prepare(
+        'SELECT id, game, title, badge, caption, link_url, created_at, updated_at FROM public_memories WHERE id = ?'
+      ).bind(id).first(),
+      loadPinnedIds(env),
+      loadMemoryReactions(env, id),
+    ]);
+    if (!row || !row.id) return null;
+    const updatedAt = Number(row.updated_at) || Number(row.created_at) || 0;
+    const memId = String(row.id);
+    return {
+      id: memId,
+      game: String(row.game || 'Other').trim() || 'Other',
+      title: row.title || '',
+      badge: row.badge || '',
+      caption: row.caption || '',
+      linkUrl: row.link_url || '',
+      pinned: pinnedIds.includes(memId),
+      reactions,
+      imageUrl: `/api/public/memories/${encodeURIComponent(memId)}/image?v=${updatedAt}`,
+      createdAt: Number(row.created_at) || 0,
+      updatedAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function listPublicGuestbook(env, limit = 30) {
+  if (!env?.DB || typeof env.DB.prepare !== 'function') return [];
+  try {
+    const safeLimit = Math.min(60, Math.max(1, Number(limit) || 30));
+    const res = await env.DB.prepare(
+      'SELECT id, nickname, message, pinned, created_at FROM public_guestbook ORDER BY pinned DESC, created_at DESC LIMIT ?'
+    ).bind(safeLimit).all();
+    const rows = Array.isArray(res?.results) ? res.results : [];
+    return rows.map((r) => ({
+      id: String(r.id || ''),
+      nickname: String(r.nickname || ''),
+      message: String(r.message || ''),
+      pinned: Boolean(r.pinned),
+      createdAt: Number(r.created_at) || 0,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+function purgePortfolioEdgeCache(request, ctx, memoryId = '') {
+  try {
+    const edgeCache = globalThis.caches?.default;
+    if (!edgeCache || typeof edgeCache.delete !== 'function') return;
+    const origin = new URL(request.url).origin;
+    const tasks = [edgeCache.delete(new Request(`${origin}/`, { method: 'GET' })).catch(() => false)];
+    if (memoryId) {
+      tasks.push(edgeCache.delete(new Request(`${origin}/?m=${encodeURIComponent(memoryId)}`, { method: 'GET' })).catch(() => false));
+    }
+    const p = Promise.all(tasks);
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(p);
+  } catch {
+    // Edge cache unavailable in local Node test runtime.
   }
 }
 
@@ -445,11 +593,12 @@ export async function listPublicMemoriesMeta(env, opts = {}) {
     return { items: [], total: 0, filteredTotal: 0, hasMore: false, gameCounts: {}, pinnedIds: [] };
   }
   try {
-    const [res, pinnedIds] = await Promise.all([
+    const [res, pinnedIds, reactionMap] = await Promise.all([
       env.DB.prepare(
         'SELECT id, game, title, badge, caption, link_url, created_at, updated_at FROM public_memories ORDER BY created_at DESC LIMIT ?'
       ).bind(MAX_PUBLIC_MEMORIES).all(),
       loadPinnedIds(env),
+      loadReactionCountsMap(env),
     ]);
     const pinnedSet = new Set(pinnedIds);
     const rows = Array.isArray(res?.results) ? res.results : [];
@@ -467,6 +616,7 @@ export async function listPublicMemoriesMeta(env, opts = {}) {
         caption: r.caption || '',
         linkUrl: r.link_url || '',
         pinned: pinnedSet.has(id),
+        reactions: reactionMap.get(id) || {},
         imageUrl: `/api/public/memories/${encodeURIComponent(id)}/image?v=${updatedAt}`,
         createdAt: Number(r.created_at) || 0,
         updatedAt,
@@ -873,6 +1023,7 @@ function recordAuthFailure(ip, nowMs = Date.now()) {
 
 export function resetAuthRateLimitForTests() {
   authFailureBuckets.clear();
+  reactionBuckets.clear();
 }
 
 function escapeHtmlAttr(str) {
@@ -947,6 +1098,18 @@ export async function serveHydratedPortfolioPage(request, env, ctx, assetRes, ca
   const isHead = request.method === 'HEAD';
   const url = new URL(request.url);
   const origin = `${url.protocol}//${url.host}`;
+  const deepMemId = cleanId(url.searchParams.get('m') || '');
+  const canUseEdgeCache = (
+    request.method === 'GET'
+    && cacheControl !== 'no-store'
+    && !request.headers.get('authorization')
+    && (url.search === '' || (deepMemId && url.search === `?m=${deepMemId}`))
+  );
+  const edgeCache = canUseEdgeCache ? globalThis.caches?.default : null;
+  const edgeCacheKey = canUseEdgeCache
+    ? new Request(`${origin}/${deepMemId ? `?m=${encodeURIComponent(deepMemId)}` : ''}`, { method: 'GET' })
+    : null;
+
   const headers = {
     'content-type': 'text/html; charset=utf-8',
     'cache-control': cacheControl,
@@ -958,14 +1121,29 @@ export async function serveHydratedPortfolioPage(request, env, ctx, assetRes, ca
     return new Response(null, { status: 200, headers });
   }
 
+  if (edgeCache && edgeCacheKey) {
+    try {
+      const cachedHit = await edgeCache.match(edgeCacheKey);
+      if (cachedHit) {
+        return new Response(cachedHit.body, {
+          status: 200,
+          headers: { ...headers, 'x-edge-cache': 'HIT' },
+        });
+      }
+    } catch {
+      // Ignore cache API errors and render fresh.
+    }
+  }
+
   let html = await assetRes.text();
   try {
     await ensurePortfolioTables(env);
-    const [profile, memPage, release, nowPlaying] = await Promise.all([
+    const [profile, memPage, release, nowPlaying, guestbook] = await Promise.all([
       loadPublicProfile(env),
       listPublicMemoriesMeta(env, { limit: 24, offset: 0 }),
       getVeloDeskRelease(env, ctx),
       loadPublicNowPlaying(env),
+      listPublicGuestbook(env, 30),
     ]);
     // Read cached osu! snapshot without blocking page TTFB if uncached
     const cachedOsu = await readPublicKv(env, `osu_cache_${profile.osuUserId || '30514999'}`);
@@ -974,14 +1152,30 @@ export async function serveHydratedPortfolioPage(request, env, ctx, assetRes, ca
       ctx.waitUntil(refreshOsuCache(env, profile.osuUserId || '30514999'));
     }
 
+    let deepMemory = null;
+    if (deepMemId) {
+      deepMemory = memPage.items.find((x) => x.id === deepMemId) || await getSinglePublicMemoryMeta(env, deepMemId);
+    }
+
     const displayName = profile.displayName || 'gkiet';
-    const pageTitle = `${displayName}.dev — VeloDesk & About`;
-    const metaDesc = [
+    let pageTitle = `${displayName}.dev — VeloDesk & About`;
+    let metaDesc = [
       profile.bioEn || profile.bioVi || profile.aboutBio || `${displayName} — VeloDesk & game archive.`,
       profile.schoolEn || profile.schoolVi || '',
     ].filter(Boolean).join(' · ').slice(0, 180);
-    const ogImgUrl = `${origin}/images/og-card.png?v=${PORTFOLIO_ASSET_REV}`;
-    const canonicalUrl = `${origin}/`;
+    let ogImgUrl = `${origin}/images/og-card.png?v=${PORTFOLIO_ASSET_REV}`;
+    let canonicalUrl = `${origin}/`;
+
+    if (deepMemory) {
+      pageTitle = `${deepMemory.title} · ${deepMemory.game} — ${displayName}.dev`;
+      metaDesc = [
+        deepMemory.badge,
+        deepMemory.caption,
+        `${deepMemory.game} screenshot on ${displayName}.dev`,
+      ].filter(Boolean).join(' · ').slice(0, 180);
+      ogImgUrl = `${origin}${deepMemory.imageUrl}`;
+      canonicalUrl = `${origin}/?m=${encodeURIComponent(deepMemory.id)}`;
+    }
 
     html = html
       .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtmlAttr(pageTitle)}</title>`)
@@ -1006,14 +1200,29 @@ export async function serveHydratedPortfolioPage(request, env, ctx, assetRes, ca
       osu,
       release,
       nowPlaying,
+      guestbook,
+      ...(deepMemory ? { deepMemory } : {}),
     };
     const bootTag = `<script type="application/json" id="boot-data">${safeJsonForScriptTag(bootPayload)}</script>`;
     html = html.replace('</body>', `  ${bootTag}\n</body>`);
+
+    if (edgeCache && edgeCacheKey) {
+      const cacheRes = new Response(html, {
+        status: 200,
+        headers: { ...headers, 'cache-control': 'public, max-age=0, s-maxage=30' },
+      });
+      const putTask = edgeCache.put(edgeCacheKey, cacheRes).catch(() => {});
+      if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putTask);
+      else await putTask;
+    }
   } catch {
     // Serve static HTML cleanly if D1 hydration fails.
   }
 
-  return new Response(html, { status: 200, headers });
+  return new Response(html, {
+    status: 200,
+    headers: canUseEdgeCache ? { ...headers, 'x-edge-cache': 'MISS' } : headers,
+  });
 }
 
 export async function handlePublicApi(request, env, cors, ctx, deps) {
@@ -1107,11 +1316,12 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
     const limit = Math.min(60, Math.max(1, Number(url.searchParams.get('limit')) || 24));
     const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
     const game = cleanString(url.searchParams.get('game') || '', 60);
-    const [profile, memPage, release, nowPlaying] = await Promise.all([
+    const [profile, memPage, release, nowPlaying, guestbook] = await Promise.all([
       loadPublicProfile(env),
       listPublicMemoriesMeta(env, { limit, offset, game }),
       getVeloDeskRelease(env, ctx),
       loadPublicNowPlaying(env),
+      offset === 0 ? listPublicGuestbook(env, 30) : Promise.resolve(null),
     ]);
     return jsonResponse({
       ok: true,
@@ -1123,6 +1333,113 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
       gameCounts: memPage.gameCounts,
       release,
       nowPlaying,
+      ...(guestbook !== null ? { guestbook } : {}),
+    }, 200, cors);
+  }
+
+  // 3b. Public guestbook list
+  if (path === '/api/public/guestbook' && isGetOrHead) {
+    if (isHead) {
+      return new Response(null, {
+        status: 200,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...cors },
+      });
+    }
+    const items = await listPublicGuestbook(env, 40);
+    return jsonResponse({ ok: true, items }, 200, cors);
+  }
+
+  // 3c. Public anonymous gamer reaction toggle (🔥 ❤️ 👑 🎯)
+  if (path === '/api/public/memories/react' && request.method === 'POST') {
+    if (!requireHttps(request) && url.hostname !== 'localhost') {
+      return jsonResponse({ error: 'HTTPS required.' }, 400, cors);
+    }
+    let input;
+    try {
+      input = await readJson(request, 4096);
+    } catch {
+      return jsonResponse({ error: 'Invalid reaction payload.' }, 400, cors);
+    }
+    const id = cleanId(input?.id);
+    const emoji = String(input?.emoji || '').trim();
+    if (!id || !VALID_REACTIONS.includes(emoji)) {
+      return jsonResponse({ error: 'Invalid memory id or emoji.' }, 400, cors);
+    }
+    const ipHash = await hashVisitorIp(getClientIp(request), env);
+    if (!checkReactionRateLimit(ipHash)) {
+      return jsonResponse({ error: 'Bạn bấm hơi nhanh rồi, thử lại sau ít giây nha.' }, 429, cors);
+    }
+    const exists = await env?.DB?.prepare('SELECT id FROM public_memories WHERE id = ?').bind(id).first();
+    if (!exists || !exists.id) {
+      return jsonResponse({ error: 'Memory not found.' }, 404, cors);
+    }
+    const existingReact = await env.DB.prepare(
+      'SELECT 1 AS found FROM public_reactions WHERE memory_id = ? AND emoji = ? AND ip_hash = ?'
+    ).bind(id, emoji, ipHash).first();
+    let active = false;
+    if (existingReact) {
+      await env.DB.prepare(
+        'DELETE FROM public_reactions WHERE memory_id = ? AND emoji = ? AND ip_hash = ?'
+      ).bind(id, emoji, ipHash).run();
+    } else {
+      await env.DB.prepare(
+        'INSERT OR IGNORE INTO public_reactions (memory_id, emoji, ip_hash, created_at) VALUES (?, ?, ?, ?)'
+      ).bind(id, emoji, ipHash, Date.now()).run();
+      active = true;
+    }
+    const reactions = await loadMemoryReactions(env, id);
+    purgePortfolioEdgeCache(request, ctx, id);
+    return jsonResponse({ ok: true, id, emoji, active, reactions }, 200, cors);
+  }
+
+  // 3d. Public 1-line minimalist guestbook submission
+  if (path === '/api/public/guestbook' && request.method === 'POST') {
+    if (!requireHttps(request) && url.hostname !== 'localhost') {
+      return jsonResponse({ error: 'HTTPS required.' }, 400, cors);
+    }
+    let input;
+    try {
+      input = await readJson(request, 8192);
+    } catch {
+      return jsonResponse({ error: 'Invalid guestbook payload.' }, 400, cors);
+    }
+    if (typeof input?.website === 'string' && input.website.trim()) {
+      return jsonResponse({ error: 'Spam rejected.' }, 400, cors);
+    }
+    const nickname = cleanString(String(input?.nickname || '').replace(/\s+/g, ' ').trim(), 28);
+    const message = cleanString(String(input?.message || '').replace(/\s+/g, ' ').trim(), 180);
+    if (!nickname || !message) {
+      return jsonResponse({ error: 'Vui lòng nhập tên và lời nhắn ngắn.' }, 400, cors);
+    }
+    if (GUESTBOOK_LINK_RE.test(nickname) || GUESTBOOK_LINK_RE.test(message)) {
+      return jsonResponse({ error: 'Sổ lưu bút chỉ nhận lời nhắn chữ ngắn gọn (không kèm link).' }, 400, cors);
+    }
+    const ipHash = await hashVisitorIp(getClientIp(request), env);
+    const nowMs = Date.now();
+    const rateRow = await env.DB.prepare(
+      'SELECT COUNT(*) AS cnt, MAX(created_at) AS last_ts FROM public_guestbook WHERE ip_hash = ? AND created_at > ?'
+    ).bind(ipHash, nowMs - 86400 * 1000).first();
+    const lastTs = Number(rateRow?.last_ts) || 0;
+    const dayCount = Number(rateRow?.cnt) || 0;
+    if (lastTs && (nowMs - lastTs) < GUESTBOOK_COOLDOWN_MS) {
+      return jsonResponse({ error: 'Bạn vừa gửi lời nhắn rồi — đợi 45 giây nữa nha.' }, 429, cors);
+    }
+    if (dayCount >= GUESTBOOK_MAX_PER_DAY) {
+      return jsonResponse({ error: 'Đã đạt giới hạn 5 lời nhắn/ngày.' }, 429, cors);
+    }
+    const id = crypto.randomUUID();
+    await env.DB.prepare(
+      'INSERT INTO public_guestbook (id, nickname, message, pinned, ip_hash, created_at) VALUES (?, ?, ?, 0, ?, ?)'
+    ).bind(id, nickname, message, ipHash, nowMs).run();
+    await env.DB.prepare(
+      'DELETE FROM public_guestbook WHERE pinned = 0 AND id NOT IN (SELECT id FROM public_guestbook ORDER BY pinned DESC, created_at DESC LIMIT ?)'
+    ).bind(GUESTBOOK_MAX_ROWS).run().catch(() => {});
+    purgePortfolioEdgeCache(request, ctx);
+    const items = await listPublicGuestbook(env, 30);
+    return jsonResponse({
+      ok: true,
+      entry: { id, nickname, message, pinned: false, createdAt: nowMs },
+      items,
     }, 200, cors);
   }
 
@@ -1246,6 +1563,7 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
     const current = await loadPublicProfile(env);
     const profile = sanitizePublicProfile(input, current);
     await writePublicKv(env, 'profile', profile, Date.now());
+    purgePortfolioEdgeCache(request, ctx);
     return jsonResponse({ ok: true, profile }, 200, cors);
   }
 
@@ -1260,6 +1578,7 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
     if (input?.clear === true) {
       const profile = sanitizePublicProfile({ customAvatar: false, avatarVersion: 0 }, current);
       await writePublicKv(env, 'profile', profile, Date.now());
+      purgePortfolioEdgeCache(request, ctx);
       return jsonResponse({ ok: true, profile }, 200, cors);
     }
     const parsedImg = parsePublicImageDataUrl(input?.imageDataUrl || '', MAX_PUBLIC_AVATAR_BYTES);
@@ -1269,6 +1588,7 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
     await writePublicKv(env, 'custom_avatar', { dataUrl: parsedImg.dataUrl, updatedAt: nowMs }, nowMs);
     const profile = sanitizePublicProfile({ customAvatar: true, avatarVersion: nowMs }, current);
     await writePublicKv(env, 'profile', profile, nowMs);
+    purgePortfolioEdgeCache(request, ctx);
     return jsonResponse({ ok: true, profile }, 200, cors);
   }
 
@@ -1294,6 +1614,7 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
       updatedAt: nowMs,
     };
     await writePublicKv(env, 'now_playing', record, nowMs);
+    purgePortfolioEdgeCache(request, ctx);
     return jsonResponse({ ok: true, nowPlaying: record.isPlaying ? record : null }, 200, cors);
   }
 
@@ -1363,6 +1684,7 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
     }
 
     const memPage = await listPublicMemoriesMeta(env, { limit: 24, offset: 0 });
+    purgePortfolioEdgeCache(request, ctx, id);
     const item = memPage.items.find((x) => x.id === id) || {
       id,
       game,
@@ -1371,6 +1693,7 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
       caption,
       linkUrl,
       pinned: memPage.pinnedIds.includes(id),
+      reactions: {},
       imageUrl: `/api/public/memories/${encodeURIComponent(id)}/image?v=${nowMs}`,
       createdAt,
       updatedAt: nowMs,
@@ -1400,6 +1723,7 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
       ? [id, ...curPinned.filter((x) => x !== id)].slice(0, 24)
       : curPinned.filter((x) => x !== id);
     await writePublicKv(env, 'pinned_memories', nextPinned, Date.now());
+    purgePortfolioEdgeCache(request, ctx, id);
     const memPage = await listPublicMemoriesMeta(env, { limit: 24, offset: 0 });
     return jsonResponse({
       ok: true,
@@ -1423,10 +1747,12 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
     const id = cleanId(input?.id);
     if (!id) return jsonResponse({ error: 'Missing memory id.' }, 400, cors);
     await env.DB.prepare('DELETE FROM public_memories WHERE id = ?').bind(id).run();
+    await env.DB.prepare('DELETE FROM public_reactions WHERE memory_id = ?').bind(id).run().catch(() => {});
     const curPinned = await loadPinnedIds(env);
     if (curPinned.includes(id)) {
       await writePublicKv(env, 'pinned_memories', curPinned.filter((x) => x !== id), Date.now()).catch(() => {});
     }
+    purgePortfolioEdgeCache(request, ctx, id);
     const memPage = await listPublicMemoriesMeta(env, { limit: 24, offset: 0 });
     return jsonResponse({
       ok: true,
@@ -1436,6 +1762,28 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
       hasMoreMemories: memPage.hasMore,
       gameCounts: memPage.gameCounts,
     }, 200, cors);
+  }
+
+  if (path === '/api/public/guestbook/moderate' && request.method === 'POST') {
+    let input;
+    try {
+      input = await readJson(request);
+    } catch {
+      return jsonResponse({ error: 'Invalid request.' }, 400, cors);
+    }
+    const id = cleanId(input?.id);
+    const action = String(input?.action || '').trim().toLowerCase();
+    if (!id || !['delete', 'pin', 'unpin'].includes(action)) {
+      return jsonResponse({ error: 'Invalid moderation request.' }, 400, cors);
+    }
+    if (action === 'delete') {
+      await env.DB.prepare('DELETE FROM public_guestbook WHERE id = ?').bind(id).run();
+    } else {
+      await env.DB.prepare('UPDATE public_guestbook SET pinned = ? WHERE id = ?').bind(action === 'pin' ? 1 : 0, id).run();
+    }
+    purgePortfolioEdgeCache(request, ctx);
+    const items = await listPublicGuestbook(env, 30);
+    return jsonResponse({ ok: true, id, action, items }, 200, cors);
   }
 
   return jsonResponse({ error: 'Not found.' }, 404, cors);
