@@ -470,7 +470,7 @@ test('Worker serves Mobile PWA routes (/app, /manifest.webmanifest, /sw.js) with
   assert.equal(swRes.headers.get('service-worker-allowed'), '/');
   assert.match(swRes.headers.get('cache-control') || '', /no-store/);
   const swText = await swRes.text();
-  assert.match(swText, /velodesk-ayaka-pwa-v3\.6\.0/);
+  assert.match(swText, /velodesk-ayaka-pwa-v3\.6\.1/);
   assert.match(swText, /SKIP_WAITING/);
   assert.match(swText, /addEventListener\('push'/);
   assert.match(swText, /addEventListener\('notificationclick'/);
@@ -1065,10 +1065,10 @@ test('Public portfolio serves live osu! stats + memories while Owner Sync Key ga
   assert.match(hydratedHtml, /id="boot-data"/);
   assert.match(hydratedHtml, /Harumachi Clover/);
   assert.match(hydratedHtml, /Hollow Knight/);
-  assert.match(hydratedHtml, /\/assets\/portfolio\.css\?v=3\.6\.4/);
-  assert.match(hydratedHtml, /\/assets\/portfolio\.js\?v=3\.6\.4/);
+  assert.match(hydratedHtml, /\/assets\/portfolio\.css\?v=3\.6\.5/);
+  assert.match(hydratedHtml, /\/assets\/portfolio\.js\?v=3\.6\.5/);
 
-  const verAssetRes = await worker.fetch(new Request('https://worker.example/assets/portfolio.js?v=3.6.4'), fullEnv);
+  const verAssetRes = await worker.fetch(new Request('https://worker.example/assets/portfolio.js?v=3.6.5'), fullEnv);
   assert.equal(verAssetRes.status, 200);
   assert.equal(verAssetRes.headers.get('cache-control'), 'public, max-age=31536000, immutable');
 
@@ -1292,13 +1292,18 @@ test('Share Target Worker fallback, tilted IG game detect prompt, QHD WebP publi
   assert.match(html, /ig_story_aoi\.png/);
   assert.match(html, /id="share-action-sheet"/);
   assert.match(html, /id="portfolio-post-sheet"/);
+  assert.match(html, /id="crop-sheet"/);
+  assert.match(html, /id="btn-pf-open-crop"/);
   assert.match(html, /id="btn-upscale-publish"/);
   assert.match(html, /share-and-publish\.js/);
   assert.doesNotMatch(html, /\sonclick=|\sonchange=|\soninput=|\sonsubmit=/i);
 
-  // 3. Portfolio HTML exposes Android .apk link with zero inline handlers
+  // 3. Portfolio HTML exposes Android .apk link & interactive cropper with zero inline handlers
   const portHtml = fs.readFileSync('cloud/worker/public/index.html', 'utf8');
   assert.match(portHtml, /id="velodesk-apk-link"/);
+  assert.match(portHtml, /id="crop-modal"/);
+  assert.match(portHtml, /id="lb-crop-btn"/);
+  assert.match(portHtml, /id="btn-mem-open-crop"/);
   assert.match(portHtml, /AyakaDesk\.apk/);
   assert.doesNotMatch(portHtml, /\sonclick=|\sonchange=|\soninput=|\sonsubmit=/i);
 

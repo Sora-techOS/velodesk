@@ -742,6 +742,11 @@
             <small data-i18n="pickShotHint">AI detects the game automatically &amp; compresses to crisp WebP</small>
           </div>
         </label>
+        <div id="mem-image-tools" class="mem-image-tools" hidden>
+          <button type="button" id="btn-mem-open-crop" class="r2-btn r2-btn-sm r2-btn-ghost" data-i18n="cropBtn">✂ Crop</button>
+          <button type="button" id="btn-mem-reset-crop" class="r2-btn r2-btn-sm r2-btn-ghost" hidden data-i18n="resetCropBtn">↺ Original</button>
+          <button type="button" id="btn-mem-change-file" class="r2-btn r2-btn-sm r2-btn-ghost" data-i18n="changeImgBtn">Change image</button>
+        </div>
         <div id="mem-detect-status" class="detect-status" hidden></div>
 
         <div>
@@ -821,8 +826,53 @@
           <a id="lb-download-btn" class="r2-btn r2-btn-sm r2-btn-ghost" href="#" download>Download</a>
           <a id="lb-link" class="r2-btn r2-btn-sm r2-btn-ghost" href="#" target="_blank" rel="noopener noreferrer" hidden>Open link ↗</a>
           <button type="button" id="lb-pin-btn" class="r2-btn r2-btn-sm r2-btn-ghost owner-only" hidden>Pin</button>
+          <button type="button" id="lb-crop-btn" class="r2-btn r2-btn-sm r2-btn-ghost owner-only" hidden data-i18n="cropBtn">✂ Crop</button>
           <button type="button" id="lb-edit-btn" class="r2-btn r2-btn-sm r2-btn-ghost owner-only" hidden>Edit</button>
           <button type="button" id="lb-delete-btn" class="btn-danger owner-only" hidden>Delete</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== INTERACTIVE IMAGE CROP MODAL ==================== -->
+  <div id="crop-modal" class="modal-overlay" hidden>
+    <div class="modal-card modal-crop" role="dialog" aria-modal="true" aria-labelledby="crop-modal-title">
+      <div class="modal-head">
+        <div class="lb-head-info">
+          <h3 id="crop-modal-title" data-i18n="cropModalTitle">Crop screenshot</h3>
+          <span id="crop-dim-readout" class="r2-mono muted"></span>
+        </div>
+        <button type="button" class="icon-btn modal-close" data-close="crop-modal" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body form-stack">
+        <div class="crop-ratio-bar" id="crop-ratio-bar">
+          <button type="button" class="mini-chip active" data-ratio="1.6" data-i18n="cropCardRatio">16:10 · Card</button>
+          <button type="button" class="mini-chip" data-ratio="free" data-i18n="cropFreeRatio">Free</button>
+          <button type="button" class="mini-chip" data-ratio="1.7777778">16:9</button>
+          <button type="button" class="mini-chip" data-ratio="1.3333333">4:3</button>
+          <button type="button" class="mini-chip" data-ratio="1">1:1</button>
+          <button type="button" class="mini-chip" data-ratio="0.5625">9:16</button>
+          <button type="button" class="mini-chip" id="btn-crop-select-all" data-i18n="cropSelectAllBtn">Full</button>
+        </div>
+        <div class="crop-stage" id="crop-stage">
+          <div class="crop-canvas-wrap" id="crop-canvas-wrap">
+            <img id="crop-target-img" alt="Crop target">
+            <div class="crop-box" id="crop-box">
+              <div class="crop-grid" aria-hidden="true"></div>
+              <span class="crop-handle is-nw" data-handle="nw"></span>
+              <span class="crop-handle is-ne" data-handle="ne"></span>
+              <span class="crop-handle is-sw" data-handle="sw"></span>
+              <span class="crop-handle is-se" data-handle="se"></span>
+              <span class="crop-handle is-n" data-handle="n"></span>
+              <span class="crop-handle is-s" data-handle="s"></span>
+              <span class="crop-handle is-w" data-handle="w"></span>
+              <span class="crop-handle is-e" data-handle="e"></span>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="r2-btn r2-btn-sm r2-btn-ghost modal-close" data-close="crop-modal" data-i18n="cancelBtn">Cancel</button>
+          <button type="button" id="btn-crop-apply" class="r2-btn r2-btn-sm r2-btn-primary">Apply crop</button>
         </div>
       </div>
     </div>

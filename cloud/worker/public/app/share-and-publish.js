@@ -717,7 +717,16 @@
   }
 
   async function openPublisherFromSource(sourceObj, { sourceCanvas, alreadySaved = false, defaultCaption = '' } = {}) {
-    publishSource = { ...sourceObj, alreadySavedToVault: alreadySaved };
+    // Snapshot full-resolution canvas copy so MobileCropper can re-crop anytime without degrading quality
+    const { w: sw, h: sh } = PortfolioEncoder.getSourceDims(sourceCanvas);
+    let rawCanvas = null;
+    if (sw > 0 && sh > 0) {
+      rawCanvas = document.createElement('canvas');
+      rawCanvas.width = sw;
+      rawCanvas.height = sh;
+      rawCanvas.getContext('2d').drawImage(sourceCanvas, 0, 0, sw, sh);
+    }
+    publishSource = { ...sourceObj, rawSourceCanvas: rawCanvas, alreadySavedToVault: alreadySaved, isCropped: false };
     encodedPortfolio = null;
     lastPublishedImageUrl = '';
 
@@ -735,6 +744,7 @@
     $('pf-post-size-badge').textContent = 'Đang nén WebP 2K...';
     $('pf-post-detect-status').textContent = 'AI đang nhận diện game & tướng...';
     $('pf-post-detect-status').hidden = false;
+    if ($('btn-pf-reset-crop')) $('btn-pf-reset-crop').hidden = true;
     renderGameChips();
     host?.openSheet('portfolio-post-sheet');
 
@@ -941,12 +951,212 @@
     }
   }
 
+  /* ---------- Mobile Interactive Cropper ---------- */
+  function mFitRect(imgW, imgH, ratio) {
+    if (!ratio || !imgW || !imgH) return { x: 0, y: 0, w: 1, h: 1 };
+    const normRatio = ratio / (imgW / imgH);
+    let w = 0.94;
+    let h = w / normRatio;
+    if (h > 0.94) {
+      h = 0.94;
+      w = h * normRatio;
+    }
+    w = Math.min(1, Math.max(0.1, w));
+    h = Math.min(1, Math.max(0.1, h));
+    return { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
+  }
+
+  function mApplyResize(sr, dx, dy, handle, ratio, imgW, imgH) {
+    const MIN_S = 0.08;
+    const { x, y, w, h } = sr;
+    const right = x + w;
+    const bottom = y + h;
+    if (handle === 'move') {
+      return { x: Math.max(0, Math.min(1 - w, x + dx)), y: Math.max(0, Math.min(1 - h, y + dy)), w, h };
+    }
+    if (!ratio) {
+      let nx = x; let ny = y; let nr = right; let nb = bottom;
+      if (handle.includes('w')) nx = Math.max(0, Math.min(right - MIN_S, x + dx));
+      if (handle.includes('e')) nr = Math.min(1, Math.max(x + MIN_S, right + dx));
+      if (handle.includes('n')) ny = Math.max(0, Math.min(bottom - MIN_S, y + dy));
+      if (handle.includes('s')) nb = Math.min(1, Math.max(y + MIN_S, bottom + dy));
+      return { x: nx, y: ny, w: nr - nx, h: nb - ny };
+    }
+    const normRatio = ratio / (imgW / imgH);
+    const minW = Math.max(MIN_S, MIN_S * normRatio);
+    let ax = x; let ay = y; let dirX = 1; let dirY = 1; let rawW = w;
+    if (handle === 'se') { ax = x; ay = y; dirX = 1; dirY = 1; rawW = Math.max(w + dx, (h + dy) * normRatio); }
+    else if (handle === 'sw') { ax = right; ay = y; dirX = -1; dirY = 1; rawW = Math.max(w - dx, (h + dy) * normRatio); }
+    else if (handle === 'ne') { ax = x; ay = bottom; dirX = 1; dirY = -1; rawW = Math.max(w + dx, (h - dy) * normRatio); }
+    else if (handle === 'nw') { ax = right; ay = bottom; dirX = -1; dirY = -1; rawW = Math.max(w - dx, (h - dy) * normRatio); }
+    else if (handle === 'e') { ax = x; ay = y + h / 2; dirX = 1; dirY = 0; rawW = w + dx; }
+    else if (handle === 'w') { ax = right; ay = y + h / 2; dirX = -1; dirY = 0; rawW = w - dx; }
+    else if (handle === 's') { ax = x + w / 2; ay = y; dirX = 0; dirY = 1; rawW = (h + dy) * normRatio; }
+    else if (handle === 'n') { ax = x + w / 2; ay = bottom; dirX = 0; dirY = -1; rawW = (h - dy) * normRatio; }
+    const maxWX = dirX === 1 ? (1 - ax) : dirX === -1 ? ax : Math.min(ax, 1 - ax) * 2;
+    const maxHY = dirY === 1 ? (1 - ay) : dirY === -1 ? ay : Math.min(ay, 1 - ay) * 2;
+    const maxW = Math.max(0.05, Math.min(maxWX, maxHY * normRatio));
+    const nw = Math.max(Math.min(minW, maxW), Math.min(maxW, rawW));
+    const nh = nw / normRatio;
+    const nx = dirX === 1 ? ax : dirX === -1 ? ax - nw : ax - nw / 2;
+    const ny = dirY === 1 ? ay : dirY === -1 ? ay - nh : ay - nh / 2;
+    return { x: Math.max(0, Math.min(1 - nw, nx)), y: Math.max(0, Math.min(1 - nh, ny)), w: nw, h: nh };
+  }
+
+  const MobileCropper = {
+    ratio: 1.6,
+    rect: { x: 0, y: 0, w: 1, h: 1 },
+    imgW: 0,
+    imgH: 0,
+    previewUrl: '',
+    drag: null,
+
+    sync() {
+      const box = $('m-crop-box');
+      if (!box) return;
+      box.style.left = `${(this.rect.x * 100).toFixed(3)}%`;
+      box.style.top = `${(this.rect.y * 100).toFixed(3)}%`;
+      box.style.width = `${(this.rect.w * 100).toFixed(3)}%`;
+      box.style.height = `${(this.rect.h * 100).toFixed(3)}%`;
+      const dim = $('m-crop-dim');
+      if (dim && this.imgW && this.imgH) {
+        dim.textContent = `${Math.max(1, Math.round(this.rect.w * this.imgW))} × ${Math.max(1, Math.round(this.rect.h * this.imgH))} px`;
+      }
+    },
+
+    setRatio(val) {
+      this.ratio = val === 'free' ? null : Number(val);
+      document.querySelectorAll('#m-crop-ratios .math-chip[data-ratio]').forEach((b) => {
+        const hit = this.ratio === null
+          ? b.dataset.ratio === 'free'
+          : Math.abs(Number(b.dataset.ratio) - this.ratio) < 0.01;
+        b.classList.toggle('active', hit);
+      });
+      if (this.imgW && this.imgH) {
+        this.rect = this.ratio === null ? { x: 0.05, y: 0.05, w: 0.9, h: 0.9 } : mFitRect(this.imgW, this.imgH, this.ratio);
+        this.sync();
+      }
+    },
+
+    async open() {
+      if (!publishSource || !publishSource.rawSourceCanvas) return;
+      const src = publishSource.rawSourceCanvas;
+      const blob = await canvasToBlobAsync(src, 'image/jpeg', 0.9);
+      if (!blob) return;
+      if (this.previewUrl) URL.revokeObjectURL(this.previewUrl);
+      this.previewUrl = URL.createObjectURL(blob);
+      this.ratio = 1.6;
+      this.imgW = src.width;
+      this.imgH = src.height;
+      document.querySelectorAll('#m-crop-ratios .math-chip[data-ratio]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.ratio === '1.6');
+      });
+      const im = $('m-crop-img');
+      const ready = () => {
+        this.rect = mFitRect(this.imgW, this.imgH, this.ratio);
+        this.sync();
+      };
+      im.onload = ready;
+      im.src = this.previewUrl;
+      host?.openSheet('crop-sheet');
+      if (im.complete && im.naturalWidth > 0) ready();
+    },
+
+    async apply() {
+      if (!publishSource || !publishSource.rawSourceCanvas) return;
+      const src = publishSource.rawSourceCanvas;
+      const sx = Math.max(0, Math.min(src.width - 1, Math.round(this.rect.x * src.width)));
+      const sy = Math.max(0, Math.min(src.height - 1, Math.round(this.rect.y * src.height)));
+      const sw = Math.max(1, Math.min(src.width - sx, Math.round(this.rect.w * src.width)));
+      const sh = Math.max(1, Math.min(src.height - sy, Math.round(this.rect.h * src.height)));
+      const cropped = document.createElement('canvas');
+      cropped.width = sw;
+      cropped.height = sh;
+      cropped.getContext('2d').drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh);
+
+      const enc = await PortfolioEncoder.encodeForPortfolio(cropped);
+      cropped.width = 0;
+      encodedPortfolio = enc;
+      publishSource.isCropped = true;
+      $('pf-post-preview').src = enc.dataUrl;
+      $('pf-post-size-badge').textContent = `${enc.width}×${enc.height} · ${(enc.bytes / 1024).toFixed(0)} KB (${enc.mime === 'image/webp' ? 'WebP' : 'JPEG'})`;
+      $('pf-post-submit').disabled = false;
+      $('pf-post-submit').textContent = 'Đăng ngay lên trang cá nhân';
+      if ($('btn-pf-reset-crop')) $('btn-pf-reset-crop').hidden = false;
+      host?.closeSheet('crop-sheet');
+      host?.showToast('Đã áp dụng khung cắt ✨');
+    },
+  };
+
   /* ---------- Event Wiring ---------- */
   function bindUiEvents() {
     $('btn-share-primary')?.addEventListener('click', () => {
       const action = $('btn-share-primary').dataset.action || 'upscale';
       runShareAction(action);
     });
+    $('btn-pf-open-crop')?.addEventListener('click', () => MobileCropper.open());
+    $('btn-pf-reset-crop')?.addEventListener('click', async () => {
+      if (!publishSource || !publishSource.rawSourceCanvas) return;
+      const enc = await PortfolioEncoder.encodeForPortfolio(publishSource.rawSourceCanvas);
+      encodedPortfolio = enc;
+      publishSource.isCropped = false;
+      $('pf-post-preview').src = enc.dataUrl;
+      $('pf-post-size-badge').textContent = `${enc.width}×${enc.height} · ${(enc.bytes / 1024).toFixed(0)} KB (${enc.mime === 'image/webp' ? 'WebP' : 'JPEG'})`;
+      $('btn-pf-reset-crop').hidden = true;
+      host?.showToast('Đã khôi phục ảnh gốc.');
+    });
+    document.querySelectorAll('#m-crop-ratios .math-chip[data-ratio]').forEach((b) => {
+      b.addEventListener('click', () => MobileCropper.setRatio(b.dataset.ratio));
+    });
+    $('btn-m-crop-full')?.addEventListener('click', () => {
+      MobileCropper.ratio = null;
+      document.querySelectorAll('#m-crop-ratios .math-chip[data-ratio]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.ratio === 'free');
+      });
+      MobileCropper.rect = { x: 0, y: 0, w: 1, h: 1 };
+      MobileCropper.sync();
+    });
+    $('btn-m-crop-apply')?.addEventListener('click', () => MobileCropper.apply());
+
+    const mBox = $('m-crop-box');
+    const mWrap = $('m-crop-canvas-wrap');
+    if (mBox && mWrap) {
+      mBox.addEventListener('pointerdown', (e) => {
+        const hEl = e.target.closest('.m-crop-handle');
+        const handle = hEl ? hEl.dataset.handle : 'move';
+        e.preventDefault();
+        e.stopPropagation();
+        const wr = mWrap.getBoundingClientRect();
+        if (!wr.width || !wr.height) return;
+        MobileCropper.drag = {
+          handle,
+          sx: e.clientX,
+          sy: e.clientY,
+          ww: wr.width,
+          wh: wr.height,
+          sr: { ...MobileCropper.rect },
+        };
+        if (mBox.setPointerCapture) mBox.setPointerCapture(e.pointerId);
+      });
+      mBox.addEventListener('pointermove', (e) => {
+        if (!MobileCropper.drag) return;
+        const d = MobileCropper.drag;
+        MobileCropper.rect = mApplyResize(
+          d.sr,
+          (e.clientX - d.sx) / d.ww,
+          (e.clientY - d.sy) / d.wh,
+          d.handle,
+          MobileCropper.ratio,
+          MobileCropper.imgW,
+          MobileCropper.imgH
+        );
+        MobileCropper.sync();
+      });
+      const mEnd = () => { MobileCropper.drag = null; };
+      mBox.addEventListener('pointerup', mEnd);
+      mBox.addEventListener('pointercancel', mEnd);
+    }
+
     $('btn-batch-cancel')?.addEventListener('click', () => { batchCancel = true; });
     $('portfolio-post-form')?.addEventListener('submit', submitPortfolioPost);
     $('btn-pf-open-web')?.addEventListener('click', () => {

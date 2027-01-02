@@ -783,6 +783,10 @@
           <div class="pf-preview-meta">
             <span id="pf-post-size-badge" class="upscale-dim-badge">WebP 2K</span>
             <small id="pf-post-detect-status" class="muted-text">AI đang nhận diện game...</small>
+            <div class="pf-crop-actions">
+              <button type="button" id="btn-pf-open-crop" class="pill-btn btn-xs">✂ Cắt khung</button>
+              <button type="button" id="btn-pf-reset-crop" class="mini-btn" hidden>↺ Gốc</button>
+            </div>
           </div>
         </div>
 
@@ -823,6 +827,49 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MOBILE INTERACTIVE CROP SHEET -->
+  <div id="crop-sheet" class="sheet-overlay" hidden>
+    <div class="sheet-panel sheet-tall">
+      <div class="sheet-head">
+        <div>
+          <h3>Cắt khung ảnh</h3>
+          <small id="m-crop-dim">Kéo góc hoặc kéo giữa khung</small>
+        </div>
+        <button type="button" class="icon-pill sheet-close" data-close="crop-sheet" aria-label="Đóng">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="sheet-body form-stack">
+        <div class="math-toolbar" id="m-crop-ratios">
+          <button type="button" class="math-chip active" data-ratio="1.6">16:10 · Khít thẻ</button>
+          <button type="button" class="math-chip" data-ratio="free">Tự do</button>
+          <button type="button" class="math-chip" data-ratio="1.7777778">16:9</button>
+          <button type="button" class="math-chip" data-ratio="1.3333333">4:3</button>
+          <button type="button" class="math-chip" data-ratio="1">1:1</button>
+          <button type="button" class="math-chip" data-ratio="0.5625">9:16</button>
+          <button type="button" class="math-chip" id="btn-m-crop-full">Full</button>
+        </div>
+        <div class="m-crop-stage">
+          <div class="m-crop-wrap" id="m-crop-canvas-wrap">
+            <img id="m-crop-img" alt="Ảnh cắt">
+            <div class="m-crop-box" id="m-crop-box">
+              <div class="m-crop-grid" aria-hidden="true"></div>
+              <span class="m-crop-handle is-nw" data-handle="nw"></span>
+              <span class="m-crop-handle is-ne" data-handle="ne"></span>
+              <span class="m-crop-handle is-sw" data-handle="sw"></span>
+              <span class="m-crop-handle is-se" data-handle="se"></span>
+              <span class="m-crop-handle is-n" data-handle="n"></span>
+              <span class="m-crop-handle is-s" data-handle="s"></span>
+              <span class="m-crop-handle is-w" data-handle="w"></span>
+              <span class="m-crop-handle is-e" data-handle="e"></span>
+            </div>
+          </div>
+        </div>
+        <button type="button" id="btn-m-crop-apply" class="btn-primary btn-full">Áp dụng cắt</button>
+      </div>
     </div>
   </div>
 

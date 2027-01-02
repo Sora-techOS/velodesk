@@ -135,6 +135,15 @@
       detecting: 'AI is detecting the game...',
       detectedPrefix: 'Detected:',
       copiedDiscord: 'Copied Discord:',
+      cropBtn: '✂ Crop',
+      resetCropBtn: '↺ Original',
+      changeImgBtn: 'Change image',
+      cropModalTitle: 'Crop screenshot',
+      cropCardRatio: '16:10 · Card',
+      cropFreeRatio: 'Free',
+      cropSelectAllBtn: 'Full',
+      cropApplyBtn: 'Apply crop',
+      cropSaveDirectBtn: 'Save crop',
       footerTag: 'Built with Rust, Tauri v2 & Cloudflare Workers. Hosting VeloDesk, Ayaka PWA, and Sora 24/7.',
       footerCol1: 'Site',
       footerCol2: 'Apps',
@@ -226,6 +235,15 @@
       detecting: 'AI đang nhận diện game...',
       detectedPrefix: 'Đã nhận diện:',
       copiedDiscord: 'Đã sao chép Discord:',
+      cropBtn: '✂ Cắt ảnh',
+      resetCropBtn: '↺ Ảnh gốc',
+      changeImgBtn: 'Đổi ảnh',
+      cropModalTitle: 'Cắt khung ảnh',
+      cropCardRatio: '16:10 · Khít thẻ',
+      cropFreeRatio: 'Tự do',
+      cropSelectAllBtn: 'Full ảnh',
+      cropApplyBtn: 'Áp dụng cắt',
+      cropSaveDirectBtn: 'Lưu ảnh đã cắt',
       footerTag: 'Xây bằng Rust, Tauri v2 & Cloudflare Workers. Vận hành VeloDesk, Ayaka PWA và Sora 24/7.',
       footerCol1: 'Trang',
       footerCol2: 'Ứng dụng',
@@ -277,6 +295,8 @@
     release: null,
     nowPlaying: null,
     pendingImageDataUrl: '',
+    originalImageSource: '',
+    isImageCropped: false,
     editingMemoryId: '',
     activeLightboxList: [],
     activeLightboxIndex: -1,
@@ -1303,6 +1323,8 @@
       pinBtn.hidden = !State.isOwner;
       pinBtn.textContent = item.pinned ? t('unpinBtn') : t('pinBtn');
     }
+    const cropBtn = $('lb-crop-btn');
+    if (cropBtn) cropBtn.hidden = !State.isOwner;
     $('lb-edit-btn').hidden = !State.isOwner;
     $('lb-delete-btn').hidden = !State.isOwner;
   }
@@ -1432,9 +1454,17 @@
     openModal('project-modal');
   }
 
+  function syncMemImageTools(hasImage) {
+    const tools = $('mem-image-tools');
+    if (tools) tools.hidden = !hasImage;
+    const resetBtn = $('btn-mem-reset-crop');
+    if (resetBtn) resetBtn.hidden = !(hasImage && State.isImageCropped && State.originalImageSource);
+  }
+
   function openMemoryModal(item = null, presetGame = 'Liên Quân Mobile') {
     State.editingMemoryId = item ? item.id : '';
     State.pendingImageDataUrl = '';
+    State.isImageCropped = false;
     $('memory-modal-title').textContent = item
       ? (State.lang === 'vi' ? 'Sửa kỷ niệm' : 'Edit memory')
       : t('postMemoryBtn');
@@ -1450,14 +1480,17 @@
     const prev = $('mem-preview-img');
     const copy = $('mem-upload-copy');
     const src = memImgSrc(item);
+    State.originalImageSource = src || '';
     if (src) {
       prev.src = src;
       prev.hidden = false;
       copy.hidden = true;
+      syncMemImageTools(true);
     } else {
       prev.hidden = true;
       prev.src = '';
       copy.hidden = false;
+      syncMemImageTools(false);
     }
     openModal('memory-modal');
   }
@@ -1504,16 +1537,355 @@
     });
   }
 
+  function canvasToBlobAsync(canvas, mime, quality) {
+    return new Promise((resolve) => canvas.toBlob((b) => resolve(b), mime, quality));
+  }
+
+  function blobToDataUrlAsync(blob) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result || ''));
+      r.onerror = () => reject(new Error('Could not encode image.'));
+      r.readAsDataURL(blob);
+    });
+  }
+
+  async function encodeCroppedRegion(img, rect, maxSide = 2200, maxBytes = 900 * 1024) {
+    const natW = img.naturalWidth || img.width;
+    const natH = img.naturalHeight || img.height;
+    const sx = Math.max(0, Math.min(natW - 1, Math.round(rect.x * natW)));
+    const sy = Math.max(0, Math.min(natH - 1, Math.round(rect.y * natH)));
+    const sw = Math.max(1, Math.min(natW - sx, Math.round(rect.w * natW)));
+    const sh = Math.max(1, Math.min(natH - sy, Math.round(rect.h * natH)));
+
+    let scale = Math.min(1, maxSide / Math.max(sw, sh));
+    let dw = Math.max(1, Math.round(sw * scale));
+    let dh = Math.max(1, Math.round(sh * scale));
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const qualities = [0.88, 0.82, 0.76, 0.70];
+    let bestBlob = null;
+
+    for (let round = 0; round < 3; round += 1) {
+      canvas.width = dw;
+      canvas.height = dh;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.clearRect(0, 0, dw, dh);
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+      for (const q of qualities) {
+        let blob = await canvasToBlobAsync(canvas, 'image/webp', q);
+        if (!blob || blob.type !== 'image/webp') {
+          blob = await canvasToBlobAsync(canvas, 'image/jpeg', q);
+        }
+        if (blob && (!bestBlob || blob.size < bestBlob.size)) bestBlob = blob;
+        if (blob && blob.size <= maxBytes) {
+          bestBlob = blob;
+          break;
+        }
+      }
+      if (bestBlob && bestBlob.size <= maxBytes) break;
+      dw = Math.max(480, Math.round(dw * 0.82));
+      dh = Math.max(480, Math.round(dh * 0.82));
+    }
+    canvas.width = 0;
+    canvas.height = 0;
+    if (!bestBlob) throw new Error('Could not encode cropped image.');
+    return blobToDataUrlAsync(bestBlob);
+  }
+
+  function computeFittedRect(imgW, imgH, ratio) {
+    if (!ratio || !imgW || !imgH) return { x: 0, y: 0, w: 1, h: 1 };
+    const normRatio = ratio / (imgW / imgH); // box width / box height in normalized [0..1] coords
+    let w = 0.94;
+    let h = w / normRatio;
+    if (h > 0.94) {
+      h = 0.94;
+      w = h * normRatio;
+    }
+    w = Math.min(1, Math.max(0.1, w));
+    h = Math.min(1, Math.max(0.1, h));
+    return { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
+  }
+
+  function applyCropResize(startRect, dx, dy, handle, ratio, imgW, imgH) {
+    const MIN_S = 0.08;
+    let { x, y, w, h } = startRect;
+    const right = x + w;
+    const bottom = y + h;
+
+    if (handle === 'move') {
+      return {
+        x: Math.max(0, Math.min(1 - w, x + dx)),
+        y: Math.max(0, Math.min(1 - h, y + dy)),
+        w,
+        h,
+      };
+    }
+
+    if (!ratio) {
+      let nx = x;
+      let ny = y;
+      let nr = right;
+      let nb = bottom;
+      if (handle.includes('w')) nx = Math.max(0, Math.min(right - MIN_S, x + dx));
+      if (handle.includes('e')) nr = Math.min(1, Math.max(x + MIN_S, right + dx));
+      if (handle.includes('n')) ny = Math.max(0, Math.min(bottom - MIN_S, y + dy));
+      if (handle.includes('s')) nb = Math.min(1, Math.max(y + MIN_S, bottom + dy));
+      return { x: nx, y: ny, w: nr - nx, h: nb - ny };
+    }
+
+    const normRatio = ratio / (imgW / imgH);
+    const minW = Math.max(MIN_S, MIN_S * normRatio);
+
+    let anchorX = x;
+    let anchorY = y;
+    let dirX = 1;
+    let dirY = 1;
+    let rawW = w;
+
+    if (handle === 'se') {
+      anchorX = x; anchorY = y; dirX = 1; dirY = 1;
+      rawW = Math.max(w + dx, (h + dy) * normRatio);
+    } else if (handle === 'sw') {
+      anchorX = right; anchorY = y; dirX = -1; dirY = 1;
+      rawW = Math.max(w - dx, (h + dy) * normRatio);
+    } else if (handle === 'ne') {
+      anchorX = x; anchorY = bottom; dirX = 1; dirY = -1;
+      rawW = Math.max(w + dx, (h - dy) * normRatio);
+    } else if (handle === 'nw') {
+      anchorX = right; anchorY = bottom; dirX = -1; dirY = -1;
+      rawW = Math.max(w - dx, (h - dy) * normRatio);
+    } else if (handle === 'e') {
+      anchorX = x; anchorY = y + h / 2; dirX = 1; dirY = 0;
+      rawW = w + dx;
+    } else if (handle === 'w') {
+      anchorX = right; anchorY = y + h / 2; dirX = -1; dirY = 0;
+      rawW = w - dx;
+    } else if (handle === 's') {
+      anchorX = x + w / 2; anchorY = y; dirX = 0; dirY = 1;
+      rawW = (h + dy) * normRatio;
+    } else if (handle === 'n') {
+      anchorX = x + w / 2; anchorY = bottom; dirX = 0; dirY = -1;
+      rawW = (h - dy) * normRatio;
+    }
+
+    const maxWByX = dirX === 1 ? (1 - anchorX) : dirX === -1 ? anchorX : Math.min(anchorX, 1 - anchorX) * 2;
+    const maxHByY = dirY === 1 ? (1 - anchorY) : dirY === -1 ? anchorY : Math.min(anchorY, 1 - anchorY) * 2;
+    const maxW = Math.max(0.05, Math.min(maxWByX, maxHByY * normRatio));
+    const nw = Math.max(Math.min(minW, maxW), Math.min(maxW, rawW));
+    const nh = nw / normRatio;
+
+    const nx = dirX === 1 ? anchorX : dirX === -1 ? anchorX - nw : anchorX - nw / 2;
+    const ny = dirY === 1 ? anchorY : dirY === -1 ? anchorY - nh : anchorY - nh / 2;
+    return {
+      x: Math.max(0, Math.min(1 - nw, nx)),
+      y: Math.max(0, Math.min(1 - nh, ny)),
+      w: nw,
+      h: nh,
+    };
+  }
+
+  const CropController = {
+    mode: 'modal', // 'modal' | 'direct'
+    directItem: null,
+    ratio: 1.6,
+    rect: { x: 0, y: 0, w: 1, h: 1 },
+    imgW: 0,
+    imgH: 0,
+    drag: null,
+    bound: false,
+
+    syncBoxUi() {
+      const box = $('crop-box');
+      if (!box) return;
+      box.style.left = `${(this.rect.x * 100).toFixed(3)}%`;
+      box.style.top = `${(this.rect.y * 100).toFixed(3)}%`;
+      box.style.width = `${(this.rect.w * 100).toFixed(3)}%`;
+      box.style.height = `${(this.rect.h * 100).toFixed(3)}%`;
+      const readout = $('crop-dim-readout');
+      if (readout && this.imgW && this.imgH) {
+        const pxW = Math.max(1, Math.round(this.rect.w * this.imgW));
+        const pxH = Math.max(1, Math.round(this.rect.h * this.imgH));
+        readout.textContent = `${pxW} × ${pxH}`;
+      }
+    },
+
+    setRatio(ratioVal) {
+      this.ratio = ratioVal === 'free' ? null : Number(ratioVal);
+      document.querySelectorAll('#crop-ratio-bar .mini-chip[data-ratio]').forEach((btn) => {
+        const matches = this.ratio === null
+          ? btn.dataset.ratio === 'free'
+          : Math.abs(Number(btn.dataset.ratio) - this.ratio) < 0.01;
+        btn.classList.toggle('active', matches);
+      });
+      if (this.imgW && this.imgH) {
+        this.rect = this.ratio === null ? { x: 0.05, y: 0.05, w: 0.9, h: 0.9 } : computeFittedRect(this.imgW, this.imgH, this.ratio);
+        this.syncBoxUi();
+      }
+    },
+
+    selectAll() {
+      this.ratio = null;
+      document.querySelectorAll('#crop-ratio-bar .mini-chip[data-ratio]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.ratio === 'free');
+      });
+      this.rect = { x: 0, y: 0, w: 1, h: 1 };
+      this.syncBoxUi();
+    },
+
+    open(src, { mode = 'modal', directItem = null, defaultRatio = 1.6 } = {}) {
+      if (!src) return;
+      this.bindOnce();
+      this.mode = mode;
+      this.directItem = directItem;
+      this.ratio = defaultRatio === 'free' ? null : Number(defaultRatio);
+      const applyBtn = $('btn-crop-apply');
+      if (applyBtn) {
+        applyBtn.disabled = false;
+        applyBtn.textContent = mode === 'direct' ? t('cropSaveDirectBtn') : t('cropApplyBtn');
+      }
+      document.querySelectorAll('#crop-ratio-bar .mini-chip[data-ratio]').forEach((btn) => {
+        btn.classList.toggle('active', this.ratio !== null && Math.abs(Number(btn.dataset.ratio) - this.ratio) < 0.01);
+      });
+
+      const img = $('crop-target-img');
+      const initRect = () => {
+        this.imgW = img.naturalWidth || img.width || 1;
+        this.imgH = img.naturalHeight || img.height || 1;
+        this.rect = computeFittedRect(this.imgW, this.imgH, this.ratio);
+        this.syncBoxUi();
+      };
+      img.onload = initRect;
+      openModal('crop-modal');
+      if (img.src !== src) {
+        img.src = src;
+      } else if (img.complete && img.naturalWidth > 0) {
+        initRect();
+      }
+    },
+
+    bindOnce() {
+      if (this.bound) return;
+      this.bound = true;
+
+      document.querySelectorAll('#crop-ratio-bar .mini-chip[data-ratio]').forEach((btn) => {
+        btn.addEventListener('click', () => this.setRatio(btn.dataset.ratio));
+      });
+      $('btn-crop-select-all')?.addEventListener('click', () => this.selectAll());
+
+      const box = $('crop-box');
+      const wrap = $('crop-canvas-wrap');
+      if (!box || !wrap) return;
+
+      box.addEventListener('pointerdown', (e) => {
+        const handleEl = e.target.closest('.crop-handle');
+        const handle = handleEl ? handleEl.dataset.handle : 'move';
+        e.preventDefault();
+        e.stopPropagation();
+        const wr = wrap.getBoundingClientRect();
+        if (!wr.width || !wr.height) return;
+        this.drag = {
+          handle,
+          startX: e.clientX,
+          startY: e.clientY,
+          wrapW: wr.width,
+          wrapH: wr.height,
+          startRect: { ...this.rect },
+        };
+        if (box.setPointerCapture) box.setPointerCapture(e.pointerId);
+      });
+
+      box.addEventListener('pointermove', (e) => {
+        if (!this.drag) return;
+        const dx = (e.clientX - this.drag.startX) / this.drag.wrapW;
+        const dy = (e.clientY - this.drag.startY) / this.drag.wrapH;
+        this.rect = applyCropResize(
+          this.drag.startRect,
+          dx,
+          dy,
+          this.drag.handle,
+          this.ratio,
+          this.imgW,
+          this.imgH
+        );
+        this.syncBoxUi();
+      });
+
+      const endDrag = () => { this.drag = null; };
+      box.addEventListener('pointerup', endDrag);
+      box.addEventListener('pointercancel', endDrag);
+
+      $('btn-crop-apply')?.addEventListener('click', async () => {
+        const img = $('crop-target-img');
+        const btn = $('btn-crop-apply');
+        if (!img || !img.naturalWidth) return;
+        btn.disabled = true;
+        try {
+          const croppedDataUrl = await encodeCroppedRegion(img, this.rect, 2200, 900 * 1024);
+          if (this.mode === 'direct' && this.directItem) {
+            const item = this.directItem;
+            const res = await apiJson('/api/public/memories', {
+              method: 'POST',
+              body: {
+                id: item.id,
+                game: item.game,
+                title: item.title,
+                badge: item.badge || '',
+                caption: item.caption || '',
+                linkUrl: item.linkUrl || '',
+                pinned: Boolean(item.pinned),
+                imageDataUrl: croppedDataUrl,
+              },
+            });
+            if (Array.isArray(res.memories)) State.memories = res.memories;
+            if (typeof res.totalMemories === 'number') State.totalMemories = res.totalMemories;
+            State.hasMoreMemories = Boolean(res.hasMoreMemories);
+            if (res.gameCounts) State.gameCounts = res.gameCounts;
+            renderGameTabs();
+            renderMemories();
+            if (res.item) {
+              const filtered = getFilteredMemories();
+              State.activeLightboxList = filtered;
+              const nextIdx = filtered.findIndex((x) => x.id === res.item.id);
+              State.activeLightboxIndex = nextIdx >= 0 ? nextIdx : 0;
+              renderActiveLightbox();
+            }
+            closeModal('crop-modal');
+            showToast(State.lang === 'vi' ? 'Đã lưu ảnh cắt mới!' : 'Cropped image saved!');
+          } else {
+            State.pendingImageDataUrl = croppedDataUrl;
+            State.isImageCropped = true;
+            $('mem-preview-img').src = croppedDataUrl;
+            $('mem-preview-img').hidden = false;
+            $('mem-upload-copy').hidden = true;
+            syncMemImageTools(true);
+            closeModal('crop-modal');
+            showToast(State.lang === 'vi' ? 'Đã áp dụng khung cắt.' : 'Crop applied.');
+          }
+        } catch (err) {
+          showToast(err.message || 'Could not crop image.');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    },
+  };
+
   async function processSelectedMemoryFile(file) {
     if (!file || !String(file.type || '').startsWith('image/')) return;
     const errEl = $('memory-error');
     errEl.hidden = true;
     try {
-      const dataUrl = await compressImage(file, 1600, 1250000, false);
+      const dataUrl = await compressImage(file, 2200, 1250000, false);
+      State.originalImageSource = dataUrl;
       State.pendingImageDataUrl = dataUrl;
+      State.isImageCropped = false;
       $('mem-preview-img').src = dataUrl;
       $('mem-preview-img').hidden = false;
       $('mem-upload-copy').hidden = true;
+      syncMemImageTools(true);
 
       const st = $('mem-detect-status');
       st.textContent = t('detecting');
@@ -2331,6 +2703,32 @@
       } catch (err) {
         showToast(err.message || 'Pin failed.');
       }
+    });
+
+    $('btn-mem-open-crop')?.addEventListener('click', () => {
+      const src = State.originalImageSource || State.pendingImageDataUrl || $('mem-preview-img').src;
+      if (src) CropController.open(src, { mode: 'modal', defaultRatio: 1.6 });
+    });
+    $('btn-mem-reset-crop')?.addEventListener('click', () => {
+      if (!State.originalImageSource) return;
+      State.pendingImageDataUrl = State.originalImageSource.startsWith('data:') ? State.originalImageSource : '';
+      State.isImageCropped = false;
+      $('mem-preview-img').src = State.originalImageSource;
+      syncMemImageTools(true);
+      showToast(State.lang === 'vi' ? 'Đã khôi phục ảnh gốc.' : 'Restored original image.');
+    });
+    $('btn-mem-change-file')?.addEventListener('click', () => {
+      $('mem-file-input')?.click();
+    });
+
+    $('lb-crop-btn')?.addEventListener('click', () => {
+      const item = State.activeLightboxItem;
+      if (!item) return;
+      if (!State.isOwner) {
+        openModal('owner-modal');
+        return;
+      }
+      CropController.open(memImgSrc(item), { mode: 'direct', directItem: item, defaultRatio: 1.6 });
     });
 
     $('lb-edit-btn').addEventListener('click', () => {
