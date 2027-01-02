@@ -1,4 +1,4 @@
-export const PORTFOLIO_ASSET_REV = '3.7.0';
+export const PORTFOLIO_ASSET_REV = '3.8.0';
 
 export const PORTFOLIO_CSP = "default-src 'self'; img-src 'self' data: blob: https://a.ppy.sh https://assets.ppy.sh; media-src 'self' https://b.ppy.sh; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
@@ -36,9 +36,11 @@ const VALID_CARD_COLORS = new Set(['#a48dff', '#ff66ab', '#f2a23a', '#5cc8ff', '
 const OSU_CACHE_TTL_MS = 15 * 60 * 1000;
 const OSU_BEATMAP_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const RELEASE_CACHE_TTL_MS = 60 * 60 * 1000;
-const NOW_PLAYING_TTL_MS = 5 * 60 * 1000;
+const NOW_PLAYING_TTL_MS = 3 * 60 * 1000;
 const MAX_PUBLIC_MEMORIES = 120;
-const MAX_PUBLIC_IMAGE_BYTES = 950 * 1024;
+const MAX_PUBLIC_IMAGE_BYTES = 4.8 * 1024 * 1024;
+const INLINE_MEMORY_MAX_CHARS = 700_000;
+const MEMORY_CHUNK_CHARS = 600_000;
 const MAX_PUBLIC_AVATAR_BYTES = 260 * 1024;
 const AUTH_WINDOW_MS = 10 * 60 * 1000;
 const AUTH_MAX_FAILS = 8;
@@ -392,6 +394,9 @@ export async function ensurePortfolioTables(env) {
       "CREATE TABLE IF NOT EXISTS public_memories (id TEXT PRIMARY KEY, game TEXT NOT NULL, title TEXT NOT NULL, badge TEXT NOT NULL DEFAULT '', caption TEXT NOT NULL DEFAULT '', link_url TEXT NOT NULL DEFAULT '', image_data TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"
     ).run();
     await env.DB.prepare(
+      'CREATE TABLE IF NOT EXISTS public_memory_chunks (memory_id TEXT NOT NULL, chunk_index INTEGER NOT NULL, data_chunk TEXT NOT NULL, PRIMARY KEY (memory_id, chunk_index))'
+    ).run();
+    await env.DB.prepare(
       'CREATE INDEX IF NOT EXISTS idx_public_memories_created ON public_memories(created_at DESC)'
     ).run();
     await env.DB.prepare(
@@ -568,18 +573,66 @@ async function loadPinnedIds(env) {
   return list.map((id) => cleanId(id)).filter(Boolean).slice(0, 24);
 }
 
+async function storeMemoryImageChunks(env, id, dataUrl, mime) {
+  if (!dataUrl || dataUrl.length <= INLINE_MEMORY_MAX_CHARS) {
+    try {
+      await env.DB.prepare('DELETE FROM public_memory_chunks WHERE memory_id = ?').bind(id).run();
+    } catch {}
+    return dataUrl;
+  }
+  const chunks = [];
+  for (let off = 0; off < dataUrl.length; off += MEMORY_CHUNK_CHARS) {
+    chunks.push(dataUrl.slice(off, off + MEMORY_CHUNK_CHARS));
+  }
+  await env.DB.prepare('DELETE FROM public_memory_chunks WHERE memory_id = ?').bind(id).run().catch(() => {});
+  const stmts = chunks.map((chunk, idx) =>
+    env.DB.prepare(
+      'INSERT INTO public_memory_chunks (memory_id, chunk_index, data_chunk) VALUES (?, ?, ?)'
+    ).bind(id, idx, chunk)
+  );
+  if (typeof env.DB.batch === 'function') {
+    for (let i = 0; i < stmts.length; i += 2) {
+      await env.DB.batch(stmts.slice(i, i + 2));
+    }
+  } else {
+    for (const st of stmts) await st.run();
+  }
+  return `__CHUNKED__:${mime}:${chunks.length}`;
+}
+
+async function resolveMemoryDataUrl(env, id, rawImageData) {
+  const s = String(rawImageData || '');
+  if (!s.startsWith('__CHUNKED__:')) return s;
+  try {
+    const res = await env.DB.prepare(
+      'SELECT data_chunk FROM public_memory_chunks WHERE memory_id = ? ORDER BY chunk_index ASC'
+    ).bind(id).all();
+    const rows = Array.isArray(res?.results) ? res.results : [];
+    if (!rows.length) return '';
+    return rows.map((r) => String(r.data_chunk || '')).join('');
+  } catch {
+    return '';
+  }
+}
+
 export async function loadPublicNowPlaying(env) {
   const saved = await readPublicKv(env, 'now_playing');
   const val = saved?.value;
-  if (!val || typeof val !== 'object' || !val.isPlaying || !val.track) return null;
+  if (!val || typeof val !== 'object') return null;
+  const isPlaying = Boolean(val.isPlaying && val.track);
+  const osuRunning = Boolean(val.osuRunning);
+  if (!isPlaying && !osuRunning) return null;
   const updatedAt = Number(val.updatedAt || saved.updatedAt) || 0;
   if (!updatedAt || (Date.now() - updatedAt) > NOW_PLAYING_TTL_MS) return null;
   return {
-    track: cleanString(String(val.track || '').trim(), 120),
-    artist: cleanString(String(val.artist || '').trim(), 100),
-    album: cleanString(String(val.album || '').trim(), 100),
-    isPlaying: true,
+    track: isPlaying ? cleanString(String(val.track || '').trim(), 120) : '',
+    artist: isPlaying ? cleanString(String(val.artist || '').trim(), 100) : '',
+    album: isPlaying ? cleanString(String(val.album || '').trim(), 100) : '',
+    isPlaying,
     source: cleanString(String(val.source || 'Spotify').trim(), 32) || 'Spotify',
+    lyricLine: isPlaying ? cleanString(String(val.lyricLine || '').trim(), 140) : '',
+    osuRunning,
+    osuBeatmap: osuRunning ? cleanString(String(val.osuBeatmap || '').trim(), 120) : '',
     updatedAt,
   };
 }
@@ -1265,9 +1318,9 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
     if (request.headers.get('if-none-match') === etag) {
       return new Response(null, { status: 304, headers: baseHeaders });
     }
-    const decoded = decodeDataUrlBinary(row.image_data);
+    const decoded = decodeDataUrlBinary(await resolveMemoryDataUrl(env, id, row.image_data));
     if (!decoded) return new Response(null, { status: 404, headers: cors });
-    return new Response(isHead ? null : decoded.bytes, {
+    const imgResp = new Response(isHead ? null : decoded.bytes, {
       status: 200,
       headers: {
         ...baseHeaders,
@@ -1275,6 +1328,16 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
         'content-length': String(decoded.bytes.byteLength),
       },
     });
+    if (!isHead) {
+      try {
+        const edgeCache = globalThis.caches?.default;
+        if (edgeCache && typeof edgeCache.put === 'function') {
+          const putP = edgeCache.put(request, imgResp.clone()).catch(() => {});
+          if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putP);
+        }
+      } catch {}
+    }
+    return imgResp;
   }
 
   // 2. Binary custom avatar endpoint
@@ -1458,6 +1521,18 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
     return jsonResponse({ ok: true, osu }, 200, cors);
   }
 
+  // 5b. Live Web Now Playing / osu! status polling endpoint
+  if (path === '/api/public/now-playing' && isGetOrHead) {
+    if (isHead) {
+      return new Response(null, {
+        status: 200,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...cors },
+      });
+    }
+    const nowPlaying = await loadPublicNowPlaying(env);
+    return jsonResponse({ ok: true, nowPlaying }, 200, cors);
+  }
+
   // 5. Latest VeloDesk GitHub release (SWR 1h)
   if (path === '/api/public/velodesk-release' && isGetOrHead) {
     if (isHead) {
@@ -1512,10 +1587,12 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
     for (const r of (Array.isArray(rawImagesRes?.results) ? rawImagesRes.results : [])) {
       if (r && r.id && r.image_data) imageMap.set(String(r.id), r.image_data);
     }
-    const memoriesWithData = memPage.items.map((item) => ({
-      ...item,
-      imageData: imageMap.get(item.id) || '',
-    }));
+    const memoriesWithData = await Promise.all(
+      memPage.items.map(async (item) => ({
+        ...item,
+        imageData: await resolveMemoryDataUrl(env, item.id, imageMap.get(item.id) || ''),
+      }))
+    );
     const customAvatarDataUrl = (customAvatarRow?.value && customAvatarRow.value.dataUrl) || '';
     const dateTag = new Date().toISOString().slice(0, 10);
     return jsonResponse({
@@ -1599,23 +1676,29 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
     } catch {
       return jsonResponse({ error: 'Invalid now-playing payload.' }, 400, cors);
     }
-    const isPlaying = Boolean(input?.isPlaying);
-    const track = cleanString(String(input?.track || '').trim(), 120);
-    const artist = cleanString(String(input?.artist || '').trim(), 100);
-    const album = cleanString(String(input?.album || '').trim(), 100);
+    const isPlaying = Boolean(input?.isPlaying && String(input?.track || '').trim());
+    const track = isPlaying ? cleanString(String(input?.track || '').trim(), 120) : '';
+    const artist = isPlaying ? cleanString(String(input?.artist || '').trim(), 100) : '';
+    const album = isPlaying ? cleanString(String(input?.album || '').trim(), 100) : '';
     const source = cleanString(String(input?.source || 'Spotify').trim(), 32) || 'Spotify';
+    const lyricLine = isPlaying ? cleanString(String(input?.lyricLine || '').trim(), 140) : '';
+    const osuRunning = Boolean(input?.osuRunning);
+    const osuBeatmap = osuRunning ? cleanString(String(input?.osuBeatmap || '').trim(), 120) : '';
     const nowMs = Date.now();
     const record = {
-      track: isPlaying ? track : '',
-      artist: isPlaying ? artist : '',
-      album: isPlaying ? album : '',
-      isPlaying: Boolean(isPlaying && track),
+      track,
+      artist,
+      album,
+      isPlaying,
       source,
+      lyricLine,
+      osuRunning,
+      osuBeatmap,
       updatedAt: nowMs,
     };
     await writePublicKv(env, 'now_playing', record, nowMs);
     purgePortfolioEdgeCache(request, ctx);
-    return jsonResponse({ ok: true, nowPlaying: record.isPlaying ? record : null }, 200, cors);
+    return jsonResponse({ ok: true, nowPlaying: (isPlaying || osuRunning) ? record : null }, 200, cors);
   }
 
   if (path === '/api/public/detect-game' && request.method === 'POST') {
@@ -1636,7 +1719,7 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
   if (path === '/api/public/memories' && request.method === 'POST') {
     let input;
     try {
-      input = await readJson(request, 2 * 1024 * 1024);
+      input = await readJson(request, 8 * 1024 * 1024);
     } catch {
       return jsonResponse({ error: 'Invalid memory payload.' }, 400, cors);
     }
@@ -1658,8 +1741,8 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
     if (input?.imageDataUrl) {
       const parsedImg = parsePublicImageDataUrl(input.imageDataUrl, MAX_PUBLIC_IMAGE_BYTES);
       if (!parsedImg) return jsonResponse({ error: 'Unsupported image format (use WebP, JPEG, or PNG).' }, 400, cors);
-      if (parsedImg.tooLarge) return jsonResponse({ error: 'Compressed image exceeds 950 KB limit.' }, 413, cors);
-      imageData = parsedImg.dataUrl;
+      if (parsedImg.tooLarge) return jsonResponse({ error: 'Compressed image exceeds 4.8 MB limit.' }, 413, cors);
+      imageData = await storeMemoryImageChunks(env, id, parsedImg.dataUrl, parsedImg.mime);
     }
     if (!imageData) {
       return jsonResponse({ error: 'Screenshot image is required.' }, 400, cors);
@@ -1674,6 +1757,9 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
     await env.DB.prepare(
       'DELETE FROM public_memories WHERE id NOT IN (SELECT id FROM public_memories ORDER BY created_at DESC LIMIT ?)'
     ).bind(MAX_PUBLIC_MEMORIES).run().catch(() => {});
+    await env.DB.prepare(
+      'DELETE FROM public_memory_chunks WHERE memory_id NOT IN (SELECT id FROM public_memories)'
+    ).run().catch(() => {});
 
     if (typeof input?.pinned === 'boolean') {
       const curPinned = await loadPinnedIds(env);
@@ -1747,6 +1833,7 @@ export async function handlePublicApi(request, env, cors, ctx, deps) {
     const id = cleanId(input?.id);
     if (!id) return jsonResponse({ error: 'Missing memory id.' }, 400, cors);
     await env.DB.prepare('DELETE FROM public_memories WHERE id = ?').bind(id).run();
+    await env.DB.prepare('DELETE FROM public_memory_chunks WHERE memory_id = ?').bind(id).run().catch(() => {});
     await env.DB.prepare('DELETE FROM public_reactions WHERE memory_id = ?').bind(id).run().catch(() => {});
     const curPinned = await loadPinnedIds(env);
     if (curPinned.includes(id)) {

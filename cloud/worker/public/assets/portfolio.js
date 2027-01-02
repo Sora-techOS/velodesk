@@ -402,13 +402,60 @@
     const pill = $('now-playing-pill');
     if (!pill) return;
     const np = State.nowPlaying;
-    if (np && np.isPlaying && np.track) {
-      $('np-track').textContent = np.track;
-      $('np-artist').textContent = np.artist ? `· ${np.artist}` : '';
+    const lbl = $('np-label');
+    const trk = $('np-track');
+    const art = $('np-artist');
+    const lyr = $('np-lyric');
+    if (np && np.osuRunning && (!np.isPlaying || !np.track)) {
+      pill.classList.add('is-gaming');
+      if (lbl) lbl.textContent = State.lang === 'vi' ? 'Đang chơi osu!' : 'Playing osu!';
+      if (trk) trk.textContent = np.osuBeatmap || 'osu!standard';
+      if (art) art.textContent = '';
+      if (lyr) { lyr.hidden = true; lyr.textContent = ''; }
+      pill.hidden = false;
+    } else if (np && np.isPlaying && np.track) {
+      pill.classList.toggle('is-gaming', Boolean(np.osuRunning));
+      if (lbl) {
+        lbl.textContent = np.osuRunning
+          ? 'osu! · ' + (np.source || 'Music')
+          : (np.source && np.source !== 'Spotify' ? np.source : t('listeningTo'));
+      }
+      if (trk) trk.textContent = np.track;
+      if (art) art.textContent = np.artist ? `· ${np.artist}` : '';
+      if (lyr) {
+        if (np.lyricLine) {
+          lyr.textContent = `♪ ${np.lyricLine}`;
+          lyr.hidden = false;
+        } else {
+          lyr.hidden = true;
+          lyr.textContent = '';
+        }
+      }
       pill.hidden = false;
     } else {
+      pill.classList.remove('is-gaming');
+      if (lyr) { lyr.hidden = true; lyr.textContent = ''; }
       pill.hidden = true;
     }
+  }
+
+  let _npPollTimer = null;
+  function startNowPlayingPolling() {
+    if (_npPollTimer) clearInterval(_npPollTimer);
+    const poll = async () => {
+      if (document.hidden) return;
+      try {
+        const res = await apiJson('/api/public/now-playing');
+        if (res && res.ok) {
+          State.nowPlaying = res.nowPlaying || null;
+          renderNowPlaying();
+        }
+      } catch {}
+    };
+    _npPollTimer = setInterval(poll, 12000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) poll();
+    });
   }
 
   function renderRelease() {
@@ -1224,7 +1271,38 @@
     items.forEach((item, idx) => {
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = 'memory-card';
+      card.className = `memory-card${item.pinned ? ' is-pinned' : ''}`;
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && !window.matchMedia('(hover: none)').matches) {
+        let tiltRaf = 0;
+        let lastEvent = null;
+        card.addEventListener('pointermove', (ev) => {
+          lastEvent = ev;
+          if (tiltRaf) return;
+          tiltRaf = requestAnimationFrame(() => {
+            tiltRaf = 0;
+            if (!lastEvent) return;
+            const r = card.getBoundingClientRect();
+            if (!r.width || !r.height) return;
+            const px = Math.max(0, Math.min(1, (lastEvent.clientX - r.left) / r.width));
+            const py = Math.max(0, Math.min(1, (lastEvent.clientY - r.top) / r.height));
+            const maxDeg = item.pinned ? 8.5 : 4.2;
+            const ry = ((px - 0.5) * maxDeg * 2).toFixed(2);
+            const rx = ((0.5 - py) * maxDeg * 2).toFixed(2);
+            card.classList.add('is-tilting');
+            card.style.setProperty('--rx', `${rx}deg`);
+            card.style.setProperty('--ry', `${ry}deg`);
+            card.style.setProperty('--hx', `${(px * 100).toFixed(1)}%`);
+            card.style.setProperty('--hy', `${(py * 100).toFixed(1)}%`);
+          });
+        }, { passive: true });
+        card.addEventListener('pointerleave', () => {
+          if (tiltRaf) { cancelAnimationFrame(tiltRaf); tiltRaf = 0; }
+          lastEvent = null;
+          card.classList.remove('is-tilting');
+          card.style.setProperty('--rx', '0deg');
+          card.style.setProperty('--ry', '0deg');
+        }, { passive: true });
+      }
 
       const cover = document.createElement('div');
       cover.className = 'memory-cover';
@@ -1744,9 +1822,10 @@
             canvas.height = h;
             ctx.drawImage(img, 0, 0, w, h);
           }
-          let out = canvas.toDataURL('image/webp', 0.85);
-          if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', 0.85);
-          if (out.length > maxDataLen) out = canvas.toDataURL('image/jpeg', 0.72);
+          let out = canvas.toDataURL('image/webp', maxSide > 1000 ? 0.93 : 0.85);
+          if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', maxSide > 1000 ? 0.92 : 0.85);
+          if (out.length > maxDataLen) out = canvas.toDataURL('image/webp', 0.84);
+          if (out.length > maxDataLen) out = canvas.toDataURL('image/jpeg', 0.78);
           resolve(out);
         };
         img.src = reader.result;
@@ -1768,7 +1847,7 @@
     });
   }
 
-  async function encodeCroppedRegion(img, rect, maxSide = 2200, maxBytes = 900 * 1024) {
+  async function encodeCroppedRegion(img, rect, maxSide = 3200, maxBytes = 4.5 * 1024 * 1024) {
     const natW = img.naturalWidth || img.width;
     const natH = img.naturalHeight || img.height;
     const sx = Math.max(0, Math.min(natW - 1, Math.round(rect.x * natW)));
@@ -1782,7 +1861,7 @@
 
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
-    const qualities = [0.88, 0.82, 0.76, 0.70];
+    const qualities = [0.94, 0.89, 0.83, 0.76];
     let bestBlob = null;
 
     for (let round = 0; round < 3; round += 1) {
@@ -2041,7 +2120,7 @@
         if (!img || !img.naturalWidth) return;
         btn.disabled = true;
         try {
-          const croppedDataUrl = await encodeCroppedRegion(img, this.rect, 2200, 900 * 1024);
+          const croppedDataUrl = await encodeCroppedRegion(img, this.rect, 3200, 4.5 * 1024 * 1024);
           if (this.mode === 'direct' && this.directItem) {
             const item = this.directItem;
             const res = await apiJson('/api/public/memories', {
@@ -2096,7 +2175,7 @@
     const errEl = $('memory-error');
     errEl.hidden = true;
     try {
-      const dataUrl = await compressImage(file, 2200, 1250000, false);
+      const dataUrl = await compressImage(file, 3200, 6200000, false);
       State.originalImageSource = dataUrl;
       State.pendingImageDataUrl = dataUrl;
       State.isImageCropped = false;
@@ -3115,6 +3194,7 @@
     if (!State.osu) {
       loadOsu(false);
     }
+    startNowPlayingPolling();
   }
 
   document.addEventListener('DOMContentLoaded', boot);

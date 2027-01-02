@@ -15,7 +15,32 @@ use tauri_plugin_updater::UpdaterExt;
 
 static IS_QUITTING: AtomicBool = AtomicBool::new(false);
 static IS_WINDOW_HIDDEN: AtomicBool = AtomicBool::new(false);
+static IS_DESKTOP_LYRICS_VISIBLE: AtomicBool = AtomicBool::new(false);
+static IS_DESKTOP_LYRICS_LOCKED: AtomicBool = AtomicBool::new(true);
 static SUSPEND_SEQ: AtomicU64 = AtomicU64::new(0);
+static ACTIVE_AUDIO_HINT: std::sync::OnceLock<Mutex<String>> = std::sync::OnceLock::new();
+
+const MAX_QUICK_DROP_BYTES: usize = 25 * 1024 * 1024;
+const EXPLORER_MENU_REG_KEY: &str = r"Software\Classes\*\shell\VeloDeskSendToPhone";
+const EXPLORER_MENU_CMD_KEY: &str = r"Software\Classes\*\shell\VeloDeskSendToPhone\command";
+const DEFAULT_CLOUD_URL: &str = "https://gkietsosad.pages.dev";
+
+fn active_audio_hint_cell() -> &'static Mutex<String> {
+    ACTIVE_AUDIO_HINT.get_or_init(|| Mutex::new("spotify".to_string()))
+}
+
+fn set_active_audio_hint(hint: &str) {
+    if let Ok(mut guard) = active_audio_hint_cell().lock() {
+        *guard = hint.to_ascii_lowercase();
+    }
+}
+
+fn get_active_audio_hint() -> String {
+    active_audio_hint_cell()
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_else(|_| "spotify".to_string())
+}
 
 const DEFAULT_WINDOW_WIDTH: f64 = 1180.0;
 const DEFAULT_WINDOW_HEIGHT: f64 = 700.0;
@@ -41,6 +66,7 @@ struct SpotifyPayload {
     track: String,
     artist: String,
     album: String,
+    source: String,
     thumbnail: String,
     position_ms: u64,
     duration_ms: u64,
@@ -48,6 +74,8 @@ struct SpotifyPayload {
     can_seek: bool,
     volume: f32,
     muted: bool,
+    osu_running: bool,
+    osu_beatmap: String,
 }
 
 impl Default for SpotifyPayload {
@@ -58,6 +86,7 @@ impl Default for SpotifyPayload {
             track: String::new(),
             artist: String::new(),
             album: String::new(),
+            source: "Spotify".to_string(),
             thumbnail: String::new(),
             position_ms: 0,
             duration_ms: 0,
@@ -65,7 +94,23 @@ impl Default for SpotifyPayload {
             can_seek: false,
             volume: 1.0,
             muted: false,
+            osu_running: false,
+            osu_beatmap: String::new(),
         }
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DesktopLyricsState {
+    visible: bool,
+    locked: bool,
+}
+
+fn current_desktop_lyrics_state() -> DesktopLyricsState {
+    DesktopLyricsState {
+        visible: IS_DESKTOP_LYRICS_VISIBLE.load(Ordering::SeqCst),
+        locked: IS_DESKTOP_LYRICS_LOCKED.load(Ordering::SeqCst),
     }
 }
 
@@ -985,6 +1030,7 @@ fn get_spotify_snapshot(state: tauri::State<'_, SpotifyState>) -> Result<Spotify
 
 #[cfg(target_os = "windows")]
 mod win_audio {
+    use super::get_active_audio_hint;
     use windows::core::Interface;
     use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioMeterInformation};
     use windows::Win32::Media::Audio::{
@@ -1026,8 +1072,23 @@ mod win_audio {
         }
     }
 
+    fn session_matches_hint(session_id_lower: &str, hint_lower: &str) -> bool {
+        if hint_lower.is_empty() || hint_lower.contains("spotify") {
+            return session_id_lower.contains("spotify");
+        }
+        for token in ["chrome", "msedge", "edge", "firefox", "brave", "opera", "vivaldi", "vlc", "foobar", "musicbee", "applemusic", "itunes", "soundcloud"] {
+            if hint_lower.contains(token) && session_id_lower.contains(token) {
+                return true;
+            }
+        }
+        let clean_hint = hint_lower.trim_end_matches(".exe");
+        !clean_hint.is_empty() && session_id_lower.contains(clean_hint)
+    }
+
     fn spotify_session_volumes(device: &IMMDevice) -> Vec<ISimpleAudioVolume> {
+        let hint = get_active_audio_hint();
         let mut out = Vec::new();
+        let mut spotify_fallback = Vec::new();
         unsafe {
             let Ok(mgr) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else {
                 return out;
@@ -1048,21 +1109,30 @@ mod win_audio {
                 let Ok(id_pwstr) = ctrl2.GetSessionIdentifier() else {
                     continue;
                 };
-                let id_str = read_pwstr_and_free(id_pwstr);
-                if id_str.to_ascii_lowercase().contains("spotify") {
+                let id_lower = read_pwstr_and_free(id_pwstr).to_ascii_lowercase();
+                if session_matches_hint(&id_lower, &hint) {
                     if let Ok(vol) = ctrl.cast::<ISimpleAudioVolume>() {
                         out.push(vol);
+                    }
+                } else if id_lower.contains("spotify") {
+                    if let Ok(vol) = ctrl.cast::<ISimpleAudioVolume>() {
+                        spotify_fallback.push(vol);
                     }
                 }
             }
         }
-        out
+        if !out.is_empty() {
+            out
+        } else {
+            spotify_fallback
+        }
     }
 
     pub fn get_spotify_audio_peak() -> f32 {
         let Some(device) = default_render_device() else {
             return 0.0;
         };
+        let hint = get_active_audio_hint();
         let mut max_peak: f32 = 0.0;
         unsafe {
             let Ok(mgr) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else {
@@ -1084,8 +1154,8 @@ mod win_audio {
                 let Ok(id_pwstr) = ctrl2.GetSessionIdentifier() else {
                     continue;
                 };
-                let id_str = read_pwstr_and_free(id_pwstr);
-                if id_str.to_ascii_lowercase().contains("spotify") {
+                let id_lower = read_pwstr_and_free(id_pwstr).to_ascii_lowercase();
+                if session_matches_hint(&id_lower, &hint) {
                     if let Ok(meter) = ctrl.cast::<IAudioMeterInformation>() {
                         if let Ok(peak) = meter.GetPeakValue() {
                             if peak.is_finite() {
@@ -1187,9 +1257,186 @@ mod win_audio {
     }
 }
 
+fn normalize_external_media_track(
+    raw_track: &str,
+    raw_artist: &str,
+    raw_album: &str,
+    app_id: &str,
+) -> (String, String, String) {
+    let app_lower = app_id.to_ascii_lowercase();
+    let track_lower = raw_track.to_ascii_lowercase();
+    let album_lower = raw_album.to_ascii_lowercase();
+    let artist_lower = raw_artist.to_ascii_lowercase();
+
+    let source = if app_lower.contains("spotify") {
+        "Spotify"
+    } else if app_lower.contains("soundcloud")
+        || track_lower.contains("soundcloud")
+        || album_lower.contains("soundcloud")
+        || artist_lower.contains("soundcloud")
+    {
+        "SoundCloud"
+    } else if track_lower.ends_with(" - youtube music")
+        || track_lower.ends_with(" - youtube")
+        || album_lower.contains("youtube")
+        || artist_lower.ends_with(" - topic")
+    {
+        "YouTube"
+    } else if app_lower.contains("applemusic") || app_lower.contains("itunes") {
+        "Apple Music"
+    } else if ["chrome", "msedge", "edge", "firefox", "brave", "opera", "vivaldi"]
+        .iter()
+        .any(|b| app_lower.contains(b))
+    {
+        "Browser"
+    } else {
+        "Media"
+    };
+
+    let mut track = raw_track.trim().to_string();
+    let mut artist = raw_artist.trim().to_string();
+
+    if source != "Spotify" {
+        for suffix in [
+            " - YouTube Music",
+            " - YouTube",
+            " | YouTube",
+            " | SoundCloud",
+            " - SoundCloud",
+            " (Official Music Video)",
+            " (Official Video)",
+            " (Official Audio)",
+            " [Official Music Video]",
+            " [Official Video]",
+            " [Official Audio]",
+            " [Official MV]",
+            " (Official MV)",
+        ] {
+            let t_low = track.to_lowercase();
+            let s_low = suffix.to_lowercase();
+            if t_low.ends_with(&s_low) {
+                let new_len = track.len().saturating_sub(suffix.len());
+                if track.is_char_boundary(new_len) {
+                    track.truncate(new_len);
+                    track = track.trim().to_string();
+                }
+            }
+        }
+        if artist.to_lowercase().ends_with(" - topic") {
+            let new_len = artist.len().saturating_sub(" - Topic".len());
+            if artist.is_char_boundary(new_len) {
+                artist.truncate(new_len);
+                artist = artist.trim().to_string();
+            }
+        }
+        if artist.is_empty() {
+            if let Some((left, right)) = track.split_once(" - ") {
+                let l = left.trim();
+                let r = right.trim();
+                if !l.is_empty() && !r.is_empty() {
+                    artist = l.to_string();
+                    track = r.to_string();
+                }
+            }
+        }
+    }
+
+    (track, artist, source.to_string())
+}
+
+fn parse_osu_window_title(title: &str) -> Option<String> {
+    let trimmed = title.trim();
+    for prefix in ["osu!  - ", "osu! - "] {
+        if let Some(rest) = trimmed.strip_prefix(prefix) {
+            let bm = rest.trim();
+            if !bm.is_empty() {
+                return Some(bm.chars().take(120).collect());
+            }
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "windows")]
+mod win_osu {
+    use super::parse_osu_window_title;
+    use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowTextW, GetWindowThreadProcessId,
+    };
+    use windows::core::BOOL;
+
+    struct SearchCtx {
+        pid: u32,
+        beatmap: String,
+    }
+
+    unsafe extern "system" fn enum_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let ctx = &mut *(lparam.0 as *mut SearchCtx);
+        let mut win_pid: u32 = 0;
+        GetWindowThreadProcessId(hwnd, Some(&mut win_pid));
+        if win_pid != ctx.pid {
+            return BOOL(1);
+        }
+        let mut buf = [0u16; 512];
+        let len = GetWindowTextW(hwnd, &mut buf);
+        if len > 0 {
+            let title = String::from_utf16_lossy(&buf[..len as usize]);
+            if title.starts_with("osu!") {
+                if let Some(bm) = parse_osu_window_title(&title) {
+                    ctx.beatmap = bm;
+                    return BOOL(0);
+                }
+            }
+        }
+        BOOL(1)
+    }
+
+    pub fn detect_osu() -> (bool, String) {
+        let mut osu_pid: Option<u32> = None;
+        unsafe {
+            let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+                return (false, String::new());
+            };
+            let mut entry = PROCESSENTRY32W::default();
+            entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+            if Process32FirstW(snap, &mut entry).is_ok() {
+                loop {
+                    let end = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(entry.szExeFile.len());
+                    let exe = String::from_utf16_lossy(&entry.szExeFile[..end]);
+                    if exe.eq_ignore_ascii_case("osu!.exe") {
+                        osu_pid = Some(entry.th32ProcessID);
+                        break;
+                    }
+                    if Process32NextW(snap, &mut entry).is_err() {
+                        break;
+                    }
+                }
+            }
+            let _ = CloseHandle(snap);
+            let Some(pid) = osu_pid else {
+                return (false, String::new());
+            };
+            let mut ctx = SearchCtx {
+                pid,
+                beatmap: String::new(),
+            };
+            let _ = EnumWindows(Some(enum_cb), LPARAM(&mut ctx as *mut SearchCtx as isize));
+            (true, ctx.beatmap)
+        }
+    }
+}
+
 #[cfg(target_os = "windows")]
 mod winrt_spotify {
-    use super::{unix_now_ms, win_audio, SpotifyPayload, TimelineTracker};
+    use super::{
+        normalize_external_media_track, set_active_audio_hint, unix_now_ms, win_audio,
+        SpotifyPayload, TimelineTracker,
+    };
     use windows::Media::Control::{
         GlobalSystemMediaTransportControlsSession,
         GlobalSystemMediaTransportControlsSessionManager,
@@ -1206,21 +1453,36 @@ mod winrt_spotify {
             .ok()
     }
 
-    pub fn find_spotify_session(
+    pub fn find_best_media_session(
         manager: &GlobalSystemMediaTransportControlsSessionManager,
-    ) -> Option<GlobalSystemMediaTransportControlsSession> {
+    ) -> Option<(GlobalSystemMediaTransportControlsSession, String)> {
         let sessions = manager.GetSessions().ok()?;
         let count = sessions.Size().ok()?;
+        let mut best: Option<(i32, GlobalSystemMediaTransportControlsSession, String)> = None;
         for i in 0..count {
             if let Ok(session) = sessions.GetAt(i) {
-                if let Ok(app_id) = session.SourceAppUserModelId() {
-                    if app_id.to_string().to_ascii_lowercase().contains("spotify") {
-                        return Some(session);
-                    }
+                let app_id = session
+                    .SourceAppUserModelId()
+                    .map(|s| s.to_string())
+                    .unwrap_or_default();
+                let is_spotify = app_id.to_ascii_lowercase().contains("spotify");
+                let is_playing = session
+                    .GetPlaybackInfo()
+                    .ok()
+                    .and_then(|info| info.PlaybackStatus().ok())
+                    == Some(GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing);
+                let score = match (is_spotify, is_playing) {
+                    (true, true) => 100,
+                    (false, true) => 80,
+                    (true, false) => 40,
+                    (false, false) => 30,
+                };
+                if best.as_ref().map(|b| score > b.0).unwrap_or(true) {
+                    best = Some((score, session, app_id));
                 }
             }
         }
-        None
+        best.map(|(_, s, id)| (s, id))
     }
 
     pub fn poll_once(
@@ -1234,16 +1496,15 @@ mod winrt_spotify {
             return SpotifyPayload::default();
         };
 
-        let session = match find_spotify_session(mgr) {
-            Some(s) => s,
+        let (session, app_id) = match find_best_media_session(mgr) {
+            Some(pair) => pair,
             None => {
-                // Retry acquiring manager once in case the session list went stale.
                 *cached_mgr = request_manager();
                 let Some(fresh_mgr) = cached_mgr.as_ref() else {
                     return SpotifyPayload::default();
                 };
-                match find_spotify_session(fresh_mgr) {
-                    Some(s) => s,
+                match find_best_media_session(fresh_mgr) {
+                    Some(pair) => pair,
                     None => return SpotifyPayload::default(),
                 }
             }
@@ -1264,13 +1525,16 @@ mod winrt_spotify {
             return SpotifyPayload::default();
         };
 
-        let track = props.Title().map(|s| s.to_string()).unwrap_or_default();
-        if track.trim().is_empty() {
+        let raw_track = props.Title().map(|s| s.to_string()).unwrap_or_default();
+        if raw_track.trim().is_empty() {
             return SpotifyPayload::default();
         }
-        let artist = props.Artist().map(|s| s.to_string()).unwrap_or_default();
+        let raw_artist = props.Artist().map(|s| s.to_string()).unwrap_or_default();
         let album = props.AlbumTitle().map(|s| s.to_string()).unwrap_or_default();
-        let track_key = format!("{track}\n{artist}");
+        let (track, artist, source) =
+            normalize_external_media_track(&raw_track, &raw_artist, &album, &app_id);
+        set_active_audio_hint(&app_id);
+        let track_key = format!("{source}\n{track}\n{artist}");
 
         let now_ms = unix_now_ms();
         let (pos_ticks, end_ticks, last_updated_ticks) = match session.GetTimelineProperties() {
@@ -1299,6 +1563,7 @@ mod winrt_spotify {
             track,
             artist,
             album,
+            source,
             thumbnail: String::new(),
             position_ms,
             duration_ms,
@@ -1306,12 +1571,14 @@ mod winrt_spotify {
             can_seek: duration_ms > 0,
             volume,
             muted,
+            osu_running: false,
+            osu_beatmap: String::new(),
         }
     }
 
     pub fn send_action(action: &str) -> bool {
         if let Some(mgr) = request_manager() {
-            if let Some(session) = find_spotify_session(&mgr) {
+            if let Some((session, _)) = find_best_media_session(&mgr) {
                 let ok = match action {
                     "prev" => session.TrySkipPreviousAsync().ok().and_then(|op| op.join().ok()),
                     "next" => session.TrySkipNextAsync().ok().and_then(|op| op.join().ok()),
@@ -1348,8 +1615,8 @@ mod winrt_spotify {
 
     pub fn seek_to(position_ms: u64) -> Result<bool, String> {
         let mgr = request_manager().ok_or_else(|| "Không truy cập được Windows Media Session.".to_string())?;
-        let session = find_spotify_session(&mgr)
-            .ok_or_else(|| "Không tìm thấy phiên Spotify đang mở.".to_string())?;
+        let (session, _) = find_best_media_session(&mgr)
+            .ok_or_else(|| "Không tìm thấy phiên phát nhạc đang mở.".to_string())?;
         let ticks = (position_ms as i64).saturating_mul(10_000);
         session
             .TryChangePlaybackPositionAsync(ticks)
@@ -1456,14 +1723,590 @@ fn copy_text_native(text: String) -> Result<(), String> {
     }
 }
 
+fn encode_standard_base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(((bytes.len() + 2) / 3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((n >> 12) & 0x3F) as usize] as char);
+        out.push(if chunk.len() > 1 { TABLE[((n >> 6) & 0x3F) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TABLE[(n & 0x3F) as usize] as char } else { '=' });
+    }
+    out
+}
+
+fn cf_dib_to_bmp_bytes(dib: &[u8]) -> Option<Vec<u8>> {
+    if dib.len() < 40 {
+        return None;
+    }
+    let header_size = u32::from_le_bytes([dib[0], dib[1], dib[2], dib[3]]);
+    let bit_count = u16::from_le_bytes([dib[14], dib[15]]);
+    let clr_used = u32::from_le_bytes([dib[32], dib[33], dib[34], dib[35]]);
+    let palette_entries = if clr_used > 0 {
+        clr_used
+    } else if bit_count <= 8 {
+        1u32 << bit_count
+    } else {
+        0
+    };
+    let palette_bytes = palette_entries.saturating_mul(4);
+    let compression = u32::from_le_bytes([dib[16], dib[17], dib[18], dib[19]]);
+    let extra_masks = if header_size == 40 && compression == 3 { 12 } else { 0 };
+    let data_offset = 14u32
+        .saturating_add(header_size)
+        .saturating_add(extra_masks)
+        .saturating_add(palette_bytes);
+    let total_size = 14u32.saturating_add(dib.len() as u32);
+    let mut bmp = Vec::with_capacity(14 + dib.len());
+    bmp.extend_from_slice(b"BM");
+    bmp.extend_from_slice(&total_size.to_le_bytes());
+    bmp.extend_from_slice(&0u32.to_le_bytes());
+    bmp.extend_from_slice(&data_offset.to_le_bytes());
+    bmp.extend_from_slice(dib);
+    Some(bmp)
+}
+
+fn guess_mime_from_path(path: &Path) -> &'static str {
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "bmp" => "image/bmp",
+        "pdf" => "application/pdf",
+        "txt" | "md" | "log" | "lrc" | "ics" => "text/plain",
+        "json" => "application/json",
+        "zip" => "application/zip",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "mp4" => "video/mp4",
+        _ => "application/octet-stream",
+    }
+}
+
+fn resolve_cloud_url_for_cli() -> String {
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        let cfg_path = PathBuf::from(appdata)
+            .join("com.velodesk.app")
+            .join("telegram-cloud-settings.json");
+        if let Ok(Some(settings)) = read_telegram_cloud_settings(&cfg_path) {
+            if !settings.cloud_url.trim().is_empty() {
+                return settings.cloud_url.trim_end_matches('/').to_string();
+            }
+        }
+    }
+    DEFAULT_CLOUD_URL.to_string()
+}
+
+fn send_drop_payload_blocking(body: serde_json::Value) -> Result<(), String> {
+    let secret = get_cloud_sync_secret()?
+        .ok_or_else(|| "Chưa cấu hình Cloud Sync Key trong VeloDesk.".to_string())?;
+    let cloud_url = resolve_cloud_url_for_cli();
+    let client = Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(90))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client
+        .post(format!("{cloud_url}/api/drop"))
+        .bearer_auth(secret)
+        .json(&body)
+        .send()
+        .map_err(|e| format!("Không gửi được lên Worker: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("Server trả về lỗi HTTP {}", resp.status().as_u16()));
+    }
+    Ok(())
+}
+
+fn send_local_file_blocking(path: &Path) -> Result<String, String> {
+    if !path.is_file() {
+        return Err("File không tồn tại.".into());
+    }
+    let meta = fs::metadata(path).map_err(|e| e.to_string())?;
+    if meta.len() == 0 {
+        return Err("File trống.".into());
+    }
+    if meta.len() as usize > MAX_QUICK_DROP_BYTES {
+        return Err("File vượt quá giới hạn 25 MB.".into());
+    }
+    let bytes = fs::read(path).map_err(|e| format!("Không đọc được file: {e}"))?;
+    let file_name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("file.bin")
+        .to_string();
+    let mime = guess_mime_from_path(path);
+    let body = serde_json::json!({
+        "sender": "pc",
+        "text": "",
+        "fileName": file_name,
+        "mimeType": mime,
+        "dataBase64": encode_standard_base64(&bytes),
+    });
+    send_drop_payload_blocking(body)?;
+    Ok(file_name)
+}
+
+#[cfg(target_os = "windows")]
+enum ClipboardDropPayload {
+    File(PathBuf),
+    Bytes { file_name: String, mime_type: String, bytes: Vec<u8> },
+    Text(String),
+}
+
+#[cfg(target_os = "windows")]
+fn read_windows_clipboard_drop() -> Result<ClipboardDropPayload, String> {
+    use windows::core::w;
+    use windows::Win32::Foundation::HGLOBAL;
+    use windows::Win32::System::DataExchange::{
+        CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
+        RegisterClipboardFormatW,
+    };
+    use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+    use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
+
+    unsafe {
+        OpenClipboard(None).map_err(|_| "Clipboard đang bận, thử lại sau 1 giây.".to_string())?;
+        let res = (|| -> Result<ClipboardDropPayload, String> {
+            // 1. CF_HDROP (15) — Copied file from Explorer / Downloads
+            if IsClipboardFormatAvailable(15).is_ok() {
+                if let Ok(handle) = GetClipboardData(15) {
+                    let hdrop = HDROP(handle.0);
+                    let count = DragQueryFileW(hdrop, 0xFFFFFFFF, None);
+                    if count > 0 {
+                        let len = DragQueryFileW(hdrop, 0, None) as usize;
+                        if len > 0 {
+                            let mut buf = vec![0u16; len + 1];
+                            DragQueryFileW(hdrop, 0, Some(&mut buf));
+                            let path_str = String::from_utf16_lossy(&buf[..len]);
+                            let p = PathBuf::from(path_str.trim());
+                            if p.is_file() {
+                                return Ok(ClipboardDropPayload::File(p));
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Registered "PNG" image clipboard format
+            let png_fmt = RegisterClipboardFormatW(w!("PNG"));
+            if png_fmt != 0 && IsClipboardFormatAvailable(png_fmt).is_ok() {
+                if let Ok(handle) = GetClipboardData(png_fmt) {
+                    let hglob = HGLOBAL(handle.0);
+                    let size = GlobalSize(hglob);
+                    if size > 0 && size <= MAX_QUICK_DROP_BYTES {
+                        let ptr = GlobalLock(hglob) as *const u8;
+                        if !ptr.is_null() {
+                            let bytes = std::slice::from_raw_parts(ptr, size).to_vec();
+                            let _ = GlobalUnlock(hglob);
+                            return Ok(ClipboardDropPayload::Bytes {
+                                file_name: format!("clip_{}.png", unix_now_ms()),
+                                mime_type: "image/png".to_string(),
+                                bytes,
+                            });
+                        }
+                    }
+                }
+            }
+
+            // 3. CF_DIB (8) — Win+Shift+S screenshot wrapped as BMP
+            if IsClipboardFormatAvailable(8).is_ok() {
+                if let Ok(handle) = GetClipboardData(8) {
+                    let hglob = HGLOBAL(handle.0);
+                    let size = GlobalSize(hglob);
+                    if size >= 40 && size + 14 <= MAX_QUICK_DROP_BYTES {
+                        let ptr = GlobalLock(hglob) as *const u8;
+                        if !ptr.is_null() {
+                            let dib = std::slice::from_raw_parts(ptr, size);
+                            let bmp = cf_dib_to_bmp_bytes(dib);
+                            let _ = GlobalUnlock(hglob);
+                            if let Some(bytes) = bmp {
+                                return Ok(ClipboardDropPayload::Bytes {
+                                    file_name: format!("screenshot_{}.bmp", unix_now_ms()),
+                                    mime_type: "image/bmp".to_string(),
+                                    bytes,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. CF_UNICODETEXT (13) — Local file path or text/URL
+            if IsClipboardFormatAvailable(13).is_ok() {
+                if let Ok(handle) = GetClipboardData(13) {
+                    let hglob = HGLOBAL(handle.0);
+                    let size = GlobalSize(hglob);
+                    let ptr = GlobalLock(hglob) as *const u16;
+                    if !ptr.is_null() && size >= 2 {
+                        let slice = std::slice::from_raw_parts(ptr, size / 2);
+                        let end = slice.iter().position(|&c| c == 0).unwrap_or(slice.len());
+                        let text = String::from_utf16_lossy(&slice[..end]).trim().to_string();
+                        let _ = GlobalUnlock(hglob);
+                        if !text.is_empty() {
+                            let unquoted = text.trim_matches('"').trim();
+                            if !unquoted.contains('\n') && unquoted.len() < 400 {
+                                let p = PathBuf::from(unquoted);
+                                if p.is_file() {
+                                    return Ok(ClipboardDropPayload::File(p));
+                                }
+                            }
+                            return Ok(ClipboardDropPayload::Text(text.chars().take(2000).collect()));
+                        }
+                    }
+                }
+            }
+
+            Err("Clipboard đang trống hoặc chưa hỗ trợ định dạng này.".into())
+        })();
+        let _ = CloseClipboard();
+        res
+    }
+}
+
+fn push_clipboard_to_phone_native(app: AppHandle) {
+    #[cfg(target_os = "windows")]
+    {
+        thread::spawn(move || {
+            let outcome: Result<String, String> = (|| {
+                let payload = read_windows_clipboard_drop()?;
+                match payload {
+                    ClipboardDropPayload::File(path) => {
+                        let name = send_local_file_blocking(&path)?;
+                        Ok(format!("Đã gửi file: {name}"))
+                    }
+                    ClipboardDropPayload::Bytes { file_name, mime_type, bytes } => {
+                        if bytes.len() > MAX_QUICK_DROP_BYTES {
+                            return Err("Ảnh vượt quá 25 MB.".into());
+                        }
+                        let body = serde_json::json!({
+                            "sender": "pc",
+                            "text": "",
+                            "fileName": file_name,
+                            "mimeType": mime_type,
+                            "dataBase64": encode_standard_base64(&bytes),
+                        });
+                        send_drop_payload_blocking(body)?;
+                        Ok(format!("Đã gửi ảnh: {file_name}"))
+                    }
+                    ClipboardDropPayload::Text(text) => {
+                        let body = serde_json::json!({
+                            "sender": "pc",
+                            "text": text,
+                        });
+                        send_drop_payload_blocking(body)?;
+                        let short: String = text.chars().take(60).collect();
+                        Ok(format!("Đã gửi: {short}"))
+                    }
+                }
+            })();
+
+            match outcome {
+                Ok(msg) => {
+                    let _ = app
+                        .notification()
+                        .builder()
+                        .title("⚡ Đã gửi sang Điện thoại")
+                        .body(msg.clone())
+                        .show();
+                    let _ = app.emit("quick-drop-pushed", serde_json::json!({ "ok": true, "message": msg }));
+                }
+                Err(err) => {
+                    let _ = app
+                        .notification()
+                        .builder()
+                        .title("⚠️ Chưa gửi được")
+                        .body(err.clone())
+                        .show();
+                    let _ = app.emit("quick-drop-pushed", serde_json::json!({ "ok": false, "error": err }));
+                }
+            }
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = app;
+    }
+}
+
+fn explorer_menu_disabled_flag_path() -> Option<PathBuf> {
+    std::env::var("APPDATA").ok().map(|d| {
+        PathBuf::from(d)
+            .join("com.velodesk.app")
+            .join("explorer-menu-disabled.flag")
+    })
+}
+
+#[cfg(target_os = "windows")]
+fn apply_explorer_context_menu_reg(enabled: bool) -> Result<bool, String> {
+    use windows::core::HSTRING;
+    use windows::Win32::System::Registry::{
+        RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
+        KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ,
+    };
+
+    unsafe {
+        if !enabled {
+            let key_w = HSTRING::from(EXPLORER_MENU_REG_KEY);
+            let _ = RegDeleteTreeW(HKEY_CURRENT_USER, &key_w);
+            if let Some(flag) = explorer_menu_disabled_flag_path() {
+                if let Some(parent) = flag.parent() {
+                    let _ = fs::create_dir_all(parent);
+                }
+                let _ = fs::write(flag, b"1");
+            }
+            return Ok(false);
+        }
+
+        let exe_path = std::env::current_exe().map_err(|e| e.to_string())?;
+        let exe_str = exe_path.to_string_lossy().to_string();
+        let label = "⚡ Gửi sang Điện thoại (AyakaDesk)";
+        let cmd = format!("\"{exe_str}\" --send-file \"%1\"");
+
+        let mut hkey = HKEY::default();
+        let key_w = HSTRING::from(EXPLORER_MENU_REG_KEY);
+        RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            &key_w,
+            Some(0),
+            None,
+            REG_OPTION_NON_VOLATILE,
+            KEY_WRITE,
+            None,
+            &mut hkey,
+            None,
+        )
+        .ok()
+        .map_err(|e| format!("Không ghi được Registry: {e}"))?;
+
+        let label_u16: Vec<u16> = label.encode_utf16().chain(std::iter::once(0)).collect();
+        let label_bytes = std::slice::from_raw_parts(label_u16.as_ptr() as *const u8, label_u16.len() * 2);
+        let _ = RegSetValueExW(hkey, None, Some(0), REG_SZ, Some(label_bytes));
+        let icon_u16: Vec<u16> = exe_str.encode_utf16().chain(std::iter::once(0)).collect();
+        let icon_bytes = std::slice::from_raw_parts(icon_u16.as_ptr() as *const u8, icon_u16.len() * 2);
+        let icon_name = HSTRING::from("Icon");
+        let _ = RegSetValueExW(hkey, &icon_name, Some(0), REG_SZ, Some(icon_bytes));
+        let _ = RegCloseKey(hkey);
+
+        let mut hcmd = HKEY::default();
+        let cmd_key_w = HSTRING::from(EXPLORER_MENU_CMD_KEY);
+        RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            &cmd_key_w,
+            Some(0),
+            None,
+            REG_OPTION_NON_VOLATILE,
+            KEY_WRITE,
+            None,
+            &mut hcmd,
+            None,
+        )
+        .ok()
+        .map_err(|e| format!("Không ghi được lệnh Registry: {e}"))?;
+        let cmd_u16: Vec<u16> = cmd.encode_utf16().chain(std::iter::once(0)).collect();
+        let cmd_bytes = std::slice::from_raw_parts(cmd_u16.as_ptr() as *const u8, cmd_u16.len() * 2);
+        let _ = RegSetValueExW(hcmd, None, Some(0), REG_SZ, Some(cmd_bytes));
+        let _ = RegCloseKey(hcmd);
+
+        if let Some(flag) = explorer_menu_disabled_flag_path() {
+            let _ = fs::remove_file(flag);
+        }
+        Ok(true)
+    }
+}
+
+#[tauri::command]
+fn set_explorer_context_menu(enabled: bool) -> Result<bool, String> {
+    #[cfg(target_os = "windows")]
+    {
+        apply_explorer_context_menu_reg(enabled)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = enabled;
+        Ok(false)
+    }
+}
+
+#[tauri::command]
+fn get_explorer_context_menu() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        use windows::core::HSTRING;
+        use windows::Win32::System::Registry::{RegCloseKey, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, KEY_READ};
+        unsafe {
+            let mut hkey = HKEY::default();
+            let key_w = HSTRING::from(EXPLORER_MENU_REG_KEY);
+            if RegOpenKeyExW(HKEY_CURRENT_USER, &key_w, Some(0), KEY_READ, &mut hkey).is_ok() {
+                let _ = RegCloseKey(hkey);
+                return true;
+            }
+            false
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
+}
+
+#[tauri::command]
+fn push_clipboard_to_phone(app: AppHandle) {
+    push_clipboard_to_phone_native(app);
+}
+
+#[tauri::command]
+fn get_desktop_lyrics_state() -> DesktopLyricsState {
+    current_desktop_lyrics_state()
+}
+
+#[tauri::command]
+fn set_desktop_lyrics_locked(app: AppHandle, locked: bool) -> Result<DesktopLyricsState, String> {
+    IS_DESKTOP_LYRICS_LOCKED.store(locked, Ordering::SeqCst);
+    if let Some(win) = app.get_webview_window("desktop-lyrics") {
+        let _ = win.set_ignore_cursor_events(locked);
+    }
+    let st = current_desktop_lyrics_state();
+    let _ = app.emit("desktop-lyrics-state", st.clone());
+    Ok(st)
+}
+
+#[tauri::command]
+fn start_desktop_lyrics_drag(app: AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("desktop-lyrics") {
+        win.start_dragging().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn toggle_desktop_lyrics_inner(app: &AppHandle) -> Result<DesktopLyricsState, String> {
+    if let Some(win) = app.get_webview_window("desktop-lyrics") {
+        let currently_visible = IS_DESKTOP_LYRICS_VISIBLE.load(Ordering::SeqCst);
+        if currently_visible {
+            let _ = win.hide();
+            IS_DESKTOP_LYRICS_VISIBLE.store(false, Ordering::SeqCst);
+        } else {
+            let locked = IS_DESKTOP_LYRICS_LOCKED.load(Ordering::SeqCst);
+            let _ = win.set_ignore_cursor_events(locked);
+            let _ = win.show();
+            IS_DESKTOP_LYRICS_VISIBLE.store(true, Ordering::SeqCst);
+        }
+        let st = current_desktop_lyrics_state();
+        let _ = app.emit("desktop-lyrics-state", st.clone());
+        return Ok(st);
+    }
+
+    let win = tauri::WebviewWindowBuilder::new(
+        app,
+        "desktop-lyrics",
+        tauri::WebviewUrl::App("desktop-lyrics.html".into()),
+    )
+    .title("VeloDesk Lyrics")
+    .inner_size(860.0, 128.0)
+    .transparent(true)
+    .decorations(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .resizable(false)
+    .shadow(false)
+    .focused(false)
+    .build()
+    .map_err(|e| format!("Không tạo được cửa sổ Lyrics nổi: {e}"))?;
+
+    if let Ok(Some(monitor)) = win.primary_monitor() {
+        let scale = monitor.scale_factor().max(1.0);
+        let wa = monitor.work_area();
+        let x = wa.position.x + ((wa.size.width as f64 - 860.0 * scale) / 2.0).round() as i32;
+        let y = wa.position.y + wa.size.height as i32 - (148.0 * scale).round() as i32;
+        let _ = win.set_position(tauri::Position::Physical(tauri::PhysicalPosition::new(
+            x.max(wa.position.x),
+            y.max(wa.position.y),
+        )));
+    }
+
+    let locked = IS_DESKTOP_LYRICS_LOCKED.load(Ordering::SeqCst);
+    let _ = win.set_ignore_cursor_events(locked);
+    let _ = win.show();
+    IS_DESKTOP_LYRICS_VISIBLE.store(true, Ordering::SeqCst);
+    let st = current_desktop_lyrics_state();
+    let _ = app.emit("desktop-lyrics-state", st.clone());
+    Ok(st)
+}
+
+#[tauri::command]
+fn toggle_desktop_lyrics(app: AppHandle) -> Result<DesktopLyricsState, String> {
+    toggle_desktop_lyrics_inner(&app)
+}
+
+fn spawn_global_hotkey_listener(app: AppHandle) {
+    #[cfg(target_os = "windows")]
+    {
+        thread::spawn(move || {
+            use windows::Win32::UI::Input::KeyboardAndMouse::{
+                RegisterHotKey, UnregisterHotKey, MOD_ALT, MOD_NOREPEAT, MOD_SHIFT,
+            };
+            use windows::Win32::UI::WindowsAndMessaging::{GetMessageW, MSG, WM_HOTKEY};
+
+            const HK_PUSH_CLIP: i32 = 1001;
+            const HK_LYRICS_LOCK: i32 = 1002;
+            const VK_D: u32 = 0x44;
+            const VK_L: u32 = 0x4C;
+            let mods = MOD_ALT | MOD_SHIFT | MOD_NOREPEAT;
+
+            unsafe {
+                let _ = RegisterHotKey(None, HK_PUSH_CLIP, mods, VK_D);
+                let _ = RegisterHotKey(None, HK_LYRICS_LOCK, mods, VK_L);
+                let mut msg = MSG::default();
+                while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                    if msg.message == WM_HOTKEY {
+                        match msg.wParam.0 as i32 {
+                            HK_PUSH_CLIP => {
+                                push_clipboard_to_phone_native(app.clone());
+                            }
+                            HK_LYRICS_LOCK => {
+                                if !IS_DESKTOP_LYRICS_VISIBLE.load(Ordering::SeqCst) {
+                                    let _ = toggle_desktop_lyrics_inner(&app);
+                                } else {
+                                    let next_lock = !IS_DESKTOP_LYRICS_LOCKED.load(Ordering::SeqCst);
+                                    let _ = set_desktop_lyrics_locked(app.clone(), next_lock);
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    if IS_QUITTING.load(Ordering::Relaxed) {
+                        break;
+                    }
+                }
+                let _ = UnregisterHotKey(None, HK_PUSH_CLIP);
+                let _ = UnregisterHotKey(None, HK_LYRICS_LOCK);
+            }
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = app;
+    }
+}
+
 #[tauri::command]
 fn save_quick_drop_file(file_name: String, data_base64: String) -> Result<String, String> {
     let bytes = decode_standard_base64(&data_base64)?;
     if bytes.is_empty() {
         return Err("File trống.".into());
     }
-    if bytes.len() > 6 * 1024 * 1024 {
-        return Err("File vượt quá giới hạn 6 MB.".into());
+    if bytes.len() > 26 * 1024 * 1024 {
+        return Err("File vượt quá giới hạn 25 MB.".into());
     }
     let dir = velodesk_downloads_dir()?;
     let safe_name = sanitize_drop_filename(&file_name);
@@ -1736,7 +2579,9 @@ fn spawn_audio_peak_poller(app: AppHandle, shared_state: Arc<Mutex<SpotifyPayloa
                 if IS_QUITTING.load(Ordering::Relaxed) {
                     break;
                 }
-                if IS_WINDOW_HIDDEN.load(Ordering::Relaxed) {
+                if IS_WINDOW_HIDDEN.load(Ordering::Relaxed)
+                    && !IS_DESKTOP_LYRICS_VISIBLE.load(Ordering::Relaxed)
+                {
                     thread::sleep(Duration::from_millis(1000));
                     continue;
                 }
@@ -1836,19 +2681,34 @@ fn spawn_spotify_poller(app: AppHandle, shared_state: Arc<Mutex<SpotifyPayload>>
         thread::spawn(move || {
             let mut cached_mgr = None;
             let mut timeline = TimelineTracker::default();
-            let mut was_found = false;
+            let mut was_active = false;
+            let mut last_osu_check: Option<Instant> = None;
+            let mut osu_running = false;
+            let mut osu_beatmap = String::new();
 
             loop {
-                let payload = winrt_spotify::poll_once(&mut cached_mgr, &mut timeline);
-                let is_found = payload.found;
+                if last_osu_check
+                    .map(|t| t.elapsed() >= Duration::from_secs(4))
+                    .unwrap_or(true)
+                {
+                    let (run, bm) = win_osu::detect_osu();
+                    osu_running = run;
+                    osu_beatmap = bm;
+                    last_osu_check = Some(Instant::now());
+                }
+
+                let mut payload = winrt_spotify::poll_once(&mut cached_mgr, &mut timeline);
+                payload.osu_running = osu_running;
+                payload.osu_beatmap = osu_beatmap.clone();
+                let is_active = payload.found || payload.osu_running;
                 if let Ok(mut guard) = shared_state.lock() {
                     *guard = payload.clone();
                 }
-                if is_found || was_found {
+                if is_active || was_active {
                     let _ = app.emit("spotify-update", payload);
                 }
-                was_found = is_found;
-                thread::sleep(Duration::from_millis(if is_found { 1000 } else { 2500 }));
+                was_active = is_active;
+                thread::sleep(Duration::from_millis(if is_active { 1000 } else { 2500 }));
             }
         });
     }
@@ -1965,6 +2825,15 @@ async fn install_app_update(app: AppHandle) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(pos) = args.iter().position(|a| a == "--send-file") {
+        if let Some(raw_path) = args.get(pos + 1) {
+            let target = PathBuf::from(raw_path);
+            let _ = send_local_file_blocking(&target);
+            return;
+        }
+    }
+
     tauri::Builder::default()
         .manage(TelegramState::default())
         .manage(SpotifyState::default())
@@ -1982,6 +2851,13 @@ pub fn run() {
             copy_text_native,
             save_quick_drop_file,
             reveal_file_in_folder,
+            push_clipboard_to_phone,
+            set_explorer_context_menu,
+            get_explorer_context_menu,
+            toggle_desktop_lyrics,
+            set_desktop_lyrics_locked,
+            get_desktop_lyrics_state,
+            start_desktop_lyrics_drag,
             get_spotify_snapshot,
             send_media_key,
             set_spotify_volume,
@@ -2005,15 +2881,34 @@ pub fn run() {
                 use tauri_plugin_autostart::ManagerExt;
                 let _ = app.autolaunch().enable();
             }
+            #[cfg(all(target_os = "windows", not(debug_assertions)))]
+            {
+                let disabled = explorer_menu_disabled_flag_path()
+                    .map(|p| p.exists())
+                    .unwrap_or(false);
+                if !disabled {
+                    let _ = apply_explorer_context_menu_reg(true);
+                }
+            }
 
-            let show_item = MenuItem::with_id(app, "show", "Mở lại", true, None::<&str>)?;
+            let push_item = MenuItem::with_id(
+                app,
+                "push_clipboard",
+                "⚡ Bắn sang Điện thoại (Alt+Shift+D)",
+                true,
+                None::<&str>,
+            )?;
+            let show_item = MenuItem::with_id(app, "show", "Mở lại VeloDesk", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Thoát hẳn", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+            let menu = Menu::with_items(app, &[&push_item, &show_item, &quit_item])?;
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&menu)
                 .tooltip("VeloDesk")
                 .on_menu_event(|app, event| match event.id.as_ref() {
+                    "push_clipboard" => {
+                        push_clipboard_to_phone_native(app.clone());
+                    }
                     "show" => {
                         if let Some(win) = app.get_webview_window("main") {
                             restore_main_window(&win);
@@ -2063,6 +2958,7 @@ pub fn run() {
             let spotify_state = app.state::<SpotifyState>().0.clone();
             spawn_spotify_poller(app.handle().clone(), spotify_state.clone());
             spawn_audio_peak_poller(app.handle().clone(), spotify_state);
+            spawn_global_hotkey_listener(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -2070,7 +2966,12 @@ pub fn run() {
                 if !IS_QUITTING.load(Ordering::SeqCst) {
                     api.prevent_close();
                     let _ = window.hide();
-                    schedule_webview_suspend(window.app_handle().clone());
+                    if window.label() == "desktop-lyrics" {
+                        IS_DESKTOP_LYRICS_VISIBLE.store(false, Ordering::SeqCst);
+                        let _ = window.app_handle().emit("desktop-lyrics-state", current_desktop_lyrics_state());
+                    } else if window.label() == "main" {
+                        schedule_webview_suspend(window.app_handle().clone());
+                    }
                 }
             }
         })
@@ -2311,5 +3212,46 @@ mod telegram_tests {
         let best = pick_best_lrclib_candidate(&mv_vs_studio, "嘉宾", "张远", 274)
             .expect("should prefer studio duration over MV");
         assert_eq!(best.synced_lyrics.as_deref(), Some("[00:18.00] studio accurate"));
+    }
+
+    #[test]
+    fn normalizes_external_media_and_encodes_base64_and_bmp() {
+        let (t1, a1, s1) = super::normalize_external_media_track(
+            "Kimi no Shiranai Monogatari (Official Video) - YouTube",
+            "supercell - Topic",
+            "YouTube",
+            "chrome.exe",
+        );
+        assert_eq!(s1, "YouTube");
+        assert_eq!(t1, "Kimi no Shiranai Monogatari");
+        assert_eq!(a1, "supercell");
+
+        let (t2, a2, s2) = super::normalize_external_media_track(
+            "Artist X - Midnight Remix | SoundCloud",
+            "",
+            "SoundCloud",
+            "msedge.exe",
+        );
+        assert_eq!(s2, "SoundCloud");
+        assert_eq!(t2, "Midnight Remix");
+        assert_eq!(a2, "Artist X");
+
+        assert_eq!(
+            super::parse_osu_window_title("osu!  - Rhapsody - Power of the Dragonflame [Uri's Extreme]"),
+            Some("Rhapsody - Power of the Dragonflame [Uri's Extreme]".to_string())
+        );
+        assert_eq!(super::parse_osu_window_title("osu!"), None);
+
+        let raw = b"VeloDesk-v3.8.0!";
+        let b64 = super::encode_standard_base64(raw);
+        let decoded = super::decode_standard_base64(&b64).expect("base64 round-trip");
+        assert_eq!(decoded, raw);
+
+        let mut fake_dib = vec![0u8; 44];
+        fake_dib[0..4].copy_from_slice(&40u32.to_le_bytes());
+        fake_dib[14..16].copy_from_slice(&32u16.to_le_bytes());
+        let bmp = super::cf_dib_to_bmp_bytes(&fake_dib).expect("valid DIB");
+        assert_eq!(&bmp[0..2], b"BM");
+        assert_eq!(bmp.len(), 14 + fake_dib.len());
     }
 }

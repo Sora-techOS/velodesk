@@ -32,7 +32,7 @@ const MAX_EX_ITEMS = 2000;
 const MAX_EX_CUSTOM_SUBJECTS = 200;
 const MAX_PUSH_SUBSCRIPTIONS = 10;
 const MAX_QUICK_DROPS = 12;
-const MAX_QUICK_DROP_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_QUICK_DROP_FILE_BYTES = 25 * 1024 * 1024;
 const QUICK_DROP_CHUNK_BYTES = 512 * 1024;
 const QUICK_DROP_TTL_MS = 7 * 86400 * 1000;
 const PC_MEDIA_TTL_MS = 10 * 60 * 1000;
@@ -3777,7 +3777,7 @@ async function handleApi(request, env, cors) {
   if (path === '/api/drop' && request.method === 'POST') {
     let input;
     try {
-      input = await readJson(request, 8 * 1024 * 1024);
+      input = await readJson(request, 36 * 1024 * 1024);
     } catch {
       return jsonResponse({ error: 'Invalid drop payload.' }, 400, cors);
     }
@@ -3815,7 +3815,7 @@ async function handleApi(request, env, cors) {
         return jsonResponse({ error: 'Invalid file data.' }, 400, cors);
       }
       if (rawBytes.byteLength > MAX_QUICK_DROP_FILE_BYTES) {
-        return jsonResponse({ error: 'File vượt quá giới hạn 5 MB.' }, 413, cors);
+        return jsonResponse({ error: 'File vượt quá giới hạn 25 MB.' }, 413, cors);
       }
     }
 
@@ -3867,7 +3867,14 @@ async function handleApi(request, env, cors) {
     );
 
     if (typeof env.DB.batch === 'function') {
-      await env.DB.batch([insertDropStmt, ...chunkStmts]);
+      if (chunkStmts.length <= 6) {
+        await env.DB.batch([insertDropStmt, ...chunkStmts]);
+      } else {
+        for (let i = 0; i < chunkStmts.length; i += 4) {
+          await env.DB.batch(chunkStmts.slice(i, i + 4));
+        }
+        await insertDropStmt.run();
+      }
     } else {
       for (const st of chunkStmts) await st.run();
       await insertDropStmt.run();

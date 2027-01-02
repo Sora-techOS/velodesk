@@ -62,6 +62,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".ReminderDismissReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".AyakaScheduleWidget"
             android:exported="true"
             android:label="@string/widget_schedule_name">

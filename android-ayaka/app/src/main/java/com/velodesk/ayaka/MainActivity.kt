@@ -4,12 +4,14 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlarmManager
+import android.app.StatusBarManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -332,6 +334,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         return null
+    }
+
+    fun dispatchTileResult(code: Int) {
+        if (!::webView.isInitialized) return
+        webView.post {
+            webView.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('ayaka:tile-result',{detail:{code:$code}}));",
+                null
+            )
+        }
     }
 
     fun dismissLaunchOverlay() {
@@ -768,7 +780,7 @@ class AyakaJsBridge(
     fun isNativeApp(): Boolean = true
 
     @JavascriptInterface
-    fun getNativeVersion(): String = "3.7.0"
+    fun getNativeVersion(): String = "3.8.0"
 
     @JavascriptInterface
     fun markAppInteractive() {
@@ -873,6 +885,32 @@ class AyakaJsBridge(
             mgr.requestPinAppWidget(provider, null, null)
         } catch (_: Exception) {
             false
+        }
+    }
+
+    @JavascriptInterface
+    fun requestAddQuickTile(): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return "unsupported"
+        return try {
+            val sbm = activity.getSystemService(StatusBarManager::class.java) ?: return "unsupported"
+            val component = ComponentName(activity, AyakaQuickTileService::class.java)
+            val label = activity.getString(R.string.tile_quick_drop_label)
+            val icon = Icon.createWithResource(activity, R.drawable.ic_tile_bolt)
+            activity.runOnUiThread {
+                sbm.requestAddTileService(
+                    component,
+                    label,
+                    icon,
+                    activity.mainExecutor
+                ) { code ->
+                    activity.runOnUiThread {
+                        activity.dispatchTileResult(code)
+                    }
+                }
+            }
+            "prompted"
+        } catch (_: Exception) {
+            "error"
         }
     }
 

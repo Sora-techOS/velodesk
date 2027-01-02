@@ -157,21 +157,56 @@ const TelegramModule = {
     document.getElementById('telegram-modal-overlay').classList.remove('open');
   },
 
+  syncLiveWebTopbarBtn() {
+    const btn = document.getElementById('live-web-presence-btn');
+    const dot = document.getElementById('live-web-dot');
+    if (!btn) return;
+    const on = localStorage.getItem(this.nowPlayingShareKey) === '1';
+    btn.classList.toggle('is-live-on', on);
+    btn.title = on
+      ? 'Đang phát Live Status lên gkietsosad.pages.dev (Nhấn để tắt)'
+      : 'Phát Live Status nhạc & osu! lên gkietsosad.pages.dev (Nhấn để bật)';
+    if (dot) dot.style.background = on ? '#4ade80' : '#71717a';
+  },
+
+  toggleNowPlayingShare() {
+    const next = localStorage.getItem(this.nowPlayingShareKey) !== '1';
+    this.setNowPlayingShare(next);
+    if (typeof showToast === 'function') {
+      showToast(
+        next ? '🟢' : '⚪',
+        next ? 'Đã bật Live Web Status' : 'Đã tắt Live Web Status',
+        next
+          ? 'Đang chia sẻ bài hát, lời đang hát & osu! lên gkietsosad.pages.dev.'
+          : 'Đã ẩn trạng thái trực tiếp trên website.',
+        next ? 'success' : ''
+      );
+    }
+  },
+
   setNowPlayingShare(enabled) {
     try {
       localStorage.setItem(this.nowPlayingShareKey, enabled ? '1' : '0');
       this._lastNowPlayingKey = '';
       this._lastNowPlayingSentAt = 0;
+      this._lastLyricSentAt = 0;
+      this.syncLiveWebTopbarBtn();
       const cfg = this.readConfig();
       if (!cfg.cloudUrl) return;
       if (!enabled) {
-        this.cloudRequest('/api/public/now-playing', { method: 'POST', body: { isPlaying: false, track: '' } }).catch(() => {});
+        this.cloudRequest('/api/public/now-playing', { method: 'POST', body: { isPlaying: false, track: '', osuRunning: false } }).catch(() => {});
       } else if (typeof MusicStage !== 'undefined' && MusicStage && MusicStage.state) {
         this.publishNowPlaying({
           track: MusicStage.state.found ? MusicStage.state.track : '',
           artist: MusicStage.state.found ? MusicStage.state.artist : '',
           album: MusicStage.state.found ? MusicStage.state.album : '',
+          source: MusicStage.state.source || 'Spotify',
           isPlaying: Boolean(MusicStage.state.found && MusicStage.state.playing),
+          lyricLine: MusicStage.state.found && MusicStage.state.playing && typeof MusicStage.getActiveLyricText === 'function'
+            ? MusicStage.getActiveLyricText()
+            : '',
+          osuRunning: Boolean(MusicStage.state.osuRunning),
+          osuBeatmap: MusicStage.state.osuBeatmap || '',
         });
       }
     } catch (_e) {}
@@ -186,15 +221,27 @@ const TelegramModule = {
       const track = isPlaying ? String(media.track || '').trim() : '';
       const artist = isPlaying ? String(media.artist || '').trim() : '';
       const album = isPlaying ? String(media.album || '').trim() : '';
-      const stateKey = `${isPlaying ? 1 : 0}::${track}::${artist}`;
+      const source = String(media.source || 'Spotify').trim() || 'Spotify';
+      const lyricLine = isPlaying ? String(media.lyricLine || '').trim().slice(0, 140) : '';
+      const osuRunning = Boolean(media.osuRunning);
+      const osuBeatmap = osuRunning ? String(media.osuBeatmap || '').trim().slice(0, 120) : '';
+      const coreKey = `${isPlaying ? 1 : 0}::${source}::${track}::${artist}::${osuRunning ? 1 : 0}::${osuBeatmap}`;
+      const fullKey = `${coreKey}::${lyricLine}`;
       const nowMs = Date.now();
-      const unchanged = stateKey === this._lastNowPlayingKey;
-      if (unchanged && (!isPlaying || (nowMs - this._lastNowPlayingSentAt) < 90000)) return;
-      this._lastNowPlayingKey = stateKey;
+      const coreChanged = coreKey !== this._lastNowPlayingCoreKey;
+      const lyricChanged = fullKey !== this._lastNowPlayingKey;
+      if (!coreChanged) {
+        if (!isPlaying && !osuRunning) return;
+        if (!lyricChanged && (nowMs - (this._lastNowPlayingSentAt || 0)) < 60000) return;
+        if (lyricChanged && (nowMs - (this._lastLyricSentAt || 0)) < 8000) return;
+      }
+      this._lastNowPlayingCoreKey = coreKey;
+      this._lastNowPlayingKey = fullKey;
       this._lastNowPlayingSentAt = nowMs;
+      if (lyricChanged) this._lastLyricSentAt = nowMs;
       this.cloudRequest('/api/public/now-playing', {
         method: 'POST',
-        body: { track, artist, album, isPlaying, source: 'Spotify' },
+        body: { track, artist, album, source, isPlaying, lyricLine, osuRunning, osuBeatmap },
       }).catch(() => {});
     } catch (_e) {}
   },
@@ -513,6 +560,7 @@ const TelegramModule = {
           track: found ? String(media.track || '').trim() : '',
           artist: found ? String(media.artist || '').trim() : '',
           album: found ? String(media.album || '').trim() : '',
+          source: String(media.source || 'Spotify'),
           positionMs: Math.max(0, Math.floor(Number(media.positionMs) || 0)),
           durationMs: Math.max(0, Math.floor(Number(media.durationMs) || 0)),
           volumePct,

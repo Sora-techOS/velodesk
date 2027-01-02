@@ -7,7 +7,7 @@
   const HANDLES_STORE = 'handles';
   const HANDLE_KEY = 'ayaka_album_dir';
   const SHARE_TTL_MS = 15 * 60 * 1000;
-  const PORTFOLIO_MAX_BYTES = 900 * 1024;
+  const PORTFOLIO_MAX_BYTES = 4.5 * 1024 * 1024;
   const PORTFOLIO_ORIGIN = 'https://gkietsosad.pages.dev';
   const NATIVE_CHUNK_BYTES = 512 * 1024;
 
@@ -375,7 +375,7 @@
       };
     },
 
-    fitWithin(w, h, shortCap = 1440, longCap = 2560) {
+    fitWithin(w, h, shortCap = 2160, longCap = 3840) {
       if (!w || !h) return { tw: 0, th: 0 };
       const isPortrait = h >= w;
       const shortSide = isPortrait ? w : h;
@@ -389,7 +389,7 @@
 
     async encodeForPortfolio(src) {
       const { w, h } = this.getSourceDims(src);
-      let { tw, th } = this.fitWithin(w, h, 1440, 2560);
+      let { tw, th } = this.fitWithin(w, h, 2160, 3840);
       const c = document.createElement('canvas');
       const ctx = c.getContext('2d');
 
@@ -402,7 +402,7 @@
         ctx.drawImage(src, 0, 0, dw, dh);
       };
 
-      const qualities = [0.88, 0.82, 0.76, 0.70];
+      const qualities = [0.94, 0.89, 0.83, 0.76];
       let chosenBlob = null;
       let chosenMime = 'image/webp';
 

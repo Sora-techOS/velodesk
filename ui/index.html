@@ -2265,6 +2265,11 @@ body.music-mode #sora-art-layer {
         <input type="checkbox" id="qd-autosave-toggle" onchange="QuickDropModule.setAutoSave(this.checked)">
         Tự lưu ảnh/file mới vào Downloads\VeloDesk
       </label>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="checkbox" id="qd-explorer-menu-toggle" onchange="QuickDropModule.setExplorerMenu(this.checked)">
+        Hiện “⚡ Gửi sang Điện thoại” khi chuột phải file trong Explorer
+      </label>
+      <span style="font-size:0.66rem;color:var(--text-muted);line-height:1.4">Mẹo: Copy file/link/ảnh rồi nhấn <strong>Alt+Shift+D</strong> để bắn ngầm sang điện thoại (tối đa <strong>25 MB</strong>).</span>
     </div>
     <div class="form-row" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
       <span style="font-size:0.72rem;font-weight:700;color:var(--text-soft)">Hộp nhận gần đây (mã hóa AES-GCM)</span>
@@ -2596,11 +2601,11 @@ body.music-mode #sora-art-layer {
       <span class="arrow">‹</span>
     </button>
 
-    <div class="brand-pill" onclick="AppUpdater.onBrandClick()" title="VeloDesk v3.7.1 · Tính năng mới & Cập nhật">
+    <div class="brand-pill" onclick="AppUpdater.onBrandClick()" title="VeloDesk v3.8.0 · Tính năng mới & Cập nhật">
       <span class="brand-mark"><img src="./images/sora-tanabata.jpg" alt="Sora"></span>
       <span class="brand-copy">
         <span class="brand-name">VeloDesk</span>
-        <span class="brand-sub">v3.7.1</span>
+        <span class="brand-sub">v3.8.0</span>
       </span>
       <span id="brand-update-dot" hidden aria-hidden="true"></span>
     </div>
@@ -2618,7 +2623,11 @@ body.music-mode #sora-art-layer {
     </div>
 
     <div class="topbar-right">
-      <button class="top-pill-btn" id="quick-drop-top-btn" onclick="QuickDropModule.toggleModal()" title="AirDrop PC ↔ Điện thoại (Mã hóa AES-GCM)">
+      <button class="top-pill-btn" id="live-web-presence-btn" onclick="TelegramModule.toggleNowPlayingShare()" title="Phát Live Status nhạc & osu! lên gkietsosad.pages.dev">
+        <span id="live-web-dot" style="width:7px;height:7px;border-radius:50%;background:#71717a;display:inline-block"></span>
+        <span class="pill-lbl">Live Web</span>
+      </button>
+      <button class="top-pill-btn" id="quick-drop-top-btn" onclick="QuickDropModule.toggleModal()" title="AirDrop PC ↔ Điện thoại (Alt+Shift+D · Tối đa 25 MB)">
         <span>⚡</span><span class="pill-lbl">AirDrop</span>
         <span id="quick-drop-badge" style="background:#f59e0b;color:#090a0c;font-size:0.6rem;font-weight:800;padding:1px 5px;border-radius:99px" hidden>0</span>
       </button>
@@ -2718,9 +2727,11 @@ body.music-mode #sora-art-layer {
       <div id="music-split-stage">
         <div id="music-player-card">
           <div class="music-hud-top">
-            <span class="music-hud-badge"><span id="music-live-dot" aria-hidden="true"></span>Spotify</span>
+            <span class="music-hud-badge"><span id="music-live-dot" aria-hidden="true"></span><span id="music-source-label">Spotify</span></span>
             <div class="music-hud-meta-actions">
               <span id="music-offset-pill" hidden>+0.28s</span>
+              <button type="button" id="music-float-lock-btn" onclick="MusicStage.toggleDesktopLyricsLock()" hidden title="Khóa / mở khóa xuyên chuột (Alt+Shift+L)" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);color:#f4f4f5;border-radius:6px;padding:2px 6px;font-size:0.68rem;cursor:pointer">🔒</button>
+              <button type="button" id="music-float-lyrics-btn" onclick="MusicStage.toggleDesktopLyrics()" title="Bật / tắt Lyrics nổi xuyên chuột (Alt+Shift+L)" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);color:#f4f4f5;border-radius:6px;padding:2px 7px;font-size:0.66rem;font-weight:650;cursor:pointer">Lyrics nổi</button>
               <button type="button" id="music-zen-btn" onclick="MusicStage.toggleZenHud()" title="Ẩn khung điều khiển (Phím H)" aria-label="Ẩn khung điều khiển">
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.359 11.238C15.06 9.72 16 8 16 8s-3-5.5-8-5.5a7.028 7.028 0 0 0-2.79.588l.77.771A5.944 5.944 0 0 1 8 3.5c2.12 0 3.879 1.168 5.168 2.457A13.134 13.134 0 0 1 14.828 8c-.058.087-.122.183-.195.288-.335.48-.83 1.12-1.465 1.755-.165.165-.337.328-.517.486l.708.709z"/><path d="M11.297 9.176a3.5 3.5 0 0 0-4.474-4.474l.823.823a2.5 2.5 0 0 1 2.829 2.829l.822.822zm-2.943 1.299.822.822a3.5 3.5 0 0 1-4.474-4.474l.823.823a2.5 2.5 0 0 0 2.829 2.829z"/><path d="M3.35 5.47c-.18.16-.353.322-.518.487A13.134 13.134 0 0 0 1.172 8l.195.288c.335.48.83 1.12 1.465 1.755C4.121 11.332 5.881 12.5 8 12.5c.716 0 1.39-.133 2.02-.36l.77.772A7.029 7.029 0 0 1 8 13.5C3 13.5 0 8 0 8s.939-1.721 2.641-3.238l.708.709zm10.296 8.884-12-12 .708-.708 12 12-.708.708z"/></svg>
               </button>
@@ -2769,6 +2780,7 @@ body.music-mode #sora-art-layer {
       <div id="music-context-menu" role="menu" hidden>
         <button type="button" onclick="MusicStage.closeContextMenu();MusicStage.openBackgroundPicker()">🖼 Chọn video / ảnh nền...</button>
         <button type="button" onclick="MusicStage.closeContextMenu();MusicStage.openLrcPicker()">📄 Nạp file lời .lrc...</button>
+        <button type="button" onclick="MusicStage.closeContextMenu();MusicStage.toggleDesktopLyrics()">🪟 Bật / Tắt Lyrics nổi xuyên chuột (Alt+Shift+L)</button>
         <button type="button" onclick="MusicStage.toggleZenHud()">◎ Ẩn / Hiện khung điều khiển (H)</button>
         <div class="music-ctx-sep" role="separator"></div>
         <div class="music-ctx-label">Âm lượng Spotify</div>
@@ -4752,6 +4764,7 @@ function sendSpotifyMedia(action) {
 init();
 restoreMenuStates();
 if (typeof AppUpdater !== 'undefined') AppUpdater.init();
+if (typeof TelegramModule !== 'undefined' && typeof TelegramModule.syncLiveWebTopbarBtn === 'function') TelegramModule.syncLiveWebTopbarBtn();
 TelegramModule.initialize()
   .then(() => {
     checkTriggers();

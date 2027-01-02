@@ -40,8 +40,17 @@ object ReminderScheduler {
     private const val KEY_BASE_URL = "base_url"
     private const val KEY_LAST_UPDATED_AT = "last_updated_at"
     private const val KEY_ALARM_IDS = "alarm_ids"
+    private const val KEY_DISMISSED_IDS = "dismissed_ids"
+    const val ACTION_DISMISS_COUNTDOWN = "com.velodesk.ayaka.ACTION_DISMISS_COUNTDOWN"
     private const val WORK_NAME = "ayaka_schedule_sync"
     private val VN_TZ: TimeZone = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
+
+    internal fun formatRoomBadge(rawLoc: String): String {
+        val cleaned = rawLoc.trim()
+            .replace(Regex("^(?:phòng|p\\.|room)\\s*", RegexOption.IGNORE_CASE), "")
+            .trim()
+        return if (cleaned.isNotBlank()) "[$cleaned]" else ""
+    }
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -71,7 +80,15 @@ object ReminderScheduler {
             NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
-    fun showNotification(context: Context, id: Int, title: String, body: String) {
+    fun showNotification(
+        context: Context,
+        id: Int,
+        title: String,
+        body: String,
+        startMs: Long = 0L,
+        location: String = "",
+        isExam: Boolean = false
+    ) {
         ensureChannel(context)
         if (!isNotificationPermissionGranted(context)) return
         val tapIntent = Intent(context, MainActivity::class.java).apply {
@@ -83,20 +100,64 @@ object ReminderScheduler {
             tapIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notif = NotificationCompat.Builder(context, CHANNEL_ID)
+        val roomBadge = formatRoomBadge(location)
+        val displayTitle = if (roomBadge.isNotBlank() && !title.contains(roomBadge)) {
+            "$roomBadge $title"
+        } else {
+            title
+        }
+        val nowMs = System.currentTimeMillis()
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle(title)
+            .setContentTitle(displayTitle)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setCategory(if (isExam) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_EVENT)
             .setAutoCancel(true)
             .setContentIntent(pi)
-            .build()
+
+        if (startMs > nowMs) {
+            val remainingMs = startMs - nowMs
+            builder
+                .setWhen(startMs)
+                .setShowWhen(true)
+                .setUsesChronometer(true)
+                .setChronometerCountDown(true)
+                .setOngoing(isExam)
+                .setTimeoutAfter(remainingMs + 60_000L)
+            val dismissIntent = Intent(context, ReminderDismissReceiver::class.java).apply {
+                action = ACTION_DISMISS_COUNTDOWN
+                putExtra("notif_id", id)
+            }
+            val dismissPi = PendingIntent.getBroadcast(
+                context,
+                id xor 0x3A55,
+                dismissIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(0, "Đã vào phòng", dismissPi)
+        }
+
         try {
-            NotificationManagerCompat.from(context).notify(id, notif)
+            NotificationManagerCompat.from(context).notify(id, builder.build())
         } catch (_: SecurityException) {
             // Permission revoked between check and notify
         }
+    }
+
+    internal fun markDismissed(context: Context, id: Int) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val existing = (prefs.getStringSet(KEY_DISMISSED_IDS, emptySet()) ?: emptySet()).toMutableSet()
+        existing.add(id.toString())
+        val trimmed = if (existing.size > 60) existing.toList().takeLast(60).toSet() else existing
+        prefs.edit().putStringSet(KEY_DISMISSED_IDS, trimmed).apply()
+    }
+
+    internal fun isDismissed(context: Context, id: Int): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return (prefs.getStringSet(KEY_DISMISSED_IDS, emptySet()) ?: emptySet()).contains(id.toString())
     }
 
     fun saveAndSchedule(
@@ -170,25 +231,36 @@ object ReminderScheduler {
                 val startStr = ev.optString("start", "").trim()
                 if (!startStr.matches(Regex("\\d{2}:\\d{2}"))) continue
 
-                val startMs = try { dateTimeFmt.parse("$dayStr $startStr")?.time } catch (_: Exception) { null } ?: continue
-                val triggerMs = startMs - TimeUnit.MINUTES.toMillis(30)
-                if (triggerMs <= nowMs || triggerMs > maxFutureMs) continue
-
                 val title = ev.optString("title", "Lịch học").trim()
                 val loc = ev.optString("location", "").trim()
                 val isExam = ev.optString("category", "") == "exam"
+                val leadMinutes = if (isExam) 45L else 30L
+                val startMs = try { dateTimeFmt.parse("$dayStr $startStr")?.time } catch (_: Exception) { null } ?: continue
+                val triggerMs = startMs - TimeUnit.MINUTES.toMillis(leadMinutes)
+                val code = ("${ev.optString("id")}_$dayStr").hashCode() and 0x7fffffff
                 val notifTitle = if (isExam) "Sắp thi: $title" else "Sắp tới lịch: $title"
                 val notifBody = buildString {
-                    append("Còn 30 phút nữa ($startStr)")
+                    append("Bắt đầu lúc $startStr")
                     if (loc.isNotBlank()) append(" · $loc")
-                    append(". Chuẩn bị nha cậu!")
+                    append(if (isExam) " · Bấm “Đã vào phòng” khi ổn định chỗ ngồi." else " · Chuẩn bị nha cậu!")
                 }
 
-                val code = ("${ev.optString("id")}_$dayStr").hashCode() and 0x7fffffff
+                // Live lock-screen countdown if already inside the window (and not dismissed)
+                if (nowMs in triggerMs until startMs) {
+                    if (!isDismissed(context, code)) {
+                        showNotification(context, code, notifTitle, notifBody, startMs, loc, isExam)
+                    }
+                    continue
+                }
+                if (triggerMs <= nowMs || triggerMs > maxFutureMs) continue
+
                 val intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
                     putExtra("notif_id", code)
                     putExtra("title", notifTitle)
                     putExtra("body", notifBody)
+                    putExtra("start_ms", startMs)
+                    putExtra("location", loc)
+                    putExtra("is_exam", isExam)
                 }
                 val pi = PendingIntent.getBroadcast(
                     context,
@@ -285,10 +357,24 @@ object ReminderScheduler {
 class ReminderAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getIntExtra("notif_id", (System.currentTimeMillis() % 100000).toInt())
+        if (ReminderScheduler.isDismissed(context, id)) return
         val title = intent.getStringExtra("title") ?: "Ayaka Desk"
         val body = intent.getStringExtra("body") ?: "Sắp tới lịch học rồi cậu ơi!"
-        ReminderScheduler.showNotification(context, id, title, body)
+        val startMs = intent.getLongExtra("start_ms", 0L)
+        val location = intent.getStringExtra("location") ?: ""
+        val isExam = intent.getBooleanExtra("is_exam", false)
+        ReminderScheduler.showNotification(context, id, title, body, startMs, location, isExam)
         AyakaScheduleWidget.updateAll(context)
+    }
+}
+
+class ReminderDismissReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getIntExtra("notif_id", -1)
+        if (id >= 0) {
+            ReminderScheduler.markDismissed(context, id)
+            NotificationManagerCompat.from(context).cancel(id)
+        }
     }
 }
 

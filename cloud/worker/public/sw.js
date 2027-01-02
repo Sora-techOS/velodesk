@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'velodesk-ayaka-pwa-v3.7.1';
+const CACHE_NAME = 'velodesk-ayaka-pwa-v3.8.0';
 const SHARE_DB_NAME = 'velodesk_share_db';
 const SHARE_DB_VERSION = 1;
 const SHARE_INBOX_STORE = 'inbox';

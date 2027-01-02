@@ -65,6 +65,22 @@
         dataBase64: String(dataBase64 || ''),
       }),
     revealFileInFolder: (path) => invoke('reveal_file_in_folder', { path: String(path || '') }),
+    pushClipboardToPhone: () => invoke('push_clipboard_to_phone'),
+    onQuickDropPushed: (callback) =>
+      listen('quick-drop-pushed', (event) => {
+        if (typeof callback === 'function') callback(event.payload);
+      }),
+    setExplorerContextMenu: (enabled) =>
+      invoke('set_explorer_context_menu', { enabled: Boolean(enabled) }),
+    getExplorerContextMenu: () => invoke('get_explorer_context_menu'),
+    toggleDesktopLyrics: () => invoke('toggle_desktop_lyrics'),
+    setDesktopLyricsLocked: (locked) =>
+      invoke('set_desktop_lyrics_locked', { locked: Boolean(locked) }),
+    getDesktopLyricsState: () => invoke('get_desktop_lyrics_state'),
+    onDesktopLyricsState: (callback) =>
+      listen('desktop-lyrics-state', (event) => {
+        if (typeof callback === 'function') callback(event.payload);
+      }),
     openExternal: (url) => {
       invoke('open_external', { url }).catch(() => {});
     },

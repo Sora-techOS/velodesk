@@ -1174,6 +1174,7 @@ body.is-owner .r2-tile-logo.is-btn {
 }
 
 .memory-card {
+  position: relative;
   padding: 0;
   border-radius: 16px;
   border: 1px solid var(--plate-line);
@@ -1182,12 +1183,95 @@ body.is-owner .r2-tile-logo.is-btn {
   text-align: left;
   display: flex;
   flex-direction: column;
-  transition: border-color 0.22s ease, transform 0.22s var(--ease);
+  transform-style: preserve-3d;
+  will-change: transform;
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0);
+  transition: border-color 0.22s ease, transform 0.24s var(--ease), box-shadow 0.24s ease;
+}
+
+.memory-card.is-tilting {
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .memory-card:hover {
   border-color: rgba(242, 162, 58, 0.42);
-  transform: translateY(-2px);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42);
+}
+
+/* 3D Holographic Foil for Pinned Memories (v3.8.0) */
+.memory-card.is-pinned {
+  border-color: rgba(255, 224, 150, 0.34);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.4),
+    0 0 0 1px rgba(164, 141, 255, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.memory-card.is-pinned::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  border-radius: inherit;
+  opacity: 0;
+  mix-blend-mode: screen;
+  background: radial-gradient(
+    260px circle at var(--hx, 50%) var(--hy, 50%),
+    rgba(255, 255, 255, 0.24),
+    rgba(164, 141, 255, 0.18) 32%,
+    rgba(92, 200, 255, 0.12) 55%,
+    rgba(242, 162, 58, 0.08) 72%,
+    transparent 88%
+  );
+  transition: opacity 0.24s ease;
+}
+
+.memory-card.is-pinned .memory-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0.22;
+  background: linear-gradient(
+    118deg,
+    transparent 20%,
+    rgba(164, 141, 255, 0.35) 38%,
+    rgba(92, 200, 255, 0.32) 48%,
+    rgba(255, 214, 130, 0.32) 58%,
+    transparent 76%
+  );
+  background-size: 240% 240%;
+  background-position: var(--hx, 50%) var(--hy, 50%);
+  mix-blend-mode: color-dodge;
+  transition: opacity 0.24s ease;
+}
+
+.memory-card.is-pinned:hover::before {
+  opacity: 1;
+}
+
+.memory-card.is-pinned:hover .memory-cover::after {
+  opacity: 0.5;
+}
+
+.memory-card.is-pinned:hover {
+  border-color: rgba(255, 224, 150, 0.62);
+  box-shadow:
+    0 20px 44px rgba(0, 0, 0, 0.52),
+    0 0 26px rgba(164, 141, 255, 0.22),
+    0 0 18px rgba(242, 162, 58, 0.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .memory-card {
+    transform: none !important;
+  }
+  .memory-card.is-pinned::before,
+  .memory-card.is-pinned .memory-cover::after {
+    display: none;
+  }
 }
 
 .memory-cover {
@@ -1655,13 +1739,15 @@ textarea:focus {
 }
 
 /* ==================== PHASE 2-4 ADDITIONS ==================== */
-/* Live Now Playing pill */
+/* Live Now Playing & osu! Gaming pill */
 .r2-np-pill {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  max-width: min(92vw, 480px);
-  padding: 5px 13px;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 8px;
+  max-width: min(94vw, 620px);
+  padding: 6px 14px;
   margin-bottom: 14px;
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--brand) 38%, var(--line));
@@ -1671,8 +1757,35 @@ textarea:focus {
   box-shadow: 0 0 24px color-mix(in srgb, var(--brand) 20%, transparent);
 }
 
+.r2-np-pill.is-gaming {
+  border-color: rgba(255, 102, 171, 0.45);
+  background: rgba(255, 102, 171, 0.1);
+  box-shadow: 0 0 24px rgba(255, 102, 171, 0.22);
+}
+
+.r2-np-pill.is-gaming .np-label {
+  color: #ff66ab;
+}
+
+.r2-np-pill.is-gaming .np-bars i {
+  background: #ff66ab;
+}
+
 .r2-np-pill strong {
   font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 280px;
+}
+
+.np-lyric {
+  font-size: 11.5px;
+  color: rgba(244, 244, 245, 0.78);
+  font-style: italic;
+  padding-left: 8px;
+  border-left: 1px solid rgba(255, 255, 255, 0.2);
+  max-width: 260px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -3,7 +3,7 @@
 /* =====================================================
    IN-APP AUTO-UPDATER & WHAT'S NEW SHOWCASE (v3.7.1)
    ===================================================== */
-const CURRENT_PC_VERSION = '3.7.1';
+const CURRENT_PC_VERSION = '3.8.0';
 const PC_LAST_SEEN_VER_KEY = 'vd_pc_last_seen_ver';
 
 const HAD_PRIOR_PC_SESSION = (() => {
@@ -34,9 +34,44 @@ const WhatsNewModule = {
 
   RELEASES: [
     {
-      version: '3.7.1',
-      title: 'Có gì mới trên VeloDesk v3.7.1',
+      version: '3.8.0',
+      title: 'Có gì mới trên VeloDesk v3.8.0',
       badge: 'Mới nhất',
+      items: [
+        {
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 14h10"/><path d="M9 10h6"/></svg>',
+          title: 'Lyrics nổi xuyên chuột & Hỗ trợ SoundCloud / YouTube',
+          tag: 'NHẠC',
+          desc: 'Thanh lời trong suốt nổi trên mọi cửa sổ, click xuyên xuống VS Code/game; nhấn Alt+Shift+L để mở khóa kéo vị trí. Tự bắt SoundCloud & YouTube khi Spotify tạm dừng.',
+          action: 'music',
+          actionLabel: 'Mở Sân khấu Nhạc →',
+        },
+        {
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg>',
+          title: 'Live Web Status trên gkietsosad.pages.dev (Nhạc + osu!)',
+          tag: 'LIVE',
+          desc: 'Công tắc 1 chạm trên Topbar phát thẳng tên bài hát, câu lyric đang hát và beatmap osu! đang chơi lên trang cá nhân.',
+        },
+        {
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+          title: 'Alt+Shift+D & Chuột phải file gửi ĐT (Nâng lên 25 MB)',
+          tag: 'AIRDROP',
+          desc: 'Copy file trong Downloads hoặc chụp ảnh màn hình rồi nhấn Alt+Shift+D, hoặc chuột phải file trong Explorer chọn "Gửi sang Điện thoại". Nâng giới hạn gấp 5 lần lên 25 MB.',
+          action: 'airdrop',
+          actionLabel: 'Mở hộp AirDrop →',
+        },
+        {
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>',
+          title: 'Thẻ 3D Holographic & Ảnh Web 4K sắc nét',
+          tag: 'GALLERY',
+          desc: 'Thẻ ghim trên gkietsosad.pages.dev nghiêng ánh kim 3D theo chuột và lưu ảnh gốc 4K tới 4.8 MB không còn bị nén mờ.',
+        },
+      ],
+    },
+    {
+      version: '3.7.1',
+      title: 'Bảng "Có gì mới" tương tác (PC & Mobile)',
+      badge: '',
       items: [
         {
           icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>',

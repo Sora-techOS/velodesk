@@ -557,6 +557,13 @@
         });
       }
 
+      if (window.electronAPI && typeof window.electronAPI.onDesktopLyricsState === 'function') {
+        window.electronAPI.onDesktopLyricsState((st) => this.applyDesktopLyricsState(st));
+      }
+      if (window.electronAPI && typeof window.electronAPI.getDesktopLyricsState === 'function') {
+        window.electronAPI.getDesktopLyricsState().then((st) => this.applyDesktopLyricsState(st)).catch(() => {});
+      }
+
       if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
         document.addEventListener('click', (e) => {
           const menu = document.getElementById('music-context-menu');
@@ -589,6 +596,61 @@
       return this.visible && !docHidden;
     },
 
+    applyDesktopLyricsState(st) {
+      if (!st || typeof st !== 'object') return;
+      this._floatLyricsVisible = Boolean(st.visible);
+      this._floatLyricsLocked = Boolean(st.locked);
+      const btn = document.getElementById('music-float-lyrics-btn');
+      if (btn && btn.classList) btn.classList.toggle('active', this._floatLyricsVisible);
+      const lockBtn = document.getElementById('music-float-lock-btn');
+      if (lockBtn) {
+        lockBtn.hidden = !this._floatLyricsVisible;
+        lockBtn.textContent = this._floatLyricsLocked ? '🔒' : '🔓';
+        lockBtn.title = this._floatLyricsLocked
+          ? 'Đang khóa xuyên chuột · Bấm hoặc Alt+Shift+L để mở khóa kéo vị trí'
+          : 'Đang mở khóa kéo vị trí · Bấm hoặc Alt+Shift+L để khóa xuyên chuột';
+      }
+    },
+
+    toggleDesktopLyrics() {
+      if (!window.electronAPI || typeof window.electronAPI.toggleDesktopLyrics !== 'function') {
+        if (typeof showToast === 'function') showToast('ℹ️', 'Chỉ có trên Desktop', 'Lyrics nổi xuyên chuột hoạt động trên VeloDesk Desktop.', '');
+        return;
+      }
+      window.electronAPI.toggleDesktopLyrics()
+        .then((st) => this.applyDesktopLyricsState(st))
+        .catch(() => {});
+    },
+
+    toggleDesktopLyricsLock() {
+      if (!window.electronAPI || typeof window.electronAPI.setDesktopLyricsLocked !== 'function') return;
+      window.electronAPI.setDesktopLyricsLocked(!this._floatLyricsLocked)
+        .then((st) => this.applyDesktopLyricsState(st))
+        .catch(() => {});
+    },
+
+    getActiveLyricText() {
+      if (this.lyricsStatus !== 'synced' || this.activeLineIndex < 0) return '';
+      const entry = this.lyricsLines[this.activeLineIndex];
+      return entry && entry.text ? String(entry.text).trim() : '';
+    },
+
+    publishPresenceSnapshot(extra = {}) {
+      if (typeof TelegramModule !== 'undefined' && TelegramModule && typeof TelegramModule.publishNowPlaying === 'function') {
+        TelegramModule.publishNowPlaying({
+          track: this.state.found ? this.state.track : '',
+          artist: this.state.found ? this.state.artist : '',
+          album: this.state.found ? this.state.album : '',
+          source: this.state.source || 'Spotify',
+          isPlaying: Boolean(this.state.found && this.state.playing),
+          lyricLine: this.state.found && this.state.playing ? this.getActiveLyricText() : '',
+          osuRunning: Boolean(this.state.osuRunning),
+          osuBeatmap: this.state.osuBeatmap || '',
+          ...extra,
+        });
+      }
+    },
+
     syncMediaPlaybackState() {
       const active = this.isStageActive();
       const video = document.getElementById('music-bg-video');
@@ -609,14 +671,7 @@
         this.stopTicker();
       }
 
-      if (typeof TelegramModule !== 'undefined' && TelegramModule && typeof TelegramModule.publishNowPlaying === 'function') {
-        TelegramModule.publishNowPlaying({
-          track: this.state.found ? this.state.track : '',
-          artist: this.state.found ? this.state.artist : '',
-          album: this.state.found ? this.state.album : '',
-          isPlaying: Boolean(this.state.found && this.state.playing),
-        });
-      }
+      this.publishPresenceSnapshot();
       if (typeof TelegramModule !== 'undefined' && TelegramModule && typeof TelegramModule.publishPcMediaState === 'function') {
         TelegramModule.publishPcMediaState({
           found: this.state.found,
@@ -624,6 +679,7 @@
           track: this.state.track,
           artist: this.state.artist,
           album: this.state.album,
+          source: this.state.source || 'Spotify',
           positionMs: this.getEstimatedPositionMs(),
           durationMs: this.state.durationMs,
           volume: this.state.volume,
@@ -662,6 +718,8 @@
     },
 
     applySpotifySnapshot(payload) {
+      const osuRunning = Boolean(payload && payload.osuRunning);
+      const osuBeatmap = payload && payload.osuBeatmap ? String(payload.osuBeatmap).trim() : '';
       if (!payload || !payload.found || !String(payload.track || '').trim()) {
         this.state = {
           found: false,
@@ -669,6 +727,7 @@
           track: '',
           artist: '',
           album: '',
+          source: 'Spotify',
           thumbnail: '',
           basePositionMs: 0,
           durationMs: 0,
@@ -676,6 +735,8 @@
           canSeek: false,
           volume: this.state.volume,
           muted: this.state.muted,
+          osuRunning,
+          osuBeatmap,
         };
         this.activeTrackKey = '';
         this.activeLineIndex = -1;
@@ -693,6 +754,7 @@
       const track = String(payload.track || '').trim();
       const artist = String(payload.artist || '').trim();
       const album = String(payload.album || '').trim();
+      const source = String(payload.source || 'Spotify').trim() || 'Spotify';
       const key = normalizeKey(track, artist);
       const trackChanged = key !== this.activeTrackKey;
       const playing = Boolean(payload.playing);
@@ -729,6 +791,7 @@
         track,
         artist,
         album,
+        source,
         thumbnail: '',
         basePositionMs: shouldSnapAnchor ? liveIncomingMs : prevEst,
         durationMs,
@@ -736,6 +799,8 @@
         canSeek: Boolean(payload.canSeek || durationMs > 0),
         volume,
         muted,
+        osuRunning,
+        osuBeatmap,
       };
 
       if (trackChanged) {
@@ -804,12 +869,14 @@
       const durEl = document.getElementById('music-time-dur');
       const seekBar = document.getElementById('music-seek-bar');
       const liveDot = document.getElementById('music-live-dot');
+      const srcEl = document.getElementById('music-source-label');
 
       if (!titleEl || !artistEl || !playBtn) return;
 
       if (!this.state.found) {
-        titleEl.textContent = 'Chưa phát Spotify';
-        artistEl.textContent = 'Mở Spotify để đồng bộ nhạc';
+        if (srcEl) srcEl.textContent = 'Media';
+        titleEl.textContent = 'Chưa phát nhạc';
+        artistEl.textContent = 'Mở Spotify, SoundCloud hoặc YouTube';
         playBtn.innerHTML = SVG_PLAY;
         if (durEl) durEl.textContent = '00:00';
         if (seekBar) seekBar.classList.add('disabled');
@@ -817,10 +884,11 @@
         return;
       }
 
+      if (srcEl) srcEl.textContent = this.state.source || 'Spotify';
       titleEl.textContent = this.state.track;
       titleEl.title = this.state.track;
-      artistEl.textContent = this.state.artist || 'Spotify';
-      artistEl.title = this.state.artist || 'Spotify';
+      artistEl.textContent = this.state.artist || (this.state.source || 'Spotify');
+      artistEl.title = this.state.artist || (this.state.source || 'Spotify');
       playBtn.innerHTML = this.state.playing ? SVG_PAUSE : SVG_PLAY;
       playBtn.title = this.state.playing ? 'Tạm dừng' : 'Phát';
       if (durEl) durEl.textContent = formatTime(this.state.durationMs);
@@ -885,6 +953,9 @@
         if (nextIdx !== this.activeLineIndex || forceUpdate) {
           this.activeLineIndex = nextIdx;
           this.renderSyncedTrio();
+          if (this.state.playing && this.lyricsLines[nextIdx]) {
+            this.publishPresenceSnapshot({ lyricLine: this.lyricsLines[nextIdx].text });
+          }
         }
         this.updateActiveWordProgress(adjMs);
       }

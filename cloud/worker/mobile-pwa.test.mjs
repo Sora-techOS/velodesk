@@ -470,7 +470,7 @@ test('Worker serves Mobile PWA routes (/app, /manifest.webmanifest, /sw.js) with
   assert.equal(swRes.headers.get('service-worker-allowed'), '/');
   assert.match(swRes.headers.get('cache-control') || '', /no-store/);
   const swText = await swRes.text();
-  assert.match(swText, /velodesk-ayaka-pwa-v3\.7\.1/);
+  assert.match(swText, /velodesk-ayaka-pwa-v3\.8\.0/);
   assert.match(swText, /SKIP_WAITING/);
   assert.match(swText, /addEventListener\('push'/);
   assert.match(swText, /addEventListener\('notificationclick'/);
@@ -1065,10 +1065,10 @@ test('Public portfolio serves live osu! stats + memories while Owner Sync Key ga
   assert.match(hydratedHtml, /id="boot-data"/);
   assert.match(hydratedHtml, /Harumachi Clover/);
   assert.match(hydratedHtml, /Hollow Knight/);
-  assert.match(hydratedHtml, /\/assets\/portfolio\.css\?v=3\.7\.0/);
-  assert.match(hydratedHtml, /\/assets\/portfolio\.js\?v=3\.7\.0/);
+  assert.match(hydratedHtml, /\/assets\/portfolio\.css\?v=3\.8\.0/);
+  assert.match(hydratedHtml, /\/assets\/portfolio\.js\?v=3\.8\.0/);
 
-  const verAssetRes = await worker.fetch(new Request('https://worker.example/assets/portfolio.js?v=3.7.0'), fullEnv);
+  const verAssetRes = await worker.fetch(new Request('https://worker.example/assets/portfolio.js?v=3.8.0'), fullEnv);
   assert.equal(verAssetRes.status, 200);
   assert.equal(verAssetRes.headers.get('cache-control'), 'public, max-age=31536000, immutable');
 

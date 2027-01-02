@@ -61,8 +61,14 @@ const QuickDropModule = {
     if (!overlay) return;
     const ac = document.getElementById('qd-autocopy-toggle');
     const as = document.getElementById('qd-autosave-toggle');
+    const em = document.getElementById('qd-explorer-menu-toggle');
     if (ac) ac.checked = this.isAutoCopy();
     if (as) as.checked = this.isAutoSave();
+    if (em && window.electronAPI && typeof window.electronAPI.getExplorerContextMenu === 'function') {
+      window.electronAPI.getExplorerContextMenu().then((enabled) => {
+        em.checked = Boolean(enabled);
+      }).catch(() => {});
+    }
     this.setBadge(0);
     overlay.classList.add('open');
     this.renderList();
@@ -98,10 +104,46 @@ const QuickDropModule = {
     });
   },
 
+  async setExplorerMenu(enabled) {
+    if (!window.electronAPI || typeof window.electronAPI.setExplorerContextMenu !== 'function') return;
+    try {
+      const state = await window.electronAPI.setExplorerContextMenu(Boolean(enabled));
+      if (typeof showToast === 'function') {
+        showToast(
+          state ? '⚡' : 'ℹ️',
+          state ? 'Đã bật menu chuột phải Explorer' : 'Đã tắt menu chuột phải Explorer',
+          state ? 'Chuột phải bất kỳ file nào → "Gửi sang Điện thoại (AyakaDesk)".' : 'Đã gỡ mục khỏi menu chuột phải.',
+          state ? 'success' : ''
+        );
+      }
+    } catch (err) {
+      if (typeof showToast === 'function') showToast('⚠️', 'Không cập nhật được', err.message || String(err), 'warn');
+    }
+  },
+
+  bindNativePushListener() {
+    if (!window.electronAPI || typeof window.electronAPI.onQuickDropPushed !== 'function') return;
+    window.electronAPI.onQuickDropPushed((payload) => {
+      if (payload && payload.ok && typeof TelegramModule !== 'undefined' && typeof TelegramModule.cloudRequest === 'function') {
+        TelegramModule.cloudRequest('/api/drop', { method: 'GET' })
+          .then((res) => {
+            if (Array.isArray(res && res.items)) {
+              this.items = res.items;
+              const seen = this.readSeenIds();
+              res.items.forEach((it) => { if (it && it.id) seen.add(it.id); });
+              this.saveSeenIds(seen);
+              this.renderList();
+            }
+          })
+          .catch(() => {});
+      }
+    });
+  },
+
   selectFile(file) {
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      if (typeof showToast === 'function') showToast('⚠️', 'File quá lớn', 'Quick Drop hỗ trợ tối đa 5 MB mỗi file.', 'warn');
+    if (file.size > 25 * 1024 * 1024) {
+      if (typeof showToast === 'function') showToast('⚠️', 'File quá lớn', 'Quick Drop hỗ trợ tối đa 25 MB mỗi file.', 'warn');
       return;
     }
     this.pendingFile = file;
@@ -385,3 +427,4 @@ const QuickDropModule = {
 };
 
 QuickDropModule.bindPasteSupport();
+QuickDropModule.bindNativePushListener();

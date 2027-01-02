@@ -11,9 +11,9 @@
   const AUTO_ROTATE_STORAGE = 'vd_ayaka_auto_rotate';
   const HF_TOKEN_STORAGE = 'vd_pwa_hf_token';
   const WHATS_NEW_VER_STORAGE = 'vd_ayaka_last_seen_ver';
-  const CURRENT_APP_VER = '3.7.1';
-  const PWA_VERSION = 'v3.7.1';
-  const LATEST_NATIVE_APK_VERSION = '3.7.0';
+  const CURRENT_APP_VER = '3.8.0';
+  const PWA_VERSION = 'v3.8.0';
+  const LATEST_NATIVE_APK_VERSION = '3.8.0';
   const APK_DOWNLOAD_URL = 'https://github.com/Sora-techOS/velodesk/releases/latest/download/AyakaDesk.apk';
   const UPSCALE_PRIMARY_SPACE = 'https://phips-upscaler.hf.space';
   const UPSCALE_FALLBACK_SPACE = 'https://nick088-real-esrgan-pytorch.hf.space';
@@ -2652,7 +2652,7 @@
     }
     bar.hidden = false;
     $('pc-sp-track').textContent = pm.track;
-    $('pc-sp-artist').textContent = pm.artist || 'Spotify PC';
+    $('pc-sp-artist').textContent = pm.artist || (pm.source ? `${pm.source} PC` : 'PC Media');
     const icoPlay = $('sp-ico-play');
     const icoPause = $('sp-ico-pause');
     if (icoPlay) icoPlay.hidden = Boolean(pm.isPlaying);
@@ -2746,8 +2746,8 @@
       intent: String(intent || '').trim(),
     };
     if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        throw new Error('File vượt quá 5 MB (giới hạn Quick Drop).');
+      if (file.size > 25 * 1024 * 1024) {
+        throw new Error('File vượt quá 25 MB (giới hạn Quick Drop).');
       }
       payload.fileName = file.name || `shared_${Date.now()}.bin`;
       payload.mimeType = file.type || 'application/octet-stream';
@@ -2763,11 +2763,11 @@
 
   async function canvasToWallpaperBlob(canvas) {
     if (!canvas || !canvas.width) return null;
-    for (const q of [0.90, 0.82, 0.72]) {
+    for (const q of [0.95, 0.90, 0.82]) {
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', q));
-      if (blob && blob.size <= 4.7 * 1024 * 1024) return blob;
+      if (blob && blob.size <= 12 * 1024 * 1024) return blob;
     }
-    return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.84));
+    return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.88));
   }
 
   function renderDropList() {
@@ -3004,8 +3004,38 @@
   /* ---------- What's New Showcase (Kiểu A, v3.7.1) ---------- */
   const MOBILE_RELEASES = [
     {
+      version: '3.8.0',
+      title: 'Có gì mới ở v3.8.0',
+      items: [
+        {
+          icon: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+          title: 'Đếm ngược giờ thi trực tiếp ngoài màn hình khóa',
+          tag: 'BÁO THI',
+          desc: '45 phút trước giờ thi (30 phút trước tiết học) hiện thẻ đếm ngược từng giây kèm số phòng [B1.04] và nút “Đã vào phòng” để tắt gọn.',
+          action: 'alarm_armor',
+          actionLabel: 'Kiểm tra Chuông →',
+        },
+        {
+          icon: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+          title: 'AirDrop 25 MB & 1 chạm gắn Ô gạt OriginOS',
+          tag: 'AIRDROP',
+          desc: 'Nâng giới hạn gửi ảnh/file gấp 5 lần lên 25 MB. Từ PC chỉ cần Copy file/ảnh rồi nhấn Alt+Shift+D hoặc chuột phải trong Explorer để bắn thẳng sang máy.',
+          action: 'drop',
+          actionLabel: 'Mở AirDrop →',
+        },
+        {
+          icon: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>',
+          title: 'Đăng ảnh Web 4K & Thẻ 3D Holographic',
+          tag: 'GALLERY',
+          desc: 'Ảnh làm nét đăng lên gkietsosad.pages.dev giữ trọn độ nét 4K tới 4.8 MB không bị bóp mờ, thẻ ghim có hiệu ứng ánh kim 3D.',
+          action: 'upscale',
+          actionLabel: 'Mở Làm nét HD →',
+        },
+      ],
+    },
+    {
       version: '3.7.1',
-      title: 'Có gì mới ở v3.7.1',
+      title: 'Bảng giới thiệu tính năng mới',
       items: [
         {
           icon: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>',
@@ -3707,6 +3737,20 @@
         }
       } catch (_e) {}
       showToast('Nhấn giữ màn hình chính → Widget → chọn “Ayaka · Lịch & Thi (4×2)” nha!', 4500);
+    });
+    $('btn-pin-quick-tile')?.addEventListener('click', () => {
+      try {
+        if (window.AyakaNative && typeof window.AyakaNative.requestAddQuickTile === 'function') {
+          const status = String(window.AyakaNative.requestAddQuickTile() || '');
+          if (status === 'prompted') return;
+        }
+      } catch (_e) {}
+      showToast('Kéo thanh trạng thái → biểu tượng Sửa → kéo ô “Gửi sang PC” lên thanh gạt nha!', 4500);
+    });
+    window.addEventListener('ayaka:tile-result', (e) => {
+      const code = Number(e?.detail?.code);
+      if (code === 2) showToast('Đã gắn ô “Gửi sang PC” vào thanh trạng thái ✨');
+      else if (code === 1) showToast('Ô “Gửi sang PC” đã có sẵn trên thanh trạng thái rồi nè.');
     });
     window.addEventListener('ayaka:widget-action', consumeNativeWidgetAction);
     window.addEventListener('ayaka:native-resume', () => {

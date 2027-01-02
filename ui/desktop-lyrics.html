@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VeloDesk Desktop Lyrics</title>
+  <style>
+    :root {
+      --lyric-size: 26px;
+      --audio-peak: 0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent !important;
+      font-family: "Segoe UI Variable Display", "Segoe UI", "Noto Sans", "Yu Gothic UI", system-ui, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #overlay-root {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 18px;
+      border-radius: 14px;
+      transition: background 0.18s ease, border-color 0.18s ease;
+      border: 1px solid transparent;
+    }
+
+    body.unlocked #overlay-root {
+      background: rgba(9, 11, 16, 0.56);
+      border-color: rgba(255, 255, 255, 0.22);
+      backdrop-filter: blur(12px);
+      cursor: move;
+    }
+
+    #toolbar {
+      position: absolute;
+      top: 6px;
+      right: 10px;
+      display: none;
+      align-items: center;
+      gap: 5px;
+      z-index: 5;
+    }
+
+    body.unlocked #toolbar {
+      display: flex;
+    }
+
+    .tb-drag-hint {
+      position: absolute;
+      top: 8px;
+      left: 12px;
+      display: none;
+      font-size: 11px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.72);
+      letter-spacing: 0.02em;
+      pointer-events: none;
+    }
+
+    body.unlocked .tb-drag-hint {
+      display: block;
+    }
+
+    .tb-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(18, 22, 30, 0.85);
+      color: #f4f4f5;
+      border-radius: 8px;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.14s ease;
+    }
+
+    .tb-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    .tb-btn.primary {
+      background: rgba(255, 255, 255, 0.92);
+      color: #090a0c;
+      border-color: transparent;
+    }
+
+    #lyrics-box {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 4px;
+      pointer-events: none;
+    }
+
+    #line-active {
+      font-size: var(--lyric-size);
+      font-weight: 800;
+      line-height: 1.24;
+      letter-spacing: -0.015em;
+      color: #ffffff;
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transform: scale(calc(1 + var(--audio-peak) * 0.032));
+      transition: transform 0.08s ease-out;
+      text-shadow:
+        0 2px 12px rgba(0, 0, 0, 0.92),
+        0 0 2px rgba(0, 0, 0, 0.98),
+        0 0 calc(8px + var(--audio-peak) * 20px) rgba(186, 210, 255, calc(0.28 + var(--audio-peak) * 0.55));
+    }
+
+    .w-seg {
+      color: rgba(255, 255, 255, 0.62);
+      transition: color 0.1s linear;
+    }
+
+    .w-seg.is-sung {
+      color: #ffffff;
+    }
+
+    .w-seg.is-singing {
+      color: #f8fafc;
+      text-shadow:
+        0 2px 10px rgba(0, 0, 0, 0.95),
+        0 0 14px rgba(255, 255, 255, 0.72);
+    }
+
+    #line-next {
+      font-size: calc(var(--lyric-size) * 0.58);
+      font-weight: 600;
+      line-height: 1.25;
+      color: rgba(235, 238, 245, 0.72);
+      max-width: 96%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-shadow:
+        0 1px 8px rgba(0, 0, 0, 0.95),
+        0 0 2px rgba(0, 0, 0, 0.95);
+    }
+
+    #meta-tag {
+      display: none;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.52);
+      letter-spacing: 0.03em;
+      margin-top: 2px;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+    }
+
+    body.unlocked #meta-tag {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <div id="overlay-root">
+    <span class="tb-drag-hint">Kéo vùng trống để đổi vị trí</span>
+    <div id="toolbar">
+      <button type="button" class="tb-btn" id="btn-font-dec" title="Nhỏ chữ">A-</button>
+      <button type="button" class="tb-btn" id="btn-font-inc" title="To chữ">A+</button>
+      <button type="button" class="tb-btn primary" id="btn-lock" title="Khóa xuyên chuột (Alt+Shift+L)">Khóa xuyên chuột</button>
+      <button type="button" class="tb-btn" id="btn-hide" title="Ẩn Lyrics nổi">✕</button>
+    </div>
+    <div id="lyrics-box">
+      <div id="line-active">♪ Đang chờ bài hát...</div>
+      <div id="line-next"></div>
+      <div id="meta-tag">Alt+Shift+L để khóa / mở khóa</div>
+    </div>
+  </div>
+
+  <script>
+    'use strict';
+    (() => {
+      const LYRICS_CACHE_KEY = 'ls_lyrics_cache_v1';
+      const SIZE_KEY = 'ls_desktop_lyrics_size';
+      const OFFSET_KEY = 'ls_music_lyric_offset_ms';
+      const SONG_OFFSET_KEY = 'ls_song_lyric_offsets_v1';
+      const DEFAULT_LEAD_MS = 280;
+
+      const root = document.getElementById('overlay-root');
+      const lineActiveEl = document.getElementById('line-active');
+      const lineNextEl = document.getElementById('line-next');
+      const metaTagEl = document.getElementById('meta-tag');
+
+      let fontSize = Math.max(18, Math.min(44, Number(localStorage.getItem(SIZE_KEY)) || 26));
+      document.documentElement.style.setProperty('--lyric-size', fontSize + 'px');
+
+      let media = {
+        found: false,
+        playing: false,
+        track: '',
+        artist: '',
+        album: '',
+        source: 'Spotify',
+        positionMs: 0,
+        durationMs: 0,
+        capturedAtMs: 0,
+      };
+      let trackKey = '';
+      let lines = [];
+      let activeIdx = -999;
+      let locked = true;
+      let inFlight = new Set();
+
+      const tauri = window.__TAURI__;
+      const invoke = tauri && tauri.core ? tauri.core.invoke : null;
+      const listen = tauri && tauri.event ? tauri.event.listen : null;
+
+      function normalizeKey(t, a) {
+        return `${String(t || '').trim().toLowerCase()}::${String(a || '').trim().toLowerCase()}`;
+      }
+
+      function parseStamp(minRaw, secRaw, fracRaw) {
+        const min = Number(minRaw) || 0;
+        const sec = Number(secRaw) || 0;
+        const f = fracRaw || '0';
+        const fms = f.length === 1 ? Number(f) * 100 : f.length === 2 ? Number(f) * 10 : Number(f.slice(0, 3));
+        return (min * 60 + sec) * 1000 + fms;
+      }
+
+      function parseEnhanced(rawLine, lineBaseMs, offsetMs) {
+        const wRe = /<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>/g;
+        if (!wRe.test(rawLine)) return { cleanText: rawLine.trim(), words: null };
+        wRe.lastIndex = 0;
+        const segs = [];
+        let lastEnd = 0;
+        let curMs = lineBaseMs;
+        let m;
+        while ((m = wRe.exec(rawLine)) !== null) {
+          const chunk = rawLine.slice(lastEnd, m.index);
+          if (chunk) segs.push({ timeMs: Math.max(0, curMs - offsetMs), text: chunk });
+          curMs = parseStamp(m[1], m[2], m[3]);
+          lastEnd = wRe.lastIndex;
+        }
+        const tail = rawLine.slice(lastEnd);
+        if (tail) segs.push({ timeMs: Math.max(0, curMs - offsetMs), text: tail });
+        const cleanText = segs.map((s) => s.text).join('').trim();
+        if (segs.filter((s) => s.text.trim()).length < 2) return { cleanText, words: null };
+        const words = segs.map((s, i) => ({
+          timeMs: s.timeMs,
+          endMs: segs[i + 1] ? Math.max(s.timeMs + 60, segs[i + 1].timeMs) : s.timeMs + 550,
+          text: s.text,
+        }));
+        return { cleanText, words };
+      }
+
+      function parseLrc(raw) {
+        const out = [];
+        let offsetMs = 0;
+        const tagRe = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+        for (const l of String(raw || '').split(/\r?\n/)) {
+          const t = l.trim();
+          if (!t) continue;
+          const om = /^\[offset:\s*([+-]?\d+)\s*\]$/i.exec(t);
+          if (om) { offsetMs = Number(om[1]) || 0; continue; }
+          const stamps = [];
+          let m;
+          tagRe.lastIndex = 0;
+          while ((m = tagRe.exec(t)) !== null) stamps.push(parseStamp(m[1], m[2], m[3]));
+          if (!stamps.length) continue;
+          const body = t.replace(tagRe, '').trim();
+          if (!body) continue;
+          for (const s of stamps) {
+            const parsed = parseEnhanced(body, s, offsetMs);
+            if (!parsed.cleanText) continue;
+            out.push({ timeMs: Math.max(0, s - offsetMs), text: parsed.cleanText, words: parsed.words });
+          }
+        }
+        out.sort((a, b) => a.timeMs - b.timeMs);
+        return out;
+      }
+
+      function readSongOffset(key) {
+        try {
+          const map = JSON.parse(localStorage.getItem(SONG_OFFSET_KEY) || '{}');
+          if (map && typeof map[key] === 'number' && Number.isFinite(map[key])) return map[key];
+          const g = Number(localStorage.getItem(OFFSET_KEY));
+          if (Number.isFinite(g) && g !== 0) return g;
+        } catch {}
+        return DEFAULT_LEAD_MS;
+      }
+
+      function getEstPos() {
+        if (!media.found) return 0;
+        let p = Number(media.positionMs) || 0;
+        if (media.playing && media.capturedAtMs > 0) {
+          p += Math.max(0, Date.now() - media.capturedAtMs);
+        }
+        if (media.durationMs > 0) p = Math.min(p, media.durationMs);
+        return Math.max(0, p);
+      }
+
+      function findIdx(pos) {
+        let lo = 0, hi = lines.length - 1, ans = -1;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          if (lines[mid].timeMs <= pos) { ans = mid; lo = mid + 1; }
+          else hi = mid - 1;
+        }
+        return ans;
+      }
+
+      function renderCurrent(pos) {
+        if (!media.found) {
+          lineActiveEl.textContent = '♪ Chưa phát nhạc';
+          lineNextEl.textContent = '';
+          metaTagEl.textContent = 'Mở Spotify, SoundCloud hoặc YouTube · Alt+Shift+L để khóa';
+          activeIdx = -999;
+          return;
+        }
+        metaTagEl.textContent = `${media.source || 'Media'} · ${media.track}${media.artist ? ' — ' + media.artist : ''}`;
+        if (!lines.length) {
+          lineActiveEl.textContent = media.track;
+          lineNextEl.textContent = media.artist || '';
+          activeIdx = -999;
+          return;
+        }
+        const idx = findIdx(pos);
+        const cur = idx >= 0 ? lines[idx] : { text: media.track, words: null };
+        const nxt = idx + 1 < lines.length ? lines[idx + 1] : null;
+        if (idx !== activeIdx) {
+          activeIdx = idx;
+          if (cur.words && cur.words.length) {
+            lineActiveEl.textContent = '';
+            cur.words.forEach((w) => {
+              const span = document.createElement('span');
+              span.className = 'w-seg';
+              span.textContent = w.text;
+              span.dataset.start = String(w.timeMs);
+              span.dataset.end = String(w.endMs);
+              lineActiveEl.appendChild(span);
+            });
+          } else {
+            lineActiveEl.textContent = cur.text || '♪';
+          }
+          lineNextEl.textContent = nxt ? nxt.text : '';
+        }
+        if (cur.words && cur.words.length) {
+          lineActiveEl.querySelectorAll('.w-seg').forEach((sp) => {
+            const st = Number(sp.dataset.start) || 0;
+            const en = Number(sp.dataset.end) || st + 500;
+            sp.classList.toggle('is-sung', pos >= en);
+            sp.classList.toggle('is-singing', pos >= st && pos < en);
+          });
+        }
+      }
+
+      async function loadLyrics(key, payload) {
+        try {
+          const cache = JSON.parse(localStorage.getItem(LYRICS_CACHE_KEY) || '{}');
+          if (cache && cache[key] && cache[key].syncedLyrics) {
+            if (key === trackKey) {
+              lines = parseLrc(cache[key].syncedLyrics);
+              activeIdx = -999;
+              renderCurrent(getEstPos() + readSongOffset(key));
+            }
+            return;
+          }
+        } catch {}
+        if (!invoke || inFlight.has(key)) return;
+        inFlight.add(key);
+        try {
+          const res = await invoke('fetch_synced_lyrics', {
+            track: payload.track || '',
+            artist: payload.artist || '',
+            album: payload.album || '',
+            durationSec: Math.round((payload.durationMs || 0) / 1000),
+          });
+          if (key === trackKey && res && res.found && res.syncedLyrics) {
+            lines = parseLrc(res.syncedLyrics);
+            activeIdx = -999;
+            renderCurrent(getEstPos() + readSongOffset(key));
+          }
+        } catch {} finally {
+          inFlight.delete(key);
+        }
+      }
+
+      function applyMedia(p) {
+        if (!p || typeof p !== 'object') return;
+        media = {
+          found: Boolean(p.found && p.track),
+          playing: Boolean(p.playing),
+          track: String(p.track || ''),
+          artist: String(p.artist || ''),
+          album: String(p.album || ''),
+          source: String(p.source || 'Spotify'),
+          positionMs: Number(p.positionMs) || 0,
+          durationMs: Number(p.durationMs) || 0,
+          capturedAtMs: Date.now(),
+        };
+        const nextKey = media.found ? normalizeKey(media.track, media.artist) : '';
+        if (nextKey !== trackKey) {
+          trackKey = nextKey;
+          lines = [];
+          activeIdx = -999;
+          renderCurrent(getEstPos());
+          if (nextKey) loadLyrics(nextKey, media);
+        }
+      }
+
+      function applyLockState(isLocked) {
+        locked = Boolean(isLocked);
+        document.body.classList.toggle('unlocked', !locked);
+      }
+
+      root.addEventListener('mousedown', (e) => {
+        if (locked || e.button !== 0 || e.target.closest('button')) return;
+        if (invoke) invoke('start_desktop_lyrics_drag').catch(() => {});
+      });
+      document.getElementById('btn-font-dec').addEventListener('click', () => {
+        fontSize = Math.max(18, fontSize - 2);
+        localStorage.setItem(SIZE_KEY, String(fontSize));
+        document.documentElement.style.setProperty('--lyric-size', fontSize + 'px');
+      });
+      document.getElementById('btn-font-inc').addEventListener('click', () => {
+        fontSize = Math.min(44, fontSize + 2);
+        localStorage.setItem(SIZE_KEY, String(fontSize));
+        document.documentElement.style.setProperty('--lyric-size', fontSize + 'px');
+      });
+      document.getElementById('btn-lock').addEventListener('click', () => {
+        if (invoke) invoke('set_desktop_lyrics_locked', { locked: true }).catch(() => {});
+      });
+      document.getElementById('btn-hide').addEventListener('click', () => {
+        if (invoke) invoke('toggle_desktop_lyrics').catch(() => {});
+      });
+
+      if (listen) {
+        listen('spotify-update', (e) => applyMedia(e.payload));
+        listen('spotify-audio-peak', (e) => {
+          const val = Math.max(0, Math.min(1, Number(e.payload) || 0));
+          document.documentElement.style.setProperty('--audio-peak', val.toFixed(3));
+        });
+        listen('desktop-lyrics-state', (e) => {
+          if (e.payload && typeof e.payload.locked === 'boolean') applyLockState(e.payload.locked);
+        });
+      }
+      if (invoke) {
+        invoke('get_spotify_snapshot').then(applyMedia).catch(() => {});
+        invoke('get_desktop_lyrics_state').then((st) => {
+          if (st && typeof st.locked === 'boolean') applyLockState(st.locked);
+        }).catch(() => {});
+      }
+
+      setInterval(() => {
+        if (media.found) renderCurrent(getEstPos() + readSongOffset(trackKey));
+      }, 65);
+    })();
+  </script>
+</body>
+</html>

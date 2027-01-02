@@ -13,6 +13,7 @@ function makeRichMockEnv() {
   const botState = new Map();
   const publicKv = new Map();
   const publicMemories = new Map();
+  const publicMemoryChunks = new Map(); // `${memory_id}|${chunk_index}`
   const publicReactions = new Set(); // `${memory_id}|${emoji}|${ip_hash}`
   const publicGuestbook = new Map();
   const encryptedDrops = new Map();
@@ -70,6 +71,14 @@ function makeRichMockEnv() {
         async all() {
           if (s.includes('FROM public_memories ORDER BY created_at DESC')) {
             const results = [...publicMemories.values()].sort((a, b) => b.created_at - a.created_at);
+            return { results };
+          }
+          if (s.startsWith('SELECT data_chunk FROM public_memory_chunks WHERE memory_id = ?')) {
+            const mid = args[0];
+            const results = [...publicMemoryChunks.entries()]
+              .filter(([k]) => k.startsWith(`${mid}|`))
+              .sort((a, b) => Number(a[0].split('|')[1]) - Number(b[0].split('|')[1]))
+              .map(([, data_chunk]) => ({ data_chunk }));
             return { results };
           }
           if (s.startsWith('SELECT memory_id, emoji, COUNT(*) AS cnt FROM public_reactions GROUP BY')) {
@@ -161,6 +170,16 @@ function makeRichMockEnv() {
               created_at: args[7],
               updated_at: args[8],
             });
+            return { success: true };
+          }
+          if (s.startsWith('INSERT INTO public_memory_chunks')) {
+            publicMemoryChunks.set(`${args[0]}|${args[1]}`, args[2]);
+            return { success: true };
+          }
+          if (s.startsWith('DELETE FROM public_memory_chunks WHERE memory_id = ?')) {
+            for (const k of [...publicMemoryChunks.keys()]) {
+              if (k.startsWith(`${args[0]}|`)) publicMemoryChunks.delete(k);
+            }
             return { success: true };
           }
           if (s.startsWith('INSERT OR IGNORE INTO public_reactions')) {
@@ -414,7 +433,7 @@ test('Portfolio deep-link ?m=<id> injects dynamic OG tags, reactions toggle per 
   assert.match(html, /\/api\/public\/memories\/mem-aoi-1\/image\?v=1700000001000/);
 
   // 2. Minified assets are served transparently when version query is present
-  const minJsRes = await worker.fetch(new Request('https://gkietsosad.pages.dev/assets/portfolio.js?v=3.7.0'), env);
+  const minJsRes = await worker.fetch(new Request('https://gkietsosad.pages.dev/assets/portfolio.js?v=3.8.0'), env);
   assert.equal(minJsRes.status, 200);
   assert.match(minJsRes.headers.get('cache-control') || '', /immutable/);
   assert.equal((await minJsRes.text()).length < fs.statSync('cloud/worker/public/assets/portfolio.js').size, true);
@@ -487,7 +506,7 @@ test('Desktop Quick Drop modal overlay is properly styled and closes via Escape,
   assert.doesNotMatch(mobileHtml, /\sonclick=|\sonchange=/i);
 
   const mobileJs = fs.readFileSync('cloud/worker/public/app/app.js', 'utf8');
-  assert.match(mobileJs, /LATEST_NATIVE_APK_VERSION\s*=\s*'3\.7\.0'/);
+  assert.match(mobileJs, /LATEST_NATIVE_APK_VERSION\s*=\s*'3\.8\.0'/);
   assert.match(mobileJs, /downloadAndInstallApk/);
 });
 
@@ -542,9 +561,9 @@ test('Native Android 4x2 Home Screen Widget resources, manifest, and JS bridge h
   assert.match(mainKt, /fun syncWidgetSnapshot/);
   assert.match(mainKt, /fun requestPinHomeWidget/);
   assert.match(mainKt, /fun consumePendingWidgetAction/);
-  assert.match(mainKt, /getNativeVersion\(\): String = "3\.7\.0"/);
-  assert.match(gradle, /versionCode = 370/);
-  assert.match(gradle, /versionName = "3\.7\.0"/);
+  assert.match(mainKt, /getNativeVersion\(\): String = "3\.8\.0"/);
+  assert.match(gradle, /versionCode = 380/);
+  assert.match(gradle, /versionName = "3\.8\.0"/);
   assert.match(mobileHtml, /id="setting-home-widget-card"/);
   assert.match(mobileHtml, /id="btn-pin-home-widget"/);
   assert.match(mobileJs, /consumeNativeWidgetAction/);
@@ -679,7 +698,7 @@ test('v3.7.1 What\'s New Showcase (Kieu A) works on PC and Mobile without blocki
   assert.match(pcHtml, /#quick-drop-modal-overlay\.open \.modal-box,\s*#whats-new-modal-overlay\.open \.modal-box\s*\{/);
   assert.match(pcHtml, /id="whats-new-modal-overlay"/);
   assert.match(pcHtml, /WhatsNewModule\.close\(\)/);
-  assert.match(pcHtml, /class="brand-sub">v3\.7\.1</);
+  assert.match(pcHtml, /class="brand-sub">v3\.8\.0</);
 
   function createUpdaterSandbox(initialStore = {}) {
     const store = new Map(Object.entries(initialStore));
@@ -730,19 +749,19 @@ test('v3.7.1 What\'s New Showcase (Kieu A) works on PC and Mobile without blocki
   // Case 1: Fresh install -> silently sets version, does NOT pop modal
   const fresh = createUpdaterSandbox({});
   fresh.sandbox.WhatsNewModule.scheduleAutoShow();
-  assert.equal(fresh.store.get('vd_pc_last_seen_ver'), '3.7.1');
+  assert.equal(fresh.store.get('vd_pc_last_seen_ver'), '3.8.0');
   assert.equal(fresh.timers.length, 0);
   assert.equal(fresh.elements.get('whats-new-modal-overlay').classList.contains('open'), false);
 
-  // Case 2: Existing user upgrading from v3.7.0 -> auto-opens once, renders cards & tabs
-  const upgrade = createUpdaterSandbox({ ls_v33_music_defaulted: '1', vd_pc_last_seen_ver: '3.7.0' });
+  // Case 2: Existing user upgrading from v3.7.1 -> auto-opens once, renders cards & tabs
+  const upgrade = createUpdaterSandbox({ ls_v33_music_defaulted: '1', vd_pc_last_seen_ver: '3.7.1' });
   upgrade.sandbox.WhatsNewModule.scheduleAutoShow();
   assert.equal(upgrade.timers.length, 1);
   upgrade.timers[0]();
-  assert.equal(upgrade.store.get('vd_pc_last_seen_ver'), '3.7.1');
+  assert.equal(upgrade.store.get('vd_pc_last_seen_ver'), '3.8.0');
   assert.equal(upgrade.elements.get('whats-new-modal-overlay').classList.contains('open'), true);
-  assert.match(upgrade.elements.get('wn-pc-tabs').innerHTML, /v3\.7\.1/);
-  assert.match(upgrade.elements.get('wn-pc-cards').innerHTML, /Lyrics ngân sáng/);
+  assert.match(upgrade.elements.get('wn-pc-tabs').innerHTML, /v3\.8\.0/);
+  assert.match(upgrade.elements.get('wn-pc-cards').innerHTML, /Lyrics nổi xuyên chuột/);
   upgrade.sandbox.WhatsNewModule.close();
   assert.equal(upgrade.elements.get('whats-new-modal-overlay').classList.contains('open'), false);
 
@@ -755,11 +774,11 @@ test('v3.7.1 What\'s New Showcase (Kieu A) works on PC and Mobile without blocki
   upgrade.sandbox.AppUpdater.onBrandClick();
   assert.equal(upgrade.elements.get('whats-new-modal-overlay').classList.contains('open'), true);
   upgrade.sandbox.WhatsNewModule.close();
-  upgrade.sandbox.AppUpdater.availableInfo = { version: '3.8.0', notes: '- New feature' };
+  upgrade.sandbox.AppUpdater.availableInfo = { version: '3.9.0', notes: '- New feature' };
   upgrade.sandbox.AppUpdater.onBrandClick();
   assert.equal(upgrade.elements.get('update-banner').classList.contains('open'), true);
 
-  // Verify Mobile What's New sheet, strict CSP, zero banned emojis, and SW v3.7.1
+  // Verify Mobile What's New sheet, strict CSP, zero banned emojis, and SW v3.8.0
   const mobileHtml = fs.readFileSync('cloud/worker/public/app/index.html', 'utf8');
   const mobileJs = fs.readFileSync('cloud/worker/public/app/app.js', 'utf8');
   const swJs = fs.readFileSync('cloud/worker/public/sw.js', 'utf8');
@@ -768,7 +787,80 @@ test('v3.7.1 What\'s New Showcase (Kieu A) works on PC and Mobile without blocki
   assert.doesNotMatch(mobileHtml, /\sonclick=|\sonchange=|\soninput=|\sonsubmit=/i);
   assert.doesNotMatch(mobileHtml, /[⏮▶⏸⏭✂💻📱]/u);
   assert.doesNotMatch(mobileJs, /[⏮▶⏸⏭✂💻📱]/u);
-  assert.match(mobileJs, /const PWA_VERSION = 'v3\.7\.1';/);
+  assert.match(mobileJs, /const PWA_VERSION = 'v3\.8\.0';/);
   assert.match(mobileJs, /scheduleWhatsNewAutoShow/);
-  assert.match(swJs, /velodesk-ayaka-pwa-v3\.7\.1/);
+  assert.match(swJs, /velodesk-ayaka-pwa-v3\.8\.0/);
+});
+
+test('v3.8.0 Tracks 1,2,3,4,6: chunked 4.8 MB image, live lyric+osu presence, click-through overlay, 25 MB drop, and countdown', async () => {
+  const { env, syncSecret, seedState, publicMemories } = makeRichMockEnv();
+  await seedState({ events: [], tasks: [], subjects: [], notes: [] }, 1000);
+  const auth = { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' };
+
+  // 1. Chunked > 1.2 MB public memory image round-trip
+  const bigImgBytes = new Uint8Array(1_250_000);
+  for (let i = 0; i < bigImgBytes.length; i += 1) bigImgBytes[i] = (i * 17) & 0xff;
+  const bigDataUrl = `data:image/webp;base64,${Buffer.from(bigImgBytes).toString('base64')}`;
+  const upRes = await worker.fetch(new Request('https://gkietsosad.pages.dev/api/public/memories', {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({
+      id: 'mem-4k-test',
+      game: 'Liên Quân Mobile',
+      title: 'Aoi 4K Foil',
+      pinned: true,
+      imageDataUrl: bigDataUrl,
+    }),
+  }), env);
+  assert.equal(upRes.status, 200);
+  const storedMarker = publicMemories.get('mem-4k-test').image_data;
+  assert.match(storedMarker, /^__CHUNKED__:image\/webp:\d+$/);
+  const imgGet = await worker.fetch(new Request('https://gkietsosad.pages.dev/api/public/memories/mem-4k-test/image'), env);
+  assert.equal(imgGet.status, 200);
+  assert.equal(imgGet.headers.get('content-type'), 'image/webp');
+  const gotBytes = new Uint8Array(await imgGet.arrayBuffer());
+  assert.equal(gotBytes.byteLength, bigImgBytes.byteLength);
+  assert.equal(gotBytes[999], bigImgBytes[999]);
+
+  // 2. Live Web Presence POST + public GET (SoundCloud lyric + osu! running)
+  const npPost = await worker.fetch(new Request('https://gkietsosad.pages.dev/api/public/now-playing', {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({
+      isPlaying: true,
+      track: 'Midnight Remix',
+      artist: 'Artist X',
+      source: 'SoundCloud',
+      lyricLine: 'Through the city lights',
+      osuRunning: true,
+      osuBeatmap: 'Rhapsody - Power of the Dragonflame [Extreme]',
+    }),
+  }), env);
+  assert.equal(npPost.status, 200);
+  const npGet = await worker.fetch(new Request('https://gkietsosad.pages.dev/api/public/now-playing'), env).then((r) => r.json());
+  assert.equal(npGet.nowPlaying.source, 'SoundCloud');
+  assert.equal(npGet.nowPlaying.lyricLine, 'Through the city lights');
+  assert.equal(npGet.nowPlaying.osuRunning, true);
+  assert.match(npGet.nowPlaying.osuBeatmap, /Power of the Dragonflame/);
+
+  // 3. Static wiring assertions across Desktop, Portfolio & Android
+  assert.equal(fs.existsSync('ui/desktop-lyrics.html'), true);
+  const deskLyrics = fs.readFileSync('ui/desktop-lyrics.html', 'utf8');
+  assert.match(deskLyrics, /set_desktop_lyrics_locked/);
+  const pfCss = fs.readFileSync('cloud/worker/public/assets/portfolio.css', 'utf8');
+  assert.match(pfCss, /\.memory-card\.is-pinned::before/);
+  assert.match(pfCss, /rotateX\(var\(--rx/);
+  const remKt = fs.readFileSync('android-ayaka/app/src/main/java/com/velodesk/ayaka/ReminderScheduler.kt', 'utf8');
+  assert.match(remKt, /setChronometerCountDown\(true\)/);
+  assert.match(remKt, /ReminderDismissReceiver/);
+  assert.match(remKt, /Đã vào phòng/);
+  const mainKt = fs.readFileSync('android-ayaka/app/src/main/java/com/velodesk/ayaka/MainActivity.kt', 'utf8');
+  assert.match(mainKt, /requestAddTileService/);
+  const mobileHtml = fs.readFileSync('cloud/worker/public/app/index.html', 'utf8');
+  assert.match(mobileHtml, /id="btn-pin-quick-tile"/);
+  assert.doesNotMatch(mobileHtml, /\sonclick=|\sonchange=|\soninput=|\sonsubmit=/i);
+  const rustSrc = fs.readFileSync('src-tauri/src/lib.rs', 'utf8');
+  assert.match(rustSrc, /VeloDeskSendToPhone/);
+  assert.match(rustSrc, /RegisterHotKey/);
+  assert.doesNotMatch(rustSrc, /discord-ipc-/);
 });
