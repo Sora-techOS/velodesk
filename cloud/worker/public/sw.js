@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'velodesk-ayaka-pwa-v3.6.6';
+const CACHE_NAME = 'velodesk-ayaka-pwa-v3.7.0';
 const SHARE_DB_NAME = 'velodesk_share_db';
 const SHARE_DB_VERSION = 1;
 const SHARE_INBOX_STORE = 'inbox';
@@ -144,21 +144,34 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/') || url.pathname === '/health') return;
 
   if (url.pathname === '/app' || url.pathname === '/app/' || url.pathname.startsWith('/app/')) {
+    const isAppRoot = url.pathname === '/app' || url.pathname === '/app/';
+    const forceNet = url.searchParams.has('_swr_reload');
+    const fetchAndPut = () => fetch(req, { cache: 'no-cache' }).then((res) => {
+      if (res && res.ok) {
+        const copy = res.clone();
+        const rootCopy = isAppRoot ? res.clone() : null;
+        caches.open(CACHE_NAME).then((cache) => {
+          cache.put(req, copy);
+          if (rootCopy) cache.put('/app', rootCopy);
+        }).catch(() => {});
+      }
+      return res;
+    });
+
+    if (forceNet) {
+      event.respondWith(fetchAndPut().catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('/app'))));
+      return;
+    }
+
     event.respondWith(
-      fetch(req, { cache: 'no-cache' })
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            const isAppRoot = url.pathname === '/app' || url.pathname === '/app/';
-            const rootCopy = isAppRoot ? res.clone() : null;
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(req, copy);
-              if (rootCopy) cache.put('/app', rootCopy);
-            }).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('/app')))
+      caches.match(req, { ignoreSearch: true }).then((cached) => {
+        const bg = fetchAndPut().catch(() => null);
+        if (cached) {
+          event.waitUntil(bg);
+          return cached;
+        }
+        return bg.then((res) => res || caches.match('/app'));
+      })
     );
     return;
   }

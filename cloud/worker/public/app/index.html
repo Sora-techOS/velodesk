@@ -10,11 +10,10 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" href="/images/ayaka-icon-192.png">
   <link rel="apple-touch-icon" href="/images/ayaka-icon-192.png">
-  <link rel="stylesheet" href="/vendor/katex/katex.min.css">
   <link rel="stylesheet" href="/app/app.css">
   <title>VeloDesk — Ayaka Sakurai</title>
 </head>
-<body data-katex-js="/vendor/katex/katex.min.js" data-katex-autorender="/vendor/katex/contrib/auto-render.min.js">
+<body data-katex-css="/vendor/katex/katex.min.css" data-katex-js="/vendor/katex/katex.min.js" data-katex-autorender="/vendor/katex/contrib/auto-render.min.js">
   <!-- 1-Time Cloud Sync Key Login Gate -->
   <section id="login-gate" class="login-gate" hidden>
     <div class="login-backdrop" aria-hidden="true"></div>
@@ -102,7 +101,7 @@
 
           <!-- Compact Native APK Update Banner (shown when AyakaDesk APK is outdated) -->
           <div id="apk-update-banner" class="apk-update-banner" hidden>
-            <span id="apk-update-text" class="apk-update-text">Có bản cập nhật AyakaDesk APK v3.6.6</span>
+            <span id="apk-update-text" class="apk-update-text">Có bản cập nhật AyakaDesk APK v3.7.0</span>
             <div class="apk-update-actions">
               <button type="button" id="btn-apk-update-now" class="btn-primary btn-xs">Cập nhật</button>
               <button type="button" id="btn-apk-update-dismiss" class="icon-pill icon-pill-sm" aria-label="Đóng thông báo cập nhật">
@@ -547,6 +546,10 @@
               <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" x2="15.4" y1="13.5" y2="17.5"/><line x1="15.4" x2="8.6" y1="6.5" y2="10.5"/></svg>
               <span>Chia sẻ</span>
             </button>
+            <button type="button" id="btn-upscale-set-pc-bg" class="pill-btn btn-xs btn-with-ico">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
+              <span>Đặt nền Nhạc PC</span>
+            </button>
             <button type="button" id="btn-upscale-pick-new" class="pill-btn btn-xs">Đổi ảnh</button>
           </div>
         </div>
@@ -761,7 +764,7 @@
             </span>
             <div class="setting-copy">
               <strong>Cập nhật ứng dụng</strong>
-              <small id="pwa-version-label">Phiên bản v3.6.6</small>
+              <small id="pwa-version-label">Phiên bản v3.7.0</small>
             </div>
             <button type="button" id="btn-check-pwa-update" class="pill-btn btn-xs">Cập nhật ngay</button>
           </div>
@@ -777,6 +780,22 @@
               <small>Mặc định lưu vào Pictures/AyakaDesk</small>
             </div>
             <button type="button" id="btn-change-save-folder" class="pill-btn btn-xs">Đổi thư mục</button>
+          </div>
+        </div>
+
+        <div class="setting-card" id="setting-alarm-armor-card" hidden>
+          <div class="setting-row">
+            <span class="setting-ico" aria-hidden="true">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </span>
+            <div class="setting-copy">
+              <strong>Chuông Thi Chuẩn Xác (OriginOS)</strong>
+              <small id="alarm-armor-desc">Kiểm tra quyền chuông đúng giờ &amp; chạy nền</small>
+            </div>
+          </div>
+          <div class="setting-actions" style="gap:6px;flex-wrap:wrap">
+            <button type="button" id="btn-armor-exact" class="pill-btn btn-xs">Chuông chính xác</button>
+            <button type="button" id="btn-armor-battery" class="pill-btn btn-xs">Pin không hạn chế</button>
           </div>
         </div>
 
@@ -982,6 +1001,7 @@
               <span>Chọn ảnh/file gốc</span>
               <input id="drop-file-input" type="file" accept="image/*,.pdf,.txt,.lrc,.ics" hidden>
             </label>
+            <button type="button" id="btn-drop-set-pc-bg" class="pill-btn btn-xs" hidden>Đặt nền Nhạc PC</button>
             <button type="submit" id="btn-drop-send" class="btn-primary btn-xs btn-with-ico">
               <svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
               <span>Gửi sang PC</span>

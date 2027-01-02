@@ -3,18 +3,28 @@ package com.velodesk.ayaka
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlarmManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
+import android.webkit.ServiceWorkerClient
+import android.webkit.ServiceWorkerController
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -22,6 +32,10 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -49,6 +63,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private lateinit var webView: WebView
+    private lateinit var launchOverlay: FrameLayout
+    @Volatile private var launchOverlayDismissed = false
     private lateinit var mediaVault: MediaVaultSaver
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var cameraOutputUri: Uri? = null
@@ -109,7 +125,10 @@ class MainActivity : AppCompatActivity() {
                 mediaPlaybackRequiresUserGesture = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 cacheMode = WebSettings.LOAD_DEFAULT
-                userAgentString = "$userAgentString AyakaDeskNative/3.6.6"
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    offscreenPreRaster = true
+                }
+                userAgentString = "$userAgentString AyakaDeskNative/3.7.0"
             }
             addJavascriptInterface(
                 AyakaJsBridge(
@@ -185,39 +204,12 @@ class MainActivity : AppCompatActivity() {
             }
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                    val req = request ?: return null
-                    if (req.method != "GET") return null
-                    val uri = req.url ?: return null
-                    if (uri.host != SITE_HOST) return null
-                    val path = uri.path ?: return null
+                    return interceptWebRequest(request)
+                }
 
-                    // 1. Stream native shared files into JS via same-origin synthetic path
-                    if (path.startsWith(NATIVE_SHARED_PREFIX)) {
-                        val id = path.removePrefix(NATIVE_SHARED_PREFIX)
-                        val entry = sharedFilesMap.remove(id) ?: return notFoundResponse()
-                        val (file, mime) = entry
-                        if (!file.exists()) return notFoundResponse()
-                        return WebResourceResponse(
-                            mime,
-                            null,
-                            200,
-                            "OK",
-                            mapOf("cache-control" to "no-store"),
-                            FileInputStream(file)
-                        )
-                    }
-
-                    // 2. Serve heavy bundled static assets instantly from APK (0 ms!)
-                    if (path.startsWith("/images/ayaka-") || path.startsWith("/vendor/katex/")) {
-                        serveBundledAsset(path)?.let { return it }
-                    }
-
-                    // 3. /app shell: network-first with fast timeout, offline APK fallback
-                    if (path == "/app" || path == "/app/" || path.startsWith("/app/")) {
-                        return fetchAppWithOfflineFallback(uri.toString(), path)
-                    }
-
-                    return null
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    dismissLaunchOverlay()
                 }
 
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -235,7 +227,61 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        setContentView(webView)
+        // Prevent WebView ServiceWorker from stalling boot on slow mobile networks
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
+                    override fun shouldInterceptRequest(request: WebResourceRequest?): WebResourceResponse? {
+                        return interceptWebRequest(request)
+                    }
+                })
+            }
+        } catch (_: Exception) {}
+
+        val dp = resources.displayMetrics.density
+        launchOverlay = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#090a0c"))
+            val box = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                val iconBg = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 18f * dp
+                    setStroke((1f * dp).toInt().coerceAtLeast(1), Color.parseColor("#24FFFFFF"))
+                }
+                val icon = ImageView(this@MainActivity).apply {
+                    setImageResource(R.drawable.ic_launcher)
+                    background = iconBg
+                    clipToOutline = true
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                }
+                addView(icon, LinearLayout.LayoutParams((68f * dp).toInt(), (68f * dp).toInt()))
+                val label = TextView(this@MainActivity).apply {
+                    text = "Ayaka Desk"
+                    setTextColor(Color.parseColor("#A1A7B3"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                    gravity = Gravity.CENTER
+                    setPadding(0, (12f * dp).toInt(), 0, 0)
+                }
+                addView(label)
+            }
+            addView(
+                box,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
+            )
+        }
+
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#090a0c"))
+            addView(webView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(launchOverlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        setContentView(root)
+        launchOverlay.postDelayed({ dismissLaunchOverlay() }, 1100L)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -253,6 +299,54 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl(APP_URL)
     }
 
+    private fun interceptWebRequest(req: WebResourceRequest?): WebResourceResponse? {
+        if (req == null || req.method != "GET") return null
+        val uri = req.url ?: return null
+        if (uri.host != SITE_HOST) return null
+        val path = uri.path ?: return null
+
+        // 1. Stream native shared files into JS via same-origin synthetic path
+        if (path.startsWith(NATIVE_SHARED_PREFIX)) {
+            val id = path.removePrefix(NATIVE_SHARED_PREFIX)
+            val entry = sharedFilesMap.remove(id) ?: return notFoundResponse()
+            val (file, mime) = entry
+            if (!file.exists()) return notFoundResponse()
+            return WebResourceResponse(
+                mime,
+                null,
+                200,
+                "OK",
+                mapOf("cache-control" to "no-store"),
+                FileInputStream(file)
+            )
+        }
+
+        // 2. Serve heavy bundled static assets & manifest instantly from APK (0 ms!)
+        if (path.startsWith("/images/ayaka-") || path.startsWith("/vendor/katex/") || path == "/manifest.webmanifest") {
+            serveBundledAsset(path)?.let { return it }
+        }
+
+        // 3. /app shell & /sw.js: 0 ms local SWR cache / bundled APK fallback
+        if (path == "/app" || path == "/app/" || path.startsWith("/app/") || path == "/sw.js") {
+            return fetchAppWithOfflineFallback(uri.toString(), path)
+        }
+
+        return null
+    }
+
+    fun dismissLaunchOverlay() {
+        if (launchOverlayDismissed) return
+        launchOverlayDismissed = true
+        runOnUiThread {
+            if (!::launchOverlay.isInitialized || launchOverlay.visibility == View.GONE) return@runOnUiThread
+            launchOverlay.animate()
+                .alpha(0f)
+                .setDuration(140L)
+                .withEndAction { launchOverlay.visibility = View.GONE }
+                .start()
+        }
+    }
+
     override fun onPause() {
         AyakaScheduleWidget.updateAll(this)
         super.onPause()
@@ -268,6 +362,12 @@ class MainActivity : AppCompatActivity() {
                 launchApkInstaller(queued)
             }
         }
+        ReminderScheduler.rescheduleFromPrefs(this)
+        if (::webView.isInitialized) {
+            webView.post {
+                webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('ayaka:native-resume'));", null)
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -280,7 +380,8 @@ class MainActivity : AppCompatActivity() {
         if (intent == null) return
         val action = intent.action ?: ""
         if (action == AyakaScheduleWidget.ACTION_WIDGET_OPEN || intent.hasExtra(AyakaScheduleWidget.EXTRA_WIDGET_TARGET)) {
-            val target = intent.getStringExtra(AyakaScheduleWidget.EXTRA_WIDGET_TARGET)?.take(32) ?: ""
+            val rawExtra = intent.getStringExtra(AyakaScheduleWidget.EXTRA_WIDGET_TARGET)
+            val target = (if (!rawExtra.isNullOrBlank()) rawExtra else intent.data?.lastPathSegment ?: "").take(32)
             if (target.isNotBlank()) {
                 pendingWidgetAction = target
                 if (notifyJs && ::webView.isInitialized) {
@@ -567,7 +668,7 @@ class MainActivity : AppCompatActivity() {
                         readTimeout = 20000
                         instanceFollowRedirects = false
                         requestMethod = "GET"
-                        setRequestProperty("User-Agent", "AyakaDeskNative/3.6.6")
+                        setRequestProperty("User-Agent", "AyakaDeskNative/3.7.0")
                     }
                     val code = c.responseCode
                     if (code in listOf(301, 302, 303, 307, 308)) {
@@ -667,7 +768,82 @@ class AyakaJsBridge(
     fun isNativeApp(): Boolean = true
 
     @JavascriptInterface
-    fun getNativeVersion(): String = "3.6.6"
+    fun getNativeVersion(): String = "3.7.0"
+
+    @JavascriptInterface
+    fun markAppInteractive() {
+        activity.dismissLaunchOverlay()
+    }
+
+    @JavascriptInterface
+    fun consumeWidgetCompletedTasks(): String = AyakaScheduleWidget.consumeCompletedQueue(activity)
+
+    @JavascriptInterface
+    fun getAlarmArmorStatus(): String {
+        val notifGranted = ReminderScheduler.isNotificationPermissionGranted(activity)
+        val exactGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                (activity.getSystemService(Context.ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
+            } catch (_: Exception) {
+                true
+            }
+        } else {
+            true
+        }
+        val batteryUnrestricted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                (activity.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(activity.packageName)
+            } catch (_: Exception) {
+                false
+            }
+        } else {
+            true
+        }
+        return JSONObject()
+            .put("notifGranted", notifGranted)
+            .put("exactAlarmGranted", exactGranted)
+            .put("batteryUnrestricted", batteryUnrestricted)
+            .toString()
+    }
+
+    @JavascriptInterface
+    fun openExactAlarmSettings(): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val i = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${activity.packageName}")).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                activity.startActivity(i)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    @JavascriptInterface
+    fun requestBatteryUnrestricted(): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${activity.packageName}")).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                activity.startActivity(i)
+                true
+            } else {
+                true
+            }
+        } catch (_: Exception) {
+            try {
+                activity.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+    }
 
     @JavascriptInterface
     fun downloadAndInstallApk(apkUrl: String) {

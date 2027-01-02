@@ -3,4 +3,13 @@
     <string name="app_name">Ayaka Desk</string>
     <string name="widget_schedule_name">Ayaka · Lịch &amp; Thi (4×2)</string>
     <string name="widget_schedule_desc">Lịch học hôm nay, phòng học/thi, đếm ngược kỳ thi và nút tắt Ghi chú / Quét ảnh</string>
+    <string name="shortcut_scan_short">Quét đề</string>
+    <string name="shortcut_scan_long">Quét đề &amp; lịch thi</string>
+    <string name="shortcut_upscale_short">Làm nét HD</string>
+    <string name="shortcut_upscale_long">Làm nét ảnh HD</string>
+    <string name="shortcut_drop_short">Gửi sang PC</string>
+    <string name="shortcut_drop_long">AirDrop gửi sang PC</string>
+    <string name="shortcut_note_short">Ghi chú</string>
+    <string name="shortcut_note_long">Ghi chú nhanh</string>
+    <string name="tile_quick_drop_label">Gửi sang PC</string>
 </resources>

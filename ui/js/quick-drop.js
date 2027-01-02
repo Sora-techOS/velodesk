@@ -178,7 +178,7 @@ const QuickDropModule = {
     }
   },
 
-  async downloadDropFile(item, silentAuto = false) {
+  async downloadDropFile(item, silentAuto = false, applyAsWallpaper = false) {
     const config = TelegramModule.readConfig();
     if (!config.cloudUrl) return null;
     const baseUrl = TelegramModule.normalizeCloudUrl(config.cloudUrl);
@@ -189,12 +189,21 @@ const QuickDropModule = {
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const buf = await res.arrayBuffer();
+    if (applyAsWallpaper && typeof MusicStage !== 'undefined' && MusicStage && typeof MusicStage.setBackgroundFile === 'function') {
+      const mime = item.mimeType || 'image/webp';
+      const blob = new Blob([buf], { type: mime });
+      blob.name = item.fileName || 'ayaka-bg.webp';
+      await MusicStage.setBackgroundFile(blob);
+      if (typeof showToast === 'function') {
+        showToast('🖼', 'Đã đặt nền Sân khấu Nhạc', `${item.fileName || 'Ảnh từ điện thoại'} đang hiển thị trên PC.`, 'success');
+      }
+    }
     if (window.electronAPI && typeof window.electronAPI.saveQuickDropFile === 'function') {
       const b64 = this.arrayBufferToBase64(buf);
       const savedPath = await window.electronAPI.saveQuickDropFile(item.fileName || `drop_${item.id}.bin`, b64);
       this.savedPaths[item.id] = savedPath;
       this.renderList();
-      if (!silentAuto && typeof showToast === 'function') {
+      if (!silentAuto && !applyAsWallpaper && typeof showToast === 'function') {
         showToast('💾', 'Đã lưu vào Downloads\\VeloDesk', savedPath, 'success');
       }
       return savedPath;
@@ -237,7 +246,18 @@ const QuickDropModule = {
       const isFresh = (nowMs - (Number(item.createdAt) || 0)) < 120000;
       if (item.sender === 'mobile' && (this.initialized || isFresh)) {
         newFromPhone += 1;
-        if (item.hasFile && this.isAutoSave()) {
+        if (item.hasFile && item.intent === 'pc_wallpaper') {
+          this.downloadDropFile(item, true, true)
+            .then(() => {
+              if (window.electronAPI && typeof window.electronAPI.showNotification === 'function') {
+                window.electronAPI.showNotification({
+                  title: '🖼 Đã đổi nền Sân khấu Nhạc',
+                  body: item.fileName || 'Ảnh HD từ Ayaka Desk',
+                });
+              }
+            })
+            .catch(() => {});
+        } else if (item.hasFile && this.isAutoSave()) {
           this.downloadDropFile(item, true)
             .then((savedPath) => {
               if (window.electronAPI && typeof window.electronAPI.showNotification === 'function') {
@@ -325,6 +345,15 @@ const QuickDropModule = {
         actions.appendChild(op);
       }
       if (item.hasFile) {
+        const isMedia = item.kind === 'image' || /^(image|video)\//i.test(item.mimeType || '');
+        if (isMedia) {
+          const wp = document.createElement('button');
+          wp.type = 'button';
+          wp.className = 'cal-action-btn';
+          wp.textContent = '🖼 Đặt nền Nhạc';
+          wp.onclick = () => this.downloadDropFile(item, true, true);
+          actions.appendChild(wp);
+        }
         const savedPath = this.savedPaths[item.id];
         const dl = document.createElement('button');
         dl.type = 'button';

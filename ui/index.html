@@ -1915,12 +1915,21 @@ body.music-mode #sora-art-layer {
   background: rgba(255, 255, 255, 0.05);
 }
 #music-lyrics-list.trio-mode .music-lyric-line.active {
-  transform: translate3d(0, -50%, 0) scale(1);
+  transform: translate3d(0, -50%, 0) scale(calc(1 + var(--audio-peak, 0) * 0.018));
   opacity: 1;
-  color: rgba(255, 255, 255, 0.96);
+  color: rgba(255, 255, 255, 0.98);
   filter: blur(0px);
   z-index: 3;
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.80), 0 0 16px rgba(255, 248, 252, 0.14);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.80), 0 0 calc(16px + var(--audio-peak, 0) * 24px) rgba(255, 248, 252, calc(0.14 + var(--audio-peak, 0) * 0.34));
+}
+.music-lyric-word {
+  opacity: 0.56;
+  transition: opacity 0.12s linear, text-shadow 0.14s linear;
+}
+.music-lyric-word.is-sung,
+.music-lyric-word.is-singing {
+  opacity: 1;
+  text-shadow: 0 0 14px rgba(255, 255, 255, 0.44);
 }
 #music-lyrics-list.trio-mode .music-lyric-line.prev {
   transform: translate3d(0, calc(-50% - var(--lyric-step-up, 68px)), 0) scale(0.70);
@@ -2504,11 +2513,11 @@ body.music-mode #sora-art-layer {
       <span class="arrow">‹</span>
     </button>
 
-    <div class="brand-pill" onclick="AppUpdater.onBrandClick()" title="VeloDesk v3.6.1 · Nhấn để kiểm tra cập nhật">
+    <div class="brand-pill" onclick="AppUpdater.onBrandClick()" title="VeloDesk v3.7.0 · Nhấn để kiểm tra cập nhật">
       <span class="brand-mark"><img src="./images/sora-tanabata.jpg" alt="Sora"></span>
       <span class="brand-copy">
         <span class="brand-name">VeloDesk</span>
-        <span class="brand-sub">v3.6.1</span>
+        <span class="brand-sub">v3.7.0</span>
       </span>
       <span id="brand-update-dot" hidden aria-hidden="true"></span>
     </div>

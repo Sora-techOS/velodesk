@@ -487,7 +487,7 @@ test('Desktop Quick Drop modal overlay is properly styled and closes via Escape,
   assert.doesNotMatch(mobileHtml, /\sonclick=|\sonchange=/i);
 
   const mobileJs = fs.readFileSync('cloud/worker/public/app/app.js', 'utf8');
-  assert.match(mobileJs, /LATEST_NATIVE_APK_VERSION\s*=\s*'3\.6\.6'/);
+  assert.match(mobileJs, /LATEST_NATIVE_APK_VERSION\s*=\s*'3\.7\.0'/);
   assert.match(mobileJs, /downloadAndInstallApk/);
 });
 
@@ -542,11 +542,128 @@ test('Native Android 4x2 Home Screen Widget resources, manifest, and JS bridge h
   assert.match(mainKt, /fun syncWidgetSnapshot/);
   assert.match(mainKt, /fun requestPinHomeWidget/);
   assert.match(mainKt, /fun consumePendingWidgetAction/);
-  assert.match(mainKt, /getNativeVersion\(\): String = "3\.6\.6"/);
-  assert.match(gradle, /versionCode = 366/);
-  assert.match(gradle, /versionName = "3\.6\.6"/);
+  assert.match(mainKt, /getNativeVersion\(\): String = "3\.7\.0"/);
+  assert.match(gradle, /versionCode = 370/);
+  assert.match(gradle, /versionName = "3\.7\.0"/);
   assert.match(mobileHtml, /id="setting-home-widget-card"/);
   assert.match(mobileHtml, /id="btn-pin-home-widget"/);
   assert.match(mobileJs, /consumeNativeWidgetAction/);
   assert.match(mobileJs, /syncWidgetSnapshot/);
+});
+
+test('v3.7.0 Gzip-before-AES-GCM compresses payloads and decrypts legacy raw JSON transparently', async () => {
+  const key = Buffer.alloc(32, 77).toString('base64');
+  const env = { DATA_ENCRYPTION_KEY: key };
+  const richState = {
+    events: Array.from({ length: 40 }, (_, i) => ({
+      id: `ev-${i}`,
+      title: `Giải tích chương ${i} - Bài giảng và lịch học UIT`,
+      date: '2027-01-10',
+      start: '07:30',
+      end: '09:30',
+      location: 'Phòng B1.08',
+    })),
+    tasks: [],
+    notes: [],
+  };
+
+  const sealedGzip = await testUtils.encryptPayload(richState, env);
+  const rawJsonLen = Buffer.byteLength(JSON.stringify(richState), 'utf8');
+  const cipherLen = Buffer.from(sealedGzip.ciphertext, 'base64').byteLength;
+  assert.equal(cipherLen < rawJsonLen * 0.45, true, `Expected gzip ciphertext (${cipherLen}) < 45% of raw (${rawJsonLen})`);
+
+  const decodedGzip = await testUtils.decryptPayload(sealedGzip, env);
+  assert.deepEqual(decodedGzip, richState);
+
+  // Legacy uncompressed AES-GCM payload must still decrypt seamlessly
+  const cryptoKey = await crypto.subtle.importKey('raw', Buffer.alloc(32, 77), { name: 'AES-GCM' }, false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const enc = new TextEncoder();
+  const legacyCt = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode('velodesk-state-v1') }, cryptoKey, enc.encode(JSON.stringify(richState)));
+  const decodedLegacy = await testUtils.decryptPayload({
+    ciphertext: Buffer.from(legacyCt).toString('base64'),
+    nonce: Buffer.from(iv).toString('base64'),
+  }, env);
+  assert.deepEqual(decodedLegacy, richState);
+});
+
+test('v3.7.0 tombstone compaction keeps recent and synthetic entries while pruning expired >14d tombstones', () => {
+  const now = 1_800_000_000_000;
+  const old = now - 16 * 86_400_000;
+  const recent = now - 2 * 86_400_000;
+  const compacted = testUtils.compactTombstones([
+    { type: 'events', id: 'old-1', updatedAt: old },
+    { type: 'events', id: 'recent-1', updatedAt: recent },
+    { type: 'events', id: 'synth-1', updatedAt: 12 },
+  ], now);
+  const ids = compacted.map((t) => t.id);
+  assert.equal(ids.includes('recent-1'), true);
+  assert.equal(ids.includes('synth-1'), true);
+  assert.equal(ids.includes('old-1'), false);
+});
+
+test('v3.7.0 Quick Drop supports intent metadata and atomic DB.batch()', async () => {
+  const { env, syncSecret, seedState } = makeRichMockEnv();
+  let batchCalls = 0;
+  env.DB.batch = async (stmts) => {
+    batchCalls += 1;
+    const out = [];
+    for (const s of stmts) out.push(await s.run());
+    return out;
+  };
+  await seedState({ events: [], tasks: [], subjects: [], notes: [] }, 1000);
+  const res = await worker.fetch(new Request('https://worker.example/api/drop', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${syncSecret}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      sender: 'mobile',
+      text: 'Đặt nền PC',
+      intent: 'pc_wallpaper',
+      fileName: 'frieren-hd.webp',
+      mimeType: 'image/webp',
+      dataBase64: Buffer.from('RIFF1234WEBP').toString('base64'),
+    }),
+  }), env).then((r) => r.json());
+  assert.equal(res.ok, true);
+  assert.equal(batchCalls, 1);
+  assert.equal(res.item.intent, 'pc_wallpaper');
+  assert.equal(res.items[0].intent, 'pc_wallpaper');
+});
+
+test('v3.7.0 Enhanced LRC parser extracts word timestamps while preserving clean text, and instant boot/Android features are wired', async () => {
+  const vm = await import('node:vm');
+  const musicSrc = fs.readFileSync('ui/js/music-stage.js', 'utf8');
+  const sandbox = { globalThis: {}, console, setTimeout, clearTimeout, setInterval, clearInterval, URL, Math, Date, Number, String, Array, Object, Set, Map, RegExp, JSON };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(musicSrc, sandbox);
+  const parsed = sandbox.MusicStage.parseLrc('[00:10.00]<00:10.00>Kimi <00:10.45>to <00:10.80>natsu\n[00:12.00]Plain line');
+  assert.equal(parsed.length, 2);
+  assert.equal(parsed[0].text, 'Kimi to natsu');
+  assert.equal(Array.isArray(parsed[0].words), true);
+  assert.equal(parsed[0].words.length, 3);
+  assert.equal(parsed[0].words[1].timeMs, 10450);
+  assert.equal(parsed[1].text, 'Plain line');
+
+  const mobileHtml = fs.readFileSync('cloud/worker/public/app/index.html', 'utf8');
+  assert.doesNotMatch(mobileHtml, /<link\s+rel="stylesheet"\s+href="\/vendor\/katex\/katex\.min\.css"/i);
+  assert.match(mobileHtml, /data-katex-css="\/vendor\/katex\/katex\.min\.css"/);
+  assert.match(mobileHtml, /id="setting-alarm-armor-card"/);
+  assert.match(mobileHtml, /id="btn-upscale-set-pc-bg"/);
+
+  const manifestJson = JSON.parse(fs.readFileSync('cloud/worker/public/manifest.webmanifest', 'utf8'));
+  assert.equal(Array.isArray(manifestJson.shortcuts), true);
+  assert.equal(manifestJson.shortcuts.length, 4);
+
+  const shortcutsXml = fs.readFileSync('android-ayaka/app/src/main/res/xml/shortcuts.xml', 'utf8');
+  assert.match(shortcutsXml, /ayakadesk:\/\/widget\/quick_scan/);
+  assert.match(shortcutsXml, /ayakadesk:\/\/widget\/quick_upscale/);
+  const tallXml = fs.readFileSync('android-ayaka/app/src/main/res/layout/widget_ayaka_schedule_tall.xml', 'utf8');
+  assert.doesNotMatch(tallXml, /<View\s|ConstraintLayout/i);
+  assert.match(tallXml, /<ListView/);
+  const androidManifest = fs.readFileSync('android-ayaka/app/src/main/AndroidManifest.xml', 'utf8');
+  assert.match(androidManifest, /AyakaQuickTileService/);
+  assert.match(androidManifest, /REQUEST_IGNORE_BATTERY_OPTIMIZATIONS/);
+  const rustLib = fs.readFileSync('src-tauri/src/lib.rs', 'utf8');
+  assert.match(rustLib, /TrySuspend/);
+  assert.match(rustLib, /IAudioMeterInformation/);
 });

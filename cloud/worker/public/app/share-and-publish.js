@@ -684,6 +684,15 @@
     dropPcBtn.addEventListener('click', () => runShareAction('drop-pc'));
     secondaryRow.appendChild(dropPcBtn);
 
+    if (!isMulti && verdict.kind === 'game') {
+      const wpBtn = document.createElement('button');
+      wpBtn.type = 'button';
+      wpBtn.className = 'pill-btn btn-xs';
+      wpBtn.textContent = 'Đặt nền Nhạc PC';
+      wpBtn.addEventListener('click', () => runShareAction('pc-wallpaper'));
+      secondaryRow.appendChild(wpBtn);
+    }
+
     host?.openSheet('share-action-sheet');
   }
 
@@ -692,13 +701,14 @@
     const data = pendingIncoming;
     host?.closeSheet('share-action-sheet');
 
-    if (action === 'drop-pc') {
+    if (action === 'drop-pc' || action === 'pc-wallpaper') {
       try {
         if (window.AyakaQuickDrop && typeof window.AyakaQuickDrop.sendToPc === 'function') {
           await window.AyakaQuickDrop.sendToPc({
-            text: data.textCombined || '',
+            text: action === 'pc-wallpaper' ? 'Đặt làm nền Sân khấu Nhạc PC' : (data.textCombined || ''),
             url: data.url || '',
             file: data.files && data.files[0] ? data.files[0] : null,
+            intent: action === 'pc-wallpaper' ? 'pc_wallpaper' : '',
           });
         }
       } catch (err) {

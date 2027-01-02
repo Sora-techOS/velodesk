@@ -10,8 +10,8 @@
   const ZEN_MODE_STORAGE = 'vd_ayaka_zen_mode';
   const AUTO_ROTATE_STORAGE = 'vd_ayaka_auto_rotate';
   const HF_TOKEN_STORAGE = 'vd_pwa_hf_token';
-  const PWA_VERSION = 'v3.6.6';
-  const LATEST_NATIVE_APK_VERSION = '3.6.6';
+  const PWA_VERSION = 'v3.7.0';
+  const LATEST_NATIVE_APK_VERSION = '3.7.0';
   const APK_DOWNLOAD_URL = 'https://github.com/Sora-techOS/velodesk/releases/latest/download/AyakaDesk.apk';
   const UPSCALE_PRIMARY_SPACE = 'https://phips-upscaler.hf.space';
   const UPSCALE_FALLBACK_SPACE = 'https://nick088-real-esrgan-pytorch.hf.space';
@@ -191,6 +191,14 @@
   function ensureKatexLoaded() {
     if (typeof window.renderMathInElement === 'function') return Promise.resolve();
     if (App.katexLoadPromise) return App.katexLoadPromise;
+    const katexCss = document.body?.dataset?.katexCss || '/vendor/katex/katex.min.css';
+    if (!document.getElementById('katex-css-link')) {
+      const link = document.createElement('link');
+      link.id = 'katex-css-link';
+      link.rel = 'stylesheet';
+      link.href = katexCss;
+      document.head.appendChild(link);
+    }
     const katexUrl = document.body?.dataset?.katexJs || '/vendor/katex/katex.min.js';
     const autoUrl = document.body?.dataset?.katexAutorender || '/vendor/katex/contrib/auto-render.min.js';
     App.katexLoadPromise = loadScriptOnce(katexUrl)
@@ -331,7 +339,53 @@
     }
     if (act === 'quick_scan') {
       openOcrSheet();
+      return;
     }
+    if (act === 'quick_upscale') {
+      openUpscaleSheet();
+      return;
+    }
+    if (act === 'quick_drop') {
+      openDropSheet();
+      return;
+    }
+    if (act === 'quick_drop_clipboard') {
+      openDropSheet();
+      setTimeout(async () => {
+        try {
+          const txt = await navigator.clipboard.readText();
+          if (txt) {
+            const inp = $('drop-text-input');
+            if (inp) inp.value = txt.slice(0, 2000);
+            showToast('Đã dán sẵn Clipboard — bấm Gửi sang PC nha ✨');
+          }
+        } catch (_e) {}
+      }, 220);
+    }
+  }
+
+  function mergeWidgetCompletedTasks() {
+    try {
+      if (!window.AyakaNative || typeof window.AyakaNative.consumeWidgetCompletedTasks !== 'function') return;
+      const raw = window.AyakaNative.consumeWidgetCompletedTasks();
+      const ids = JSON.parse(raw || '[]');
+      if (!Array.isArray(ids) || !ids.length) return;
+      const idSet = new Set(ids.map((x) => String(x || '')));
+      let changed = false;
+      const now = Date.now();
+      for (const t of (App.state.tasks || [])) {
+        if (t && idSet.has(String(t.id)) && !t.done) {
+          t.done = true;
+          t.completedAt = now;
+          t.updatedAt = now;
+          changed = true;
+        }
+      }
+      if (changed) {
+        schedulePushSync();
+        showToast('Đã đồng bộ việc vừa tick trên widget ✨');
+      }
+    } catch (_e) {}
   }
 
   function consumeNativeWidgetAction() {
@@ -2228,6 +2282,12 @@
 
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return null;
+    if (window.AyakaNative && typeof window.AyakaNative.isNativeApp === 'function') {
+      navigator.serviceWorker.getRegistrations()
+        .then((regs) => regs.forEach((r) => r.unregister().catch(() => {})))
+        .catch(() => {});
+      return null;
+    }
     try {
       const hadController = Boolean(navigator.serviceWorker.controller);
       if (!swControllerListenerBound) {
@@ -2402,6 +2462,30 @@
         if (widgetBtn) {
           widgetBtn.textContent = count > 0 ? 'Ghim thêm' : (canPin ? 'Ghim ra màn' : 'Hướng dẫn');
         }
+      }
+    }
+
+    const armorCard = $('setting-alarm-armor-card');
+    const armorDesc = $('alarm-armor-desc');
+    const exactBtn = $('btn-armor-exact');
+    const batBtn = $('btn-armor-battery');
+    if (armorCard) {
+      const hasArmor = Boolean(window.AyakaNative && typeof window.AyakaNative.getAlarmArmorStatus === 'function');
+      armorCard.hidden = !hasArmor;
+      if (hasArmor) {
+        try {
+          const st = JSON.parse(window.AyakaNative.getAlarmArmorStatus() || '{}');
+          const exactOk = Boolean(st.exactAlarmGranted);
+          const batOk = Boolean(st.batteryUnrestricted);
+          if (armorDesc) {
+            armorDesc.textContent = (exactOk && batOk)
+              ? 'Đã bảo vệ đủ: chuông thi chính xác & không bị đóng băng nền'
+              : `Chuông đúng giờ: ${exactOk ? 'OK' : 'Cần bật'} · Chạy nền pin: ${batOk ? 'OK' : 'Cần bật'}`;
+            armorDesc.style.color = (exactOk && batOk) ? 'var(--mint)' : '#fcd34d';
+          }
+          if (exactBtn) exactBtn.textContent = exactOk ? 'Chuông đúng giờ: OK' : 'Bật chuông đúng giờ';
+          if (batBtn) batBtn.textContent = batOk ? 'Pin tự do: OK' : 'Tắt tối ưu pin';
+        } catch (_e) {}
       }
     }
 
@@ -2652,8 +2736,13 @@
     });
   }
 
-  async function sendDropToPc({ text = '', url = '', file = null } = {}) {
-    const payload = { sender: 'mobile', text: String(text || '').trim(), url: String(url || '').trim() };
+  async function sendDropToPc({ text = '', url = '', file = null, intent = '' } = {}) {
+    const payload = {
+      sender: 'mobile',
+      text: String(text || '').trim(),
+      url: String(url || '').trim(),
+      intent: String(intent || '').trim(),
+    };
     if (file) {
       if (file.size > 5 * 1024 * 1024) {
         throw new Error('File vượt quá 5 MB (giới hạn Quick Drop).');
@@ -2666,8 +2755,17 @@
     if (Array.isArray(res?.items)) App.state.quickDrops = res.items;
     if (Number(res?.updatedAt) > 0) App.lastServerUpdatedAt = Number(res.updatedAt);
     renderDropList();
-    showToast('Đã gửi sang máy tính rồi nè ✨');
+    showToast(intent === 'pc_wallpaper' ? 'Đã gửi & đặt nền Sân khấu Nhạc PC ✨' : 'Đã gửi sang máy tính rồi nè ✨');
     return res;
+  }
+
+  async function canvasToWallpaperBlob(canvas) {
+    if (!canvas || !canvas.width) return null;
+    for (const q of [0.90, 0.82, 0.72]) {
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', q));
+      if (blob && blob.size <= 4.7 * 1024 * 1024) return blob;
+    }
+    return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.84));
   }
 
   function renderDropList() {
@@ -2879,13 +2977,15 @@
     } catch (_e) {}
     applyScene(App.sceneIndex, { persist: false });
     setZenMode(App.zenMode, { persist: false });
-    preloadScenes();
     renderAll();
+    try { window.AyakaNative?.markAppInteractive?.(); } catch (_e) {}
+    setTimeout(preloadScenes, 1800);
     const intro = globalThis.AyakaPersona
       ? globalThis.AyakaPersona.lobbyIdleLine(new Date().getHours(), Date.now())
       : 'Ayaka đây nè! Hôm nay cậu cần tớ ghi chú hay xem lịch gì không?';
     showBubble(intro, { mood: 'calm', durationMs: 8500 });
     startTimers();
+    mergeWidgetCompletedTasks();
     if (App.dirtySync) {
       pushSync().then(() => pullState(true));
     } else {
@@ -2988,6 +3088,46 @@
         el.textContent = `Đã chọn: ${f.name} (${fmtBytesShort(f.size)})`;
         el.hidden = false;
       }
+      const wpBtn = $('btn-drop-set-pc-bg');
+      if (wpBtn) wpBtn.hidden = !/^(image|video)\//i.test(f.type || '');
+    });
+    $('btn-drop-set-pc-bg')?.addEventListener('click', async () => {
+      const file = App.pendingDropFile;
+      if (!file) return;
+      const btn = $('btn-drop-set-pc-bg');
+      btn.disabled = true;
+      try {
+        await sendDropToPc({ file, text: 'Đặt làm nền Sân khấu Nhạc PC', intent: 'pc_wallpaper' });
+        App.pendingDropFile = null;
+        btn.hidden = true;
+        const el = $('drop-picked-file');
+        if (el) { el.hidden = true; el.textContent = ''; }
+      } catch (err) {
+        showToast(err.message || 'Không gửi được nền sang PC.');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+    $('btn-upscale-set-pc-bg')?.addEventListener('click', async () => {
+      const canvas = $('upscale-after-canvas');
+      if (!canvas || !canvas.width) {
+        showToast('Chưa có ảnh đã tăng cường.');
+        return;
+      }
+      const btn = $('btn-upscale-set-pc-bg');
+      btn.disabled = true;
+      try {
+        const blob = await canvasToWallpaperBlob(canvas);
+        if (!blob) throw new Error('Không xuất được ảnh nền.');
+        const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
+        const baseName = (App.upscale.file?.name || 'ayaka-hd').replace(/\.[^.]+$/, '');
+        const wpFile = new File([blob], `${baseName}-pc-stage.${ext}`, { type: blob.type });
+        await sendDropToPc({ file: wpFile, text: 'Đặt làm nền Sân khấu Nhạc PC', intent: 'pc_wallpaper' });
+      } catch (err) {
+        showToast(err.message || 'Chưa đặt được nền PC.');
+      } finally {
+        btn.disabled = false;
+      }
     });
     $('drop-send-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -3005,6 +3145,8 @@
         App.pendingDropFile = null;
         const el = $('drop-picked-file');
         if (el) { el.hidden = true; el.textContent = ''; }
+        const wpBtn = $('btn-drop-set-pc-bg');
+        if (wpBtn) wpBtn.hidden = true;
       } catch (err) {
         showToast(err.message || 'Gửi thất bại.');
       } finally {
@@ -3359,6 +3501,16 @@
       showToast('Nhấn giữ màn hình chính → Widget → chọn “Ayaka · Lịch & Thi (4×2)” nha!', 4500);
     });
     window.addEventListener('ayaka:widget-action', consumeNativeWidgetAction);
+    window.addEventListener('ayaka:native-resume', () => {
+      mergeWidgetCompletedTasks();
+      if (!$('settings-sheet')?.hidden) refreshSettingsSheet();
+    });
+    $('btn-armor-exact')?.addEventListener('click', () => {
+      try { window.AyakaNative?.openExactAlarmSettings?.(); } catch (_e) {}
+    });
+    $('btn-armor-battery')?.addEventListener('click', () => {
+      try { window.AyakaNative?.requestBatteryUnrestricted?.(); } catch (_e) {}
+    });
     $('btn-apk-update-dismiss')?.addEventListener('click', () => {
       const b = $('apk-update-banner');
       if (b) b.hidden = true;
@@ -3565,6 +3717,7 @@
     } else {
       $('login-gate').hidden = false;
       $('app-shell').hidden = true;
+      try { window.AyakaNative?.markAppInteractive?.(); } catch (_e) {}
       window.AyakaSharePublish?.checkIncomingShare();
     }
   }

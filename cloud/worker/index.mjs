@@ -122,13 +122,40 @@ async function getEncryptionKey(env) {
   );
 }
 
+async function gzipCompressBytes(bytes) {
+  if (typeof CompressionStream !== 'function') return bytes;
+  try {
+    const cs = new CompressionStream('gzip');
+    const writer = cs.writable.getWriter();
+    await writer.write(bytes);
+    await writer.close();
+    const compressed = new Uint8Array(await new Response(cs.readable).arrayBuffer());
+    return compressed.byteLength < bytes.byteLength ? compressed : bytes;
+  } catch {
+    return bytes;
+  }
+}
+
+async function gzipDecompressBytes(bytes) {
+  if (typeof DecompressionStream !== 'function') {
+    throw new Error('DecompressionStream unavailable.');
+  }
+  const ds = new DecompressionStream('gzip');
+  const writer = ds.writable.getWriter();
+  await writer.write(bytes);
+  await writer.close();
+  return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+}
+
 async function encryptPayload(payload, env, aad = 'velodesk-state-v1') {
   const key = await getEncryptionKey(env);
   const nonce = crypto.getRandomValues(new Uint8Array(12));
+  const rawBytes = enc.encode(JSON.stringify(payload));
+  const plainBytes = rawBytes.byteLength >= 384 ? await gzipCompressBytes(rawBytes) : rawBytes;
   const ciphertext = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv: nonce, additionalData: enc.encode(aad) },
     key,
-    enc.encode(JSON.stringify(payload))
+    plainBytes
   );
   return { ciphertext: bytesToBase64(new Uint8Array(ciphertext)), nonce: bytesToBase64(nonce) };
 }
@@ -144,7 +171,11 @@ async function decryptPayload(row, env, aad = 'velodesk-state-v1') {
     key,
     Uint8Array.from(atob(row.ciphertext), (char) => char.charCodeAt(0))
   );
-  return JSON.parse(dec.decode(plaintext));
+  const plainBytes = new Uint8Array(plaintext);
+  const finalBytes = (plainBytes.length >= 2 && plainBytes[0] === 0x1f && plainBytes[1] === 0x8b)
+    ? await gzipDecompressBytes(plainBytes)
+    : plainBytes;
+  return JSON.parse(dec.decode(finalBytes));
 }
 
 async function encryptBytes(bytes, env, aad) {
@@ -262,6 +293,7 @@ async function listQuickDropsMeta(env) {
           mimeType: cleanString(String(meta?.mimeType || ''), 120),
           byteSize: Number(r.byte_size) || 0,
           hasFile: (Number(r.chunk_count) || 0) > 0,
+          intent: cleanString(String(meta?.intent || ''), 32),
           createdAt: Number(r.created_at) || 0,
         });
       } catch {
@@ -521,7 +553,19 @@ function mergeRecords(current, incoming, tombstones, type) {
   return [...records.values()];
 }
 
-function mergeSnapshots(current, incoming) {
+const TOMBSTONE_TTL_MS = 14 * 86_400_000;
+const MAX_COMPACTED_TOMBSTONES = 500;
+
+function compactTombstones(list, nowMs = Date.now()) {
+  if (!Array.isArray(list)) return [];
+  const cutoff = nowMs - TOMBSTONE_TTL_MS;
+  return list
+    .filter((item) => item && (item.updatedAt < 1_500_000_000_000 || item.updatedAt >= cutoff))
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+    .slice(0, MAX_COMPACTED_TOMBSTONES);
+}
+
+function mergeSnapshots(current, incoming, nowMs = Date.now()) {
   const tombstones = [...(current.tombstones || [])];
   const known = new Set(tombstones.map((item) => `${item.type}:${item.id}:${item.updatedAt}`));
   for (const item of (incoming.tombstones || [])) {
@@ -552,7 +596,7 @@ function mergeSnapshots(current, incoming) {
       items: mergeRecords(curEx.items || [], incEx.items || [], latestTombstones, 'exerciseItems'),
       customSubjects: mergeRecords(curEx.customSubjects || [], incEx.customSubjects || [], latestTombstones, 'exerciseCustomSubjects'),
     },
-    tombstones: latestTombstones,
+    tombstones: compactTombstones(latestTombstones, nowMs),
   };
 }
 
@@ -3779,6 +3823,7 @@ async function handleApi(request, env, cors) {
       return jsonResponse({ error: 'Cần có nội dung chữ, link hoặc file để gửi.' }, 400, cors);
     }
 
+    const intent = cleanString(String(input?.intent || '').trim(), 32);
     const kind = rawBytes
       ? (mimeType.startsWith('image/') ? 'image' : 'file')
       : (cleanUrl ? 'link' : 'text');
@@ -3788,24 +3833,27 @@ async function handleApi(request, env, cors) {
     const nowMs = Date.now();
     const safeFileName = rawBytes ? (fileName || `drop_${nowMs}${mimeType.includes('png') ? '.png' : mimeType.includes('webp') ? '.webp' : mimeType.includes('jpeg') ? '.jpg' : '.bin'}`) : '';
     const metaSealed = await encryptPayload(
-      { text: rawText, url: cleanUrl, fileName: safeFileName, mimeType: rawBytes ? mimeType : '' },
+      { text: rawText, url: cleanUrl, fileName: safeFileName, mimeType: rawBytes ? mimeType : '', intent },
       env,
       'velodesk-drop-meta-v1'
     );
 
     let chunkCount = 0;
+    const chunkStmts = [];
     if (rawBytes) {
       for (let off = 0; off < rawBytes.byteLength; off += QUICK_DROP_CHUNK_BYTES) {
         const slice = rawBytes.subarray(off, Math.min(rawBytes.byteLength, off + QUICK_DROP_CHUNK_BYTES));
         const sealedChunk = await encryptBytes(slice, env, `velodesk-drop-chunk-v1:${dropId}:${chunkCount}`);
-        await env.DB.prepare(
-          'INSERT INTO encrypted_drop_chunks (drop_id, chunk_index, ciphertext, nonce) VALUES (?, ?, ?, ?)'
-        ).bind(dropId, chunkCount, sealedChunk.ciphertext, sealedChunk.nonce).run();
+        chunkStmts.push(
+          env.DB.prepare(
+            'INSERT INTO encrypted_drop_chunks (drop_id, chunk_index, ciphertext, nonce) VALUES (?, ?, ?, ?)'
+          ).bind(dropId, chunkCount, sealedChunk.ciphertext, sealedChunk.nonce)
+        );
         chunkCount += 1;
       }
     }
 
-    await env.DB.prepare(
+    const insertDropStmt = env.DB.prepare(
       'INSERT INTO encrypted_drops (id, sender, kind, meta_cipher, meta_nonce, byte_size, chunk_count, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     ).bind(
       dropId,
@@ -3816,7 +3864,14 @@ async function handleApi(request, env, cors) {
       rawBytes ? rawBytes.byteLength : 0,
       chunkCount,
       nowMs
-    ).run();
+    );
+
+    if (typeof env.DB.batch === 'function') {
+      await env.DB.batch([insertDropStmt, ...chunkStmts]);
+    } else {
+      for (const st of chunkStmts) await st.run();
+      await insertDropStmt.run();
+    }
 
     await pruneEncryptedDrops(env, nowMs);
     await touchBotStateTimestamp(env, nowMs);
@@ -3849,6 +3904,7 @@ async function handleApi(request, env, cors) {
       mimeType: rawBytes ? mimeType : '',
       byteSize: rawBytes ? rawBytes.byteLength : 0,
       hasFile: chunkCount > 0,
+      intent,
       createdAt: nowMs,
     };
     const items = await listQuickDropsMeta(env);
@@ -4872,6 +4928,7 @@ export const testUtils = {
   cleanNotes,
   cleanSubjects,
   cleanTasks,
+  compactTombstones,
   constantTimeEqual,
   createPhotoBatch,
   decodeOsuMods,

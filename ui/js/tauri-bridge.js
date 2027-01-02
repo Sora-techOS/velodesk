@@ -15,6 +15,11 @@
         if (typeof callback === 'function') callback(event.payload);
       });
     },
+    onSpotifyAudioPeak: (callback) => {
+      listen('spotify-audio-peak', (event) => {
+        if (typeof callback === 'function') callback(event.payload);
+      });
+    },
     onTelegramCommand: (callback) =>
       listen('telegram-command', (event) => {
         if (typeof callback === 'function') return callback(event.payload);

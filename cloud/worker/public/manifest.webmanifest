@@ -36,6 +36,32 @@
       "purpose": "maskable"
     }
   ],
+  "shortcuts": [
+    {
+      "name": "Quét đề & lịch thi",
+      "short_name": "Quét đề",
+      "url": "/app?widget_action=quick_scan",
+      "icons": [{ "src": "/images/ayaka-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Làm nét ảnh HD",
+      "short_name": "Làm nét HD",
+      "url": "/app?widget_action=quick_upscale",
+      "icons": [{ "src": "/images/ayaka-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "AirDrop gửi sang PC",
+      "short_name": "Gửi sang PC",
+      "url": "/app?widget_action=quick_drop",
+      "icons": [{ "src": "/images/ayaka-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Ghi chú nhanh",
+      "short_name": "Ghi chú",
+      "url": "/app?widget_action=quick_note",
+      "icons": [{ "src": "/images/ayaka-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
   "share_target": {
     "action": "/app/share-target",
     "method": "POST",

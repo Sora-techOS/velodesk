@@ -2,7 +2,7 @@ use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -14,6 +14,8 @@ use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::UpdaterExt;
 
 static IS_QUITTING: AtomicBool = AtomicBool::new(false);
+static IS_WINDOW_HIDDEN: AtomicBool = AtomicBool::new(false);
+static SUSPEND_SEQ: AtomicU64 = AtomicU64::new(0);
 
 const DEFAULT_WINDOW_WIDTH: f64 = 1180.0;
 const DEFAULT_WINDOW_HEIGHT: f64 = 700.0;
@@ -984,7 +986,7 @@ fn get_spotify_snapshot(state: tauri::State<'_, SpotifyState>) -> Result<Spotify
 #[cfg(target_os = "windows")]
 mod win_audio {
     use windows::core::Interface;
-    use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+    use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioMeterInformation};
     use windows::Win32::Media::Audio::{
         eConsole, eRender, IAudioSessionControl2, IAudioSessionManager2, IMMDevice,
         IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator,
@@ -1055,6 +1057,46 @@ mod win_audio {
             }
         }
         out
+    }
+
+    pub fn get_spotify_audio_peak() -> f32 {
+        let Some(device) = default_render_device() else {
+            return 0.0;
+        };
+        let mut max_peak: f32 = 0.0;
+        unsafe {
+            let Ok(mgr) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else {
+                return 0.0;
+            };
+            let Ok(enumerator) = mgr.GetSessionEnumerator() else {
+                return 0.0;
+            };
+            let Ok(count) = enumerator.GetCount() else {
+                return 0.0;
+            };
+            for i in 0..count {
+                let Ok(ctrl) = enumerator.GetSession(i) else {
+                    continue;
+                };
+                let Ok(ctrl2) = ctrl.cast::<IAudioSessionControl2>() else {
+                    continue;
+                };
+                let Ok(id_pwstr) = ctrl2.GetSessionIdentifier() else {
+                    continue;
+                };
+                let id_str = read_pwstr_and_free(id_pwstr);
+                if id_str.to_ascii_lowercase().contains("spotify") {
+                    if let Ok(meter) = ctrl.cast::<IAudioMeterInformation>() {
+                        if let Ok(peak) = meter.GetPeakValue() {
+                            if peak.is_finite() {
+                                max_peak = max_peak.max(peak.clamp(0.0, 1.0));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        max_peak
     }
 
     pub fn get_volume_and_mute() -> (f32, bool) {
@@ -1683,6 +1725,111 @@ async fn fetch_synced_lyrics(
     .map_err(|e| e.to_string())?
 }
 
+fn spawn_audio_peak_poller(app: AppHandle, shared_state: Arc<Mutex<SpotifyPayload>>) {
+    #[cfg(target_os = "windows")]
+    {
+        thread::spawn(move || {
+            let mut smoothed: f32 = 0.0;
+            let mut last_emitted: f32 = -1.0;
+
+            loop {
+                if IS_QUITTING.load(Ordering::Relaxed) {
+                    break;
+                }
+                if IS_WINDOW_HIDDEN.load(Ordering::Relaxed) {
+                    thread::sleep(Duration::from_millis(1000));
+                    continue;
+                }
+                let playing = shared_state
+                    .lock()
+                    .map(|s| s.found && s.playing)
+                    .unwrap_or(false);
+                if !playing {
+                    if last_emitted > 0.01 {
+                        smoothed = 0.0;
+                        last_emitted = 0.0;
+                        let _ = app.emit("spotify-audio-peak", 0.0_f32);
+                    }
+                    thread::sleep(Duration::from_millis(400));
+                    continue;
+                }
+
+                let raw = win_audio::get_spotify_audio_peak();
+                smoothed = (smoothed * 0.42 + raw * 0.58).clamp(0.0, 1.0);
+                if (smoothed - last_emitted).abs() >= 0.018 || (smoothed < 0.005 && last_emitted > 0.01) {
+                    let emit_val = if smoothed < 0.005 { 0.0 } else { smoothed };
+                    last_emitted = emit_val;
+                    let _ = app.emit("spotify-audio-peak", emit_val);
+                }
+                thread::sleep(Duration::from_millis(65));
+            }
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app, shared_state);
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn schedule_webview_suspend(app: AppHandle) {
+    IS_WINDOW_HIDDEN.store(true, Ordering::SeqCst);
+    let seq = SUSPEND_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
+    thread::spawn(move || {
+        thread::sleep(Duration::from_secs(15));
+        if IS_QUITTING.load(Ordering::SeqCst)
+            || !IS_WINDOW_HIDDEN.load(Ordering::SeqCst)
+            || SUSPEND_SEQ.load(Ordering::SeqCst) != seq
+        {
+            return;
+        }
+        if let Some(win) = app.get_webview_window("main") {
+            let _ = win.with_webview(|webview| unsafe {
+                use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_3;
+                use windows::core::Interface;
+                let controller = webview.controller();
+                let _ = controller.SetIsVisible(false);
+                if let Ok(core) = controller.CoreWebView2() {
+                    if let Ok(core3) = core.cast::<ICoreWebView2_3>() {
+                        let handler = webview2_com::TrySuspendCompletedHandler::create(Box::new(
+                            |_hr, _is_suspended| Ok(()),
+                        ));
+                        let _ = core3.TrySuspend(&handler);
+                    }
+                }
+            });
+        }
+    });
+}
+
+#[cfg(not(target_os = "windows"))]
+fn schedule_webview_suspend(_app: AppHandle) {
+    IS_WINDOW_HIDDEN.store(true, Ordering::SeqCst);
+    SUSPEND_SEQ.fetch_add(1, Ordering::SeqCst);
+}
+
+fn restore_main_window(win: &tauri::WebviewWindow) {
+    IS_WINDOW_HIDDEN.store(false, Ordering::SeqCst);
+    SUSPEND_SEQ.fetch_add(1, Ordering::SeqCst);
+    #[cfg(target_os = "windows")]
+    {
+        let _ = win.with_webview(|webview| unsafe {
+            use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_3;
+            use windows::core::Interface;
+            let controller = webview.controller();
+            if let Ok(core) = controller.CoreWebView2() {
+                if let Ok(core3) = core.cast::<ICoreWebView2_3>() {
+                    let _ = core3.Resume();
+                }
+            }
+            let _ = controller.SetIsVisible(true);
+        });
+    }
+    let _ = win.show();
+    let _ = win.unminimize();
+    let _ = win.set_focus();
+}
+
 fn spawn_spotify_poller(app: AppHandle, shared_state: Arc<Mutex<SpotifyPayload>>) {
     #[cfg(target_os = "windows")]
     {
@@ -1869,8 +2016,7 @@ pub fn run() {
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => {
                         if let Some(win) = app.get_webview_window("main") {
-                            let _ = win.show();
-                            let _ = win.set_focus();
+                            restore_main_window(&win);
                         }
                     }
                     "quit" => {
@@ -1887,8 +2033,7 @@ pub fn run() {
                     } = event
                     {
                         if let Some(win) = tray.app_handle().get_webview_window("main") {
-                            let _ = win.show();
-                            let _ = win.set_focus();
+                            restore_main_window(&win);
                         }
                     }
                 });
@@ -1916,7 +2061,8 @@ pub fn run() {
             }
 
             let spotify_state = app.state::<SpotifyState>().0.clone();
-            spawn_spotify_poller(app.handle().clone(), spotify_state);
+            spawn_spotify_poller(app.handle().clone(), spotify_state.clone());
+            spawn_audio_peak_poller(app.handle().clone(), spotify_state);
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1924,6 +2070,7 @@ pub fn run() {
                 if !IS_QUITTING.load(Ordering::SeqCst) {
                     api.prevent_close();
                     let _ = window.hide();
+                    schedule_webview_suspend(window.app_handle().clone());
                 }
             }
         })
